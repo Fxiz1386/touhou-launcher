@@ -1,10 +1,13 @@
 # Build artifacts
 target/
 **/target/
+build/
+**/build/
 dist/
 **/dist/
 *.bin
 *.tar.gz
+*.AppImage
 touhou-launcher
 th12-launcher-bin
 TouhouKeymap.dll
@@ -47,3 +50,9 @@ launcher_settings.json
 # Backups
 backup_slint_launcher/
 *.bak
+
+# v2.0 Plug & Play - Juegos y paquetes locales
+Official Games/
+packages/
+staging/
+*.tar.zst
