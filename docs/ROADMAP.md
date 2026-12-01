@@ -6,7 +6,7 @@
 ---
 
 ## Fase 11 — Cimientos de Arquitectura y Contratos
-- [x] Crear carpeta `specs/` (contratos `MANIFEST_SCHEMA.md`, `LAUNCH_PIPELINE.md` pendientes de redacción).
+- [x] Crear carpeta `specs/` con contratos cortos (`MANIFEST_SCHEMA.md`, `LAUNCH_PIPELINE.md`).
 - [x] Crear `CHANGELOG.md`, `docs/ROADMAP.md`, `docs/QA_MATRIX.md` y `.antigravity/rules.md`.
 - [x] Congelar/aislar el fallback en Slint en `backup_slint_launcher/` para enfocar la reconstrucción visual en `danmaku-launcher/`.
 - [ ] Unificar rutas persistentes en `$XDG_DATA_HOME/touhou-launcher/` (`config.json`, `manifests/`, `runtime/`, `games/`, `assets/`, `saves_backup/`).

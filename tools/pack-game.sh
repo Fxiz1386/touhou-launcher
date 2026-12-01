@@ -1,0 +1,97 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+if [ "$#" -lt 4 ] || [ "$#" -gt 5 ]; then
+    echo "Uso: $0 <game_id> <version> <exe_name> <source_dir> [defaults_dir]" >&2
+    exit 1
+fi
+
+GAME_ID="$1"
+VERSION="$2"
+EXE_NAME="$3"
+SOURCE_DIR="$4"
+DEFAULTS_DIR="${5:-}"
+
+for cmd in zstd sha256sum tar; do
+    if ! command -v "$cmd" >/dev/null 2>&1; then
+        echo "Error: '$cmd' no está instalado en el sistema." >&2
+        exit 1
+    fi
+done
+
+if [ ! -d "$SOURCE_DIR" ]; then
+    echo "Error: el directorio fuente '$SOURCE_DIR' no existe." >&2
+    exit 1
+fi
+
+if [ ! -f "$SOURCE_DIR/$EXE_NAME" ]; then
+    echo "Error: no se encontró '$SOURCE_DIR/$EXE_NAME'." >&2
+    exit 1
+fi
+
+if [ -n "$DEFAULTS_DIR" ] && [ ! -d "$DEFAULTS_DIR" ]; then
+    echo "Error: el directorio defaults '$DEFAULTS_DIR' no existe." >&2
+    exit 1
+fi
+
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+ROOT_DIR="$(cd "$SCRIPT_DIR/.." && pwd)"
+PACKAGES_DIR="$ROOT_DIR/packages"
+mkdir -p "$PACKAGES_DIR"
+
+WORK_DIR="$(mktemp -d)"
+trap 'rm -rf "$WORK_DIR"' EXIT
+
+PKG_ROOT="$WORK_DIR/pkg"
+mkdir -p "$PKG_ROOT/files"
+
+cp -a "$SOURCE_DIR"/. "$PKG_ROOT/files/"
+
+find "$PKG_ROOT/files" -type f \( \
+    -iname "Thumbs.db" -o \
+    -iname ".DS_Store" -o \
+    -iname "desktop.ini" -o \
+    -iname "*.log" -o \
+    -iname "log.txt" \
+\) -delete
+
+if [ -n "$DEFAULTS_DIR" ]; then
+    mkdir -p "$PKG_ROOT/defaults"
+    cp -a "$DEFAULTS_DIR"/. "$PKG_ROOT/defaults/"
+fi
+
+FILES_COUNT="$(find "$PKG_ROOT/files" -type f | wc -l | tr -d ' ')"
+BUILT_AT="$(date -u +"%Y-%m-%dT%H:%M:%SZ")"
+
+cat > "$PKG_ROOT/package.json" <<EOF
+{
+  "id": "$GAME_ID",
+  "version": "$VERSION",
+  "executable": "$EXE_NAME",
+  "built_at": "$BUILT_AT",
+  "files_count": $FILES_COUNT
+}
+EOF
+
+FILENAME="${GAME_ID}-clean-v${VERSION}.tar.zst"
+OUT_PATH="$PACKAGES_DIR/$FILENAME"
+
+tar -C "$PKG_ROOT" -cf - . | zstd -T0 -15 -q -o "$OUT_PATH"
+
+SIZE_BYTES="$(wc -c < "$OUT_PATH" | tr -d ' ')"
+SHA256="$(sha256sum "$OUT_PATH" | awk '{print $1}')"
+
+echo "Paquete generado: $OUT_PATH"
+echo "size_bytes: $SIZE_BYTES"
+echo "sha256: $SHA256"
+echo ""
+echo "Bloque JSON para manifest.json:"
+cat <<EOF
+"package": {
+  "version": "$VERSION",
+  "filename": "$FILENAME",
+  "url": "https://example.com/touhou/packages/$FILENAME",
+  "size_bytes": $SIZE_BYTES,
+  "sha256": "$SHA256"
+}
+EOF
