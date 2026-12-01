@@ -190,6 +190,43 @@ export interface DanmakuAPI {
   scanMusicDownloads: () => Promise<DetectedMusicArchive[]>;
   importMusicArchive: (payload: { archivePath: string; gameId: string }) => Promise<{ success: boolean; error?: string; filesExtracted?: number }>;
   pickMusicArchive: () => Promise<string | null>;
+  recordTelemetrySession: (payload: {
+    gameId: string;
+    playTimeSeconds?: number;
+    highScore?: number;
+    difficulty?: string;
+    launchedAt?: string;
+  }) => Promise<{ success: boolean; session?: TelemetrySessionRecord; stats?: GameTelemetryStats; error?: string }>;
+  getTelemetryStats: (gameId?: string) => Promise<{ success: boolean; game_id?: string; stats?: GameTelemetryStats; overview?: GlobalTelemetryOverview; error?: string }>;
+  getTelemetryRecent: (payload?: { gameId?: string; limit?: number }) => Promise<{ success: boolean; sessions?: TelemetrySessionRecord[]; error?: string }>;
+}
+
+export interface TelemetrySessionRecord {
+  id: number;
+  game_id: string;
+  play_time_seconds: number;
+  high_score: number;
+  difficulty: string;
+  launched_at: string;
+}
+
+export interface GameTelemetryStats {
+  game_id: string;
+  total_play_time_seconds: number;
+  total_play_time_minutes: number;
+  high_score: number;
+  total_sessions: number;
+  last_played: string | null;
+  favorite_difficulty: string | null;
+}
+
+export interface GlobalTelemetryOverview {
+  total_games_tracked: number;
+  total_play_time_seconds: number;
+  total_play_time_hours: number;
+  total_sessions: number;
+  db_path: string;
+  games: GameTelemetryStats[];
 }
 
 declare global {

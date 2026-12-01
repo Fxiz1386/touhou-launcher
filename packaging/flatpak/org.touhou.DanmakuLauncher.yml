@@ -1,0 +1,96 @@
+app-id: org.touhou.DanmakuLauncher
+runtime: org.freedesktop.Platform
+runtime-version: '24.08'
+sdk: org.freedesktop.Sdk
+command: touhou-launcher-wrapper
+
+finish-args:
+  # Servidor gráfico (X11 & Wayland)
+  - --socket=fallback-x11
+  - --socket=wayland
+
+  # Aceleración GPU completa (Direct Rendering Infrastructure: Vulkan & OpenGL)
+  - --device=dri
+
+  # Audio (PulseAudio & PipeWire)
+  - --socket=pulseaudio
+
+  # Comunicación entre procesos (IPC)
+  - --share=ipc
+
+  # Red (descarga de instaladores de Moriya Shrine, traducciones THCrap y música)
+  - --share=network
+
+  # Persistencia de datos de usuario (juegos instalados, prefijo Wine, saves y telemetría SQLite)
+  - --filesystem=xdg-data/touhou-launcher:create
+
+  # Lectura de la carpeta de descargas del usuario para escanear/importar archivos .ZIP
+  - --filesystem=xdg-download:ro
+
+  # Notificaciones de escritorio
+  - --talk-name=org.freedesktop.Notifications
+
+  # Inhibición de protector de pantalla durante partidas
+  - --talk-name=org.freedesktop.ScreenSaver
+
+modules:
+  - name: dxvk-layers
+    buildsystem: simple
+    build-commands:
+      - install -d /app/share/dxvk
+      - install -m 644 d3d8.dll /app/share/dxvk/d3d8.dll
+    sources:
+      - type: file
+        path: ../../th12-launcher/assets/d3d8.dll
+
+  - name: touhou-launcher-engine
+    buildsystem: simple
+    build-commands:
+      - install -d /app/bin
+      - install -m 755 touhou-launcher /app/bin/touhou-launcher
+    sources:
+      - type: file
+        path: ../../touhou-launcher
+
+  - name: danmaku-launcher-frontend
+    buildsystem: simple
+    build-commands:
+      - install -d /app/share/danmaku-launcher
+      - cp -r dist /app/share/danmaku-launcher/
+      - cp -r electron /app/share/danmaku-launcher/
+      - cp package.json /app/share/danmaku-launcher/
+    sources:
+      - type: dir
+        path: ../../danmaku-launcher
+
+  - name: electron-runtime
+    buildsystem: simple
+    build-commands:
+      - install -d /app/bin
+      - cp -r electron-dist/* /app/bin/
+      - chmod +x /app/bin/electron
+    sources:
+      - type: dir
+        path: ../../danmaku-launcher/node_modules/electron/dist
+        dest: electron-dist
+
+  - name: app-integration
+    buildsystem: simple
+    build-commands:
+      - install -d /app/bin
+      - install -m 755 touhou-launcher-wrapper.sh /app/bin/touhou-launcher-wrapper
+      - install -d /app/share/applications
+      - install -m 644 org.touhou.DanmakuLauncher.desktop /app/share/applications/org.touhou.DanmakuLauncher.desktop
+      - install -d /app/share/icons/hicolor/512x512/apps
+      - install -m 644 org.touhou.DanmakuLauncher.png /app/share/icons/hicolor/512x512/apps/org.touhou.DanmakuLauncher.png
+      - install -d /app/share/metainfo
+      - install -m 644 org.touhou.DanmakuLauncher.metainfo.xml /app/share/metainfo/org.touhou.DanmakuLauncher.metainfo.xml
+    sources:
+      - type: file
+        path: touhou-launcher-wrapper.sh
+      - type: file
+        path: org.touhou.DanmakuLauncher.desktop
+      - type: file
+        path: org.touhou.DanmakuLauncher.png
+      - type: file
+        path: org.touhou.DanmakuLauncher.metainfo.xml

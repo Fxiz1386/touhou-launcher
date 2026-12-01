@@ -1,0 +1,126 @@
+#!/usr/bin/env bash
+# ==============================================================================
+# AppRun - Master Entrypoint para Touhou Project Launcher (AppImage Bundle)
+# ==============================================================================
+set -e
+
+# 1. Determinar el directorio base del bundle montado (AppDir)
+HERE="$(cd "$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")" && pwd)"
+export APPDIR="${HERE}"
+
+# 2. Configurar almacenamiento persistente de datos de usuario (Saves, Juegos, Prefijo Wine, Telemetría)
+# Si existe una carpeta portátil adyacente al ejecutable AppImage, se activa el modo portátil.
+APPIMAGE_DIR=""
+if [ -n "${OWD}" ]; then
+    APPIMAGE_DIR="${OWD}"
+elif [ -n "${APPIMAGE}" ]; then
+    APPIMAGE_DIR="$(dirname "$(readlink -f "${APPIMAGE}")")"
+fi
+
+if [ -n "${APPIMAGE_DIR}" ] && [ -d "${APPIMAGE_DIR}/TouhouLauncher.home" ]; then
+    export USER_DATA_DIR="${APPIMAGE_DIR}/TouhouLauncher.home"
+elif [ -n "${APPIMAGE_DIR}" ] && [ -d "${APPIMAGE_DIR}/data" ]; then
+    export USER_DATA_DIR="${APPIMAGE_DIR}/data"
+else
+    XDG_DATA_HOME="${XDG_DATA_HOME:-$HOME/.local/share}"
+    export USER_DATA_DIR="${XDG_DATA_HOME}/touhou-launcher"
+fi
+
+# Garantizar la existencia de la jerarquía de persistencia en disco del usuario
+mkdir -p "${USER_DATA_DIR}/games" \
+         "${USER_DATA_DIR}/pfx" \
+         "${USER_DATA_DIR}/saves_backup" \
+         "${USER_DATA_DIR}/music"
+
+export TOUHOU_PROJECT_DIR="${USER_DATA_DIR}"
+export TOUHOU_DATA_DIR="${USER_DATA_DIR}"
+export TOUHOU_TELEMETRY_DB="${USER_DATA_DIR}/telemetry.db"
+export WINEPREFIX="${WINEPREFIX:-${USER_DATA_DIR}/pfx}"
+
+# 3. Configurar variables de entorno relativas al Bundle (Priorizar binarios y librerías autocontenidas)
+export PATH="${APPDIR}/usr/bin:${APPDIR}/bin:${PATH}"
+
+export LD_LIBRARY_PATH="${APPDIR}/usr/lib:${APPDIR}/usr/lib64:${APPDIR}/usr/lib/x86_64-linux-gnu:${APPDIR}/usr/lib/wine:${APPDIR}/lib:${APPDIR}/lib64:${LD_LIBRARY_PATH}"
+
+# Asignar binarios del bundle si están presentes
+if [ -f "${APPDIR}/usr/bin/touhou-launcher" ]; then
+    export TOUHOU_LAUNCHER_BIN="${APPDIR}/usr/bin/touhou-launcher"
+else
+    export TOUHOU_LAUNCHER_BIN="$(which touhou-launcher 2>/dev/null || echo "touhou-launcher")"
+fi
+
+if [ -f "${APPDIR}/usr/bin/wine" ]; then
+    export WINE_BIN="${APPDIR}/usr/bin/wine"
+    export WINELOADER="${APPDIR}/usr/bin/wine"
+fi
+
+if [ -f "${APPDIR}/usr/bin/wineserver" ]; then
+    export WINESERVER_BIN="${APPDIR}/usr/bin/wineserver"
+fi
+
+if [ -d "${APPDIR}/usr/lib/wine" ] || [ -d "${APPDIR}/usr/lib64/wine" ]; then
+    export WINEDLLPATH="${APPDIR}/usr/lib/wine:${APPDIR}/usr/lib64/wine"
+fi
+
+if [ -f "${APPDIR}/usr/bin/gamescope" ]; then
+    export GAMESCOPE_BIN="${APPDIR}/usr/bin/gamescope"
+fi
+
+if [ -d "${APPDIR}/usr/share/dxvk" ]; then
+    export DXVK_PATH="${APPDIR}/usr/share/dxvk"
+fi
+
+# Optimizaciones de rendimiento, latencia de audio y sincronización multihilo
+export WINEDEBUG="-all"
+export WINEFSYNC=1
+export WINEESYNC=1
+export MESA_VK_WSI_PRESENT_MODE="immediate"
+export PULSE_LATENCY_MSEC=30
+
+# 4. Modo CLI directo o subcomandos internos
+if [ "$1" = "cli" ]; then
+    shift
+    exec "${TOUHOU_LAUNCHER_BIN}" cli "$@"
+fi
+
+if [ "$1" = "wine" ]; then
+    shift
+    exec "${WINE_BIN:-wine}" "$@"
+fi
+
+if [ "$1" = "gamescope" ]; then
+    shift
+    exec "${GAMESCOPE_BIN:-gamescope}" "$@"
+fi
+
+# 5. Ejecutar interfaz gráfica de Electron
+ELECTRON_BIN=""
+if [ -f "${APPDIR}/usr/bin/electron" ]; then
+    ELECTRON_BIN="${APPDIR}/usr/bin/electron"
+elif [ -f "${APPDIR}/usr/lib/danmaku-launcher/electron" ]; then
+    ELECTRON_BIN="${APPDIR}/usr/lib/danmaku-launcher/electron"
+else
+    ELECTRON_BIN="$(which electron 2>/dev/null || true)"
+fi
+
+APP_DIR="${APPDIR}/usr/share/danmaku-launcher"
+if [ ! -d "${APP_DIR}" ]; then
+    APP_DIR="${APPDIR}/danmaku-launcher"
+fi
+
+if [ -n "${ELECTRON_BIN}" ] && [ -x "${ELECTRON_BIN}" ]; then
+    exec "${ELECTRON_BIN}" \
+        --no-sandbox \
+        --no-zygote \
+        --class=touhou-launcher \
+        --name=touhou-launcher \
+        "${APP_DIR}" "$@"
+fi
+
+# Fallback al launcher nativo Slint si Electron no se encuentra
+if [ -x "${TOUHOU_LAUNCHER_BIN}" ]; then
+    exec "${TOUHOU_LAUNCHER_BIN}" "$@"
+fi
+
+echo "Error: No se pudo encontrar un punto de entrada ejecutable válido en el paquete AppImage." >&2
+exit 1

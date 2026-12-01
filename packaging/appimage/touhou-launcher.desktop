@@ -1,0 +1,12 @@
+[Desktop Entry]
+Name=Touhou Project Launcher
+Comment=Lanzador optimizado y autocontenido para Touhou Project en Linux
+Exec=AppRun %u
+Icon=touhou-launcher
+Type=Application
+StartupNotify=true
+Categories=Game;ActionGame;ArcadeGame;Emulator;
+Keywords=touhou;th12;th06;danmaku;bullet hell;wine;gamescope;
+StartupWMClass=touhou-launcher
+MimeType=application/x-zip-compressed;application/zip;
+Terminal=false

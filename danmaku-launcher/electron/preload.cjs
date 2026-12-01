@@ -16,4 +16,7 @@ contextBridge.exposeInMainWorld('danmakuAPI', {
   scanMusicDownloads: () => ipcRenderer.invoke('scan-music-downloads'),
   importMusicArchive: (payload) => ipcRenderer.invoke('import-music-archive', payload),
   pickMusicArchive: () => ipcRenderer.invoke('pick-music-archive'),
+  recordTelemetrySession: (payload) => ipcRenderer.invoke('record-telemetry-session', payload),
+  getTelemetryStats: (gameId) => ipcRenderer.invoke('get-telemetry-stats', gameId),
+  getTelemetryRecent: (payload) => ipcRenderer.invoke('get-telemetry-recent', payload),
 });

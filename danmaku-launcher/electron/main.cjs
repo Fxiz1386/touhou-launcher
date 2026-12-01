@@ -25,12 +25,40 @@ protocol.registerSchemesAsPrivileged([
   },
 ]);
 
-let resolvedProjectDir = process.env.TOUHOU_PROJECT_DIR || path.resolve(__dirname, '..', '..');
-if (!fs.existsSync(path.join(resolvedProjectDir, 'touhou-launcher')) && fs.existsSync(path.join(process.cwd(), 'touhou-launcher'))) {
-  resolvedProjectDir = process.cwd();
+const isSandboxed = Boolean(process.env.APPDIR || process.env.FLATPAK_ID || fs.existsSync('/.flatpak-info'));
+let resolvedProjectDir = process.env.TOUHOU_PROJECT_DIR;
+if (!resolvedProjectDir) {
+  if (isSandboxed) {
+    const xdgData = process.env.XDG_DATA_HOME || path.join(os.homedir(), '.local', 'share');
+    resolvedProjectDir = path.join(xdgData, 'touhou-launcher');
+  } else {
+    resolvedProjectDir = path.resolve(__dirname, '..', '..');
+    if (!fs.existsSync(path.join(resolvedProjectDir, 'touhou-launcher')) && fs.existsSync(path.join(process.cwd(), 'touhou-launcher'))) {
+      resolvedProjectDir = process.cwd();
+    }
+  }
 }
 const PROJECT_DIR = resolvedProjectDir;
-const LAUNCHER_BIN = path.join(PROJECT_DIR, 'touhou-launcher');
+if (!fs.existsSync(PROJECT_DIR)) {
+  fs.mkdirSync(PROJECT_DIR, { recursive: true });
+}
+
+let resolvedLauncherBin = process.env.TOUHOU_LAUNCHER_BIN;
+if (!resolvedLauncherBin) {
+  if (process.env.APPDIR) {
+    const candidate = path.join(process.env.APPDIR, 'usr', 'bin', 'touhou-launcher');
+    if (fs.existsSync(candidate)) resolvedLauncherBin = candidate;
+  } else if (process.env.FLATPAK_ID && fs.existsSync('/app/bin/touhou-launcher')) {
+    resolvedLauncherBin = '/app/bin/touhou-launcher';
+  } else if (fs.existsSync(path.join(PROJECT_DIR, 'touhou-launcher'))) {
+    resolvedLauncherBin = path.join(PROJECT_DIR, 'touhou-launcher');
+  } else if (fs.existsSync(path.join(__dirname, '..', '..', 'touhou-launcher'))) {
+    resolvedLauncherBin = path.join(__dirname, '..', '..', 'touhou-launcher');
+  } else {
+    resolvedLauncherBin = 'touhou-launcher';
+  }
+}
+const LAUNCHER_BIN = resolvedLauncherBin;
 
 function runCli(args) {
   return new Promise((resolve, reject) => {
@@ -316,7 +344,17 @@ ipcMain.handle('update-patches', async (_event, gameId) => {
 ipcMain.handle('stop-game', async () => {
   return new Promise((resolve) => {
     const { exec } = require('child_process');
-    exec('wineserver -k 2>/dev/null; killall -9 winedevice.exe gamescope 2>/dev/null || true', () => {
+    let wineserverBin = process.env.WINESERVER_BIN;
+    if (!wineserverBin) {
+      if (process.env.APPDIR && fs.existsSync(path.join(process.env.APPDIR, 'usr', 'bin', 'wineserver'))) {
+        wineserverBin = path.join(process.env.APPDIR, 'usr', 'bin', 'wineserver');
+      } else if (process.env.FLATPAK_ID && fs.existsSync('/app/bin/wineserver')) {
+        wineserverBin = '/app/bin/wineserver';
+      } else {
+        wineserverBin = 'wineserver';
+      }
+    }
+    exec(`${wineserverBin} -k 2>/dev/null; killall -9 winedevice.exe gamescope 2>/dev/null || true`, () => {
       resolve({ success: true });
     });
   });
@@ -328,6 +366,56 @@ ipcMain.handle('open-external', async (_event, url) => {
     return { success: true };
   }
   return { success: false, error: 'URL no válida' };
+});
+
+// TELEMETRY IPC HANDLERS
+ipcMain.handle('record-telemetry-session', async (_event, payload) => {
+  try {
+    const {
+      gameId,
+      playTimeSeconds = 0,
+      highScore = 0,
+      difficulty = 'Normal',
+      launchedAt = '',
+    } = payload || {};
+    const args = [
+      'record-session',
+      gameId,
+      String(playTimeSeconds),
+      String(highScore),
+      difficulty,
+    ];
+    if (launchedAt) args.push(launchedAt);
+    const { stdout } = await runCli(args);
+    return JSON.parse(stdout);
+  } catch (err) {
+    console.error('record-telemetry-session error:', err);
+    return { success: false, error: String(err) };
+  }
+});
+
+ipcMain.handle('get-telemetry-stats', async (_event, gameId) => {
+  try {
+    const args = ['telemetry-stats'];
+    if (gameId) args.push(gameId);
+    const { stdout } = await runCli(args);
+    return JSON.parse(stdout);
+  } catch (err) {
+    console.error('get-telemetry-stats error:', err);
+    return { success: false, error: String(err) };
+  }
+});
+
+ipcMain.handle('get-telemetry-recent', async (_event, payload = {}) => {
+  try {
+    const { gameId = 'all', limit = 20 } = payload || {};
+    const args = ['telemetry-recent', gameId, String(limit)];
+    const { stdout } = await runCli(args);
+    return JSON.parse(stdout);
+  } catch (err) {
+    console.error('get-telemetry-recent error:', err);
+    return { success: false, error: String(err) };
+  }
 });
 
 // MUSIC ROOM IPC HANDLERS

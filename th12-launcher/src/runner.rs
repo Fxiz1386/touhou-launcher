@@ -1,4 +1,5 @@
-use std::path::Path;
+use std::env;
+use std::path::{Path, PathBuf};
 use std::process::Command;
 
 use crate::config::{apply_game_config, GameConfig};
@@ -105,12 +106,12 @@ pub fn launch_game(
     // 3. For fullscreen modes, wrap execution with Gamescope to achieve true fullscreen,
     // avoiding the GNOME top bar and desktop wallpaper while retaining sharp FSR or integer scaling.
     let is_fullscreen = config.display_mode == "fullscreen_fsr" || config.display_mode == "fullscreen_int";
-    let has_gamescope = Path::new("/usr/bin/gamescope").exists()
-        || Command::new("which")
-            .arg("gamescope")
-            .output()
-            .map(|o| o.status.success())
-            .unwrap_or(false);
+    let gamescope_opt = find_gamescope_bin();
+    let has_gamescope = gamescope_opt.is_some();
+    let wine_path = find_wine_bin();
+    let wineserver_path = find_wineserver_bin();
+    let wine_str = wine_path.to_string_lossy().to_string();
+    let wineserver_str = wineserver_path.to_string_lossy().to_string();
 
     let (screen_w, screen_h) = detect_screen_resolution();
 
@@ -125,8 +126,14 @@ pub fn launch_game(
         _ => (1280, 960),
     };
 
+    let runner_script = format!(
+        r#""{wine}" "$@" & PID=$!; sleep 1.2; while kill -0 $PID 2>/dev/null || pidof -q "東方紅魔郷.exe" "vpatch.exe" "th06.exe" "th06e.exe" "th075.exe" "th105.exe" "th123.exe" "th135.exe" "th145.exe" "th155.exe" "th175.exe" "th12.exe" "th12 (thpatch-en).exe" "th07.exe" "th08.exe" "th09.exe" "th095.exe" "th10.exe" "th11.exe" "th125.exe" "th128.exe" "th13.exe" "th14.exe" "th143.exe" "th15.exe" "th16.exe" "th165.exe" "th17.exe" "th18.exe" "th185.exe" "th19.exe" "th20.exe" "custom.exe"; do sleep 0.5; done; "{wineserver}" -k 2>/dev/null || true; killall -9 winedevice.exe 2>/dev/null || true"#,
+        wine = wine_str,
+        wineserver = wineserver_str
+    );
+
     let mut cmd = if is_fullscreen && has_gamescope && mode != "config" {
-        let mut gs = Command::new("gamescope");
+        let mut gs = Command::new(gamescope_opt.unwrap());
         gs.arg("-w")
             .arg(game_w.to_string())
             .arg("-h")
@@ -147,9 +154,7 @@ pub fn launch_game(
         gs.arg("--")
             .arg("bash")
             .arg("-c")
-            .arg(
-                r#"wine "$@" & PID=$!; sleep 1.2; while kill -0 $PID 2>/dev/null || pidof -q "東方紅魔郷.exe" "vpatch.exe" "th06.exe" "th06e.exe" "th075.exe" "th105.exe" "th123.exe" "th135.exe" "th145.exe" "th155.exe" "th175.exe" "th12.exe" "th12 (thpatch-en).exe" "th07.exe" "th08.exe" "th09.exe" "th095.exe" "th10.exe" "th11.exe" "th125.exe" "th128.exe" "th13.exe" "th14.exe" "th143.exe" "th15.exe" "th16.exe" "th165.exe" "th17.exe" "th18.exe" "th185.exe" "th19.exe" "th20.exe" "custom.exe"; do sleep 0.5; done; wineserver -k 2>/dev/null || true; killall -9 winedevice.exe 2>/dev/null || true"#
-            )
+            .arg(&runner_script)
             .arg("_");
 
         for arg in wine_args {
@@ -159,9 +164,7 @@ pub fn launch_game(
     } else {
         let mut b = Command::new("bash");
         b.arg("-c")
-            .arg(
-                r#"wine "$@" & PID=$!; sleep 1.2; while kill -0 $PID 2>/dev/null || pidof -q "東方紅魔郷.exe" "vpatch.exe" "th06.exe" "th06e.exe" "th075.exe" "th105.exe" "th123.exe" "th135.exe" "th145.exe" "th155.exe" "th175.exe" "th12.exe" "th12 (thpatch-en).exe" "th07.exe" "th08.exe" "th09.exe" "th095.exe" "th10.exe" "th11.exe" "th125.exe" "th128.exe" "th13.exe" "th14.exe" "th143.exe" "th15.exe" "th16.exe" "th165.exe" "th17.exe" "th18.exe" "th185.exe" "th19.exe" "th20.exe" "custom.exe"; do sleep 0.5; done; wineserver -k 2>/dev/null || true; killall -9 winedevice.exe 2>/dev/null || true"#
-            )
+            .arg(&runner_script)
             .arg("_");
         for arg in wine_args {
             b.arg(arg);
@@ -224,4 +227,103 @@ pub fn detect_screen_resolution() -> (u32, u32) {
         }
     }
     (1920, 1080)
+}
+
+pub fn find_gamescope_bin() -> Option<PathBuf> {
+    if let Ok(path) = env::var("GAMESCOPE_BIN") {
+        let p = PathBuf::from(path);
+        if p.exists() {
+            return Some(p);
+        }
+    }
+    if let Ok(appdir) = env::var("APPDIR") {
+        let p = PathBuf::from(appdir).join("usr/bin/gamescope");
+        if p.exists() {
+            return Some(p);
+        }
+    }
+    if Path::new("/app/bin/gamescope").exists() {
+        return Some(PathBuf::from("/app/bin/gamescope"));
+    }
+    if let Ok(exe) = env::current_exe() {
+        if let Some(parent) = exe.parent() {
+            let p1 = parent.join("gamescope");
+            if p1.exists() {
+                return Some(p1);
+            }
+            let p2 = parent.join("../bin/gamescope");
+            if p2.exists() {
+                return Some(p2);
+            }
+        }
+    }
+    if Path::new("/usr/bin/gamescope").exists() {
+        return Some(PathBuf::from("/usr/bin/gamescope"));
+    }
+    if Command::new("which").arg("gamescope").output().map(|o| o.status.success()).unwrap_or(false) {
+        return Some(PathBuf::from("gamescope"));
+    }
+    None
+}
+
+pub fn find_wine_bin() -> PathBuf {
+    if let Ok(path) = env::var("WINE_BIN") {
+        let p = PathBuf::from(path);
+        if p.exists() {
+            return p;
+        }
+    }
+    if let Ok(appdir) = env::var("APPDIR") {
+        let p = PathBuf::from(appdir).join("usr/bin/wine");
+        if p.exists() {
+            return p;
+        }
+    }
+    if Path::new("/app/bin/wine").exists() {
+        return PathBuf::from("/app/bin/wine");
+    }
+    if let Ok(exe) = env::current_exe() {
+        if let Some(parent) = exe.parent() {
+            let p1 = parent.join("wine");
+            if p1.exists() {
+                return p1;
+            }
+            let p2 = parent.join("../bin/wine");
+            if p2.exists() {
+                return p2;
+            }
+        }
+    }
+    PathBuf::from("wine")
+}
+
+pub fn find_wineserver_bin() -> PathBuf {
+    if let Ok(path) = env::var("WINESERVER_BIN") {
+        let p = PathBuf::from(path);
+        if p.exists() {
+            return p;
+        }
+    }
+    if let Ok(appdir) = env::var("APPDIR") {
+        let p = PathBuf::from(appdir).join("usr/bin/wineserver");
+        if p.exists() {
+            return p;
+        }
+    }
+    if Path::new("/app/bin/wineserver").exists() {
+        return PathBuf::from("/app/bin/wineserver");
+    }
+    if let Ok(exe) = env::current_exe() {
+        if let Some(parent) = exe.parent() {
+            let p1 = parent.join("wineserver");
+            if p1.exists() {
+                return p1;
+            }
+            let p2 = parent.join("../bin/wineserver");
+            if p2.exists() {
+                return p2;
+            }
+        }
+    }
+    PathBuf::from("wineserver")
 }

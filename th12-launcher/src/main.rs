@@ -1,6 +1,7 @@
 slint::include_modules!();
 
 mod config;
+mod core;
 mod installer;
 mod models;
 mod patcher;
@@ -22,10 +23,30 @@ use scanner::scan_for_zips;
 fn get_project_root() -> PathBuf {
     if let Ok(dir) = env::var("TOUHOU_PROJECT_DIR") {
         let p = PathBuf::from(dir);
-        if p.exists() {
-            return p;
-        }
+        let _ = std::fs::create_dir_all(&p);
+        return p;
     }
+
+    let is_sandboxed = env::var("APPDIR").is_ok()
+        || env::var("FLATPAK_ID").is_ok()
+        || Path::new("/.flatpak-info").exists();
+
+    if is_sandboxed {
+        let base_dir = if let Ok(data_dir) = env::var("TOUHOU_DATA_DIR") {
+            PathBuf::from(data_dir)
+        } else if let Ok(xdg_data) = env::var("XDG_DATA_HOME") {
+            PathBuf::from(xdg_data).join("touhou-launcher")
+        } else if let Ok(home) = env::var("HOME") {
+            PathBuf::from(home).join(".local/share/touhou-launcher")
+        } else {
+            PathBuf::from("data")
+        };
+        let _ = std::fs::create_dir_all(&base_dir);
+        let _ = std::fs::create_dir_all(base_dir.join("games"));
+        let _ = std::fs::create_dir_all(base_dir.join("pfx"));
+        return base_dir;
+    }
+
     let current = env::current_dir().unwrap_or_else(|_| PathBuf::from("."));
     if current.join("games").exists() || current.join("Touhou 12 - Undefined Fantastic Object").exists() {
         return current;
@@ -182,6 +203,18 @@ fn run_cli(args: &[String]) -> Result<(), slint::PlatformError> {
                             let (file_score, file_playtime) = score::scan_game_score_and_playtime(def, &dir, &pfx_dir);
                             settings.record_session(game_id, elapsed, Some(file_score), Some(file_playtime));
                             let _ = settings.save(&settings_path);
+
+                            if let Ok(db) = core::telemetry::TelemetryDatabase::open_default() {
+                                let session = core::telemetry::PlaySession {
+                                    game_id: game_id.to_string(),
+                                    play_time_seconds: elapsed as i64,
+                                    high_score: file_score as i64,
+                                    difficulty: "Normal".to_string(),
+                                    launched_at: None,
+                                };
+                                let _ = db.record_session(&session);
+                            }
+
                             let stats = settings.get_stats(game_id);
                             println!("{}", serde_json::json!({
                                 "success": true,
@@ -298,6 +331,139 @@ fn run_cli(args: &[String]) -> Result<(), slint::PlatformError> {
                         Ok(msg) => println!("{}", serde_json::json!({ "success": true, "message": msg })),
                         Err(e) => eprintln!("{}", serde_json::json!({ "success": false, "error": e })),
                     }
+                }
+            }
+        }
+        "record-session" => {
+            let game_id = args.get(1).map(|s| s.as_str()).unwrap_or("");
+            if game_id.is_empty() {
+                println!("{}", serde_json::json!({
+                    "success": false,
+                    "error": "Parámetro 'game_id' requerido",
+                }));
+                return Ok(());
+            }
+
+            let play_time_seconds: i64 = args.get(2)
+                .and_then(|s| s.parse().ok())
+                .unwrap_or(0);
+            let high_score: i64 = args.get(3)
+                .and_then(|s| s.parse().ok())
+                .unwrap_or(0);
+            let difficulty = args.get(4)
+                .map(|s| s.as_str())
+                .unwrap_or("Normal")
+                .to_string();
+            let launched_at = args.get(5)
+                .map(|s| s.to_string())
+                .filter(|s| !s.is_empty());
+
+            match core::telemetry::TelemetryDatabase::open_default() {
+                Ok(db) => {
+                    let session_input = core::telemetry::PlaySession {
+                        game_id: game_id.to_string(),
+                        play_time_seconds,
+                        high_score,
+                        difficulty,
+                        launched_at,
+                    };
+                    match db.record_session(&session_input) {
+                        Ok(record) => {
+                            let stats = db.get_game_stats(game_id).unwrap_or(None);
+                            println!("{}", serde_json::json!({
+                                "success": true,
+                                "session": record,
+                                "stats": stats,
+                            }));
+                        }
+                        Err(e) => {
+                            println!("{}", serde_json::json!({
+                                "success": false,
+                                "error": format!("Error insertando sesión en SQLite: {}", e),
+                            }));
+                        }
+                    }
+                }
+                Err(e) => {
+                    println!("{}", serde_json::json!({
+                        "success": false,
+                        "error": format!("Error abriendo base de datos SQLite: {}", e),
+                    }));
+                }
+            }
+        }
+        "telemetry-stats" => {
+            let game_id = args.get(1).map(|s| s.as_str()).unwrap_or("");
+            match core::telemetry::TelemetryDatabase::open_default() {
+                Ok(db) => {
+                    if game_id.is_empty() || game_id == "all" {
+                        match db.get_overview() {
+                            Ok(overview) => {
+                                println!("{}", serde_json::json!({
+                                    "success": true,
+                                    "overview": overview,
+                                }));
+                            }
+                            Err(e) => {
+                                println!("{}", serde_json::json!({
+                                    "success": false,
+                                    "error": format!("Error consultando resumen de telemetría: {}", e),
+                                }));
+                            }
+                        }
+                    } else {
+                        match db.get_game_stats(game_id) {
+                            Ok(stats) => {
+                                println!("{}", serde_json::json!({
+                                    "success": true,
+                                    "game_id": game_id,
+                                    "stats": stats,
+                                }));
+                            }
+                            Err(e) => {
+                                println!("{}", serde_json::json!({
+                                    "success": false,
+                                    "error": format!("Error consultando estadísticas de {}: {}", game_id, e),
+                                }));
+                            }
+                        }
+                    }
+                }
+                Err(e) => {
+                    println!("{}", serde_json::json!({
+                        "success": false,
+                        "error": format!("Error abriendo base de datos SQLite: {}", e),
+                    }));
+                }
+            }
+        }
+        "telemetry-recent" => {
+            let game_id = args.get(1).map(|s| s.as_str()).filter(|s| !s.is_empty() && *s != "all");
+            let limit: usize = args.get(2)
+                .and_then(|s| s.parse().ok())
+                .unwrap_or(20);
+            match core::telemetry::TelemetryDatabase::open_default() {
+                Ok(db) => {
+                    match db.get_recent_sessions(game_id, limit) {
+                        Ok(sessions) => {
+                            println!("{}", serde_json::json!({
+                                "success": true,
+                                "sessions": sessions,
+                            }));
+                        }
+                        Err(e) => {
+                            println!("{}", serde_json::json!({
+                                "success": false,
+                                "error": format!("Error consultando sesiones recientes: {}", e),
+                            }));
+                        }
+                    }
+                }
+                Err(e) => {
+                    println!("{}", serde_json::json!({
+                        "success": false,
+                        "error": format!("Error abriendo base de datos SQLite: {}", e),
+                    }));
                 }
             }
         }
@@ -468,10 +634,30 @@ fn main() -> Result<(), slint::PlatformError> {
                     ui.set_is_status_error(false);
                 }
 
-                if let Err(e) = launch_game(def, &dir, &pfx_clone, &lang, &cfg) {
-                    if let Some(ui) = ui_handle.upgrade() {
-                        ui.set_status_msg(format!("Error al ejecutar: {}", e).into());
-                        ui.set_is_status_error(true);
+                match launch_game(def, &dir, &pfx_clone, &lang, &cfg) {
+                    Ok(elapsed) => {
+                        let (file_score, file_playtime) = score::scan_game_score_and_playtime(def, &dir, &pfx_clone);
+                        {
+                            let mut s = settings_clone.lock().unwrap();
+                            s.record_session(&game_id, elapsed, Some(file_score), Some(file_playtime));
+                            let _ = s.save(&settings_path_clone);
+                        }
+                        if let Ok(db) = core::telemetry::TelemetryDatabase::open_default() {
+                            let session = core::telemetry::PlaySession {
+                                game_id: game_id.to_string(),
+                                play_time_seconds: elapsed as i64,
+                                high_score: file_score as i64,
+                                difficulty: "Normal".to_string(),
+                                launched_at: None,
+                            };
+                            let _ = db.record_session(&session);
+                        }
+                    }
+                    Err(e) => {
+                        if let Some(ui) = ui_handle.upgrade() {
+                            ui.set_status_msg(format!("Error al ejecutar: {}", e).into());
+                            ui.set_is_status_error(true);
+                        }
                     }
                 }
             } else if let Some(ui) = ui_handle.upgrade() {

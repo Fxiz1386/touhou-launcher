@@ -1,0 +1,31 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<component type="desktop-application">
+  <id>org.touhou.DanmakuLauncher</id>
+  <metadata_license>CC0-1.0</metadata_license>
+  <project_license>GPL-3.0-or-later</project_license>
+  <name>Touhou Project Danmaku Launcher</name>
+  <summary>Lanzador integral de Touhou Project con micro-compositor Gamescope, Wine y DXVK</summary>
+  <description>
+    <p>
+      Lanzador optimizado para la saga de videojuegos Touhou Project en Linux.
+      Incorpora un frontend moderno en Electron, un motor nativo en Rust para gestión
+      de configuraciones y telemetría persistente en SQLite, Gamescope con escalado FSR,
+      capas de compatibilidad Wine y traducción Direct3D mediante DXVK/D8VK.
+    </p>
+  </description>
+  <launchable type="desktop-id">org.touhou.DanmakuLauncher.desktop</launchable>
+  <provides>
+    <binary>touhou-launcher-wrapper</binary>
+    <binary>touhou-launcher</binary>
+  </provides>
+  <content_rating type="oars-1.1">
+    <content_attribute id="violence-fantasy">mild</content_attribute>
+  </content_rating>
+  <releases>
+    <release version="1.0.0" date="2026-11-16">
+      <description>
+        <p>Versión inicial empaquetada con telemetría SQLite y micro-compositor Gamescope.</p>
+      </description>
+    </release>
+  </releases>
+</component>
