@@ -413,15 +413,18 @@ impl GameStatus {
         };
 
         if let Some(dir) = target_dir {
-            // Check if any of the main exes exist
-            let installed = def.signatures.iter().any(|sig| dir.join(sig).exists());
+            let is_pc98_era = matches!(def.id, "th01" | "th02" | "th03" | "th04" | "th05");
+            let has_pc98_disk = is_pc98_era && crate::core::pc98::find_hdi_file(&dir).is_some();
+            // Check if any of the signatures exist (or PC-98 disk image for th01..=th05)
+            let installed = def.signatures.iter().any(|sig| dir.join(sig).exists()) || has_pc98_disk;
             if installed {
                 let has_thcrap_es = dir.join("thcrap/config/thpatch-es.js").exists() 
                     || dir.join("thcrap/repos/thpatch/lang_es").exists();
                 let has_thcrap_en = dir.join("thcrap/config/thpatch-en.js").exists()
                     || dir.join("thcrap/repos/thpatch/lang_en").exists()
-                    || dir.join("th06e.exe").exists();
-                let has_ja = def.main_exes.iter().any(|exe| dir.join(exe).exists());
+                    || dir.join("th06e.exe").exists()
+                    || has_pc98_disk;
+                let has_ja = def.main_exes.iter().any(|exe| dir.join(exe).exists()) || has_pc98_disk;
 
                 return GameStatus {
                     installed: true,
@@ -440,5 +443,30 @@ impl GameStatus {
             has_english: false,
             has_japanese: false,
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::time::{SystemTime, UNIX_EPOCH};
+
+    #[test]
+    fn test_th01_hdi_is_detected_as_installed() {
+        let nanos = SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .unwrap_or_default()
+            .as_nanos();
+        let games_dir = std::env::temp_dir().join(format!("th01_status_test_{}", nanos));
+        let th01_dir = games_dir.join("th01");
+        std::fs::create_dir_all(&th01_dir).unwrap();
+        std::fs::write(th01_dir.join("th01e.hdi"), b"dummy-hdi").unwrap();
+
+        let def = find_game_def("th01").expect("th01 def");
+        let status = GameStatus::check(def, &games_dir);
+        assert!(status.installed);
+        assert_eq!(status.path, Some(th01_dir));
+
+        let _ = std::fs::remove_dir_all(&games_dir);
     }
 }

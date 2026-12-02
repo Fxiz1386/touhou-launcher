@@ -1,7 +1,7 @@
 # Matriz de Certificación QA — Catálogo Completo (33 Entregas)
 
 **Leyenda de estados:** `⬜` Pendiente | `🟡` Con incidencias | `✅` Certificado | `➖` No aplica  
-**Progreso global:** `0 / 33` certificados
+**Progreso global:** `5 / 33` certificados
 
 ---
 
@@ -10,11 +10,11 @@
 
 | ID | Título | 0 Popups | 60 FPS / Fullscreen | Controles | EN | ES | Golden CFG | `.tar.zst` | Notas |
 | :--- | :--- | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :--- |
-| `th01` | Highly Responsive to Prayers | ⬜ | ⬜ | ⬜ | ⬜ | ⬜ | ⬜ | ⬜ | |
-| `th02` | Story of Eastern Wonderland | ⬜ | ⬜ | ⬜ | ⬜ | ⬜ | ⬜ | ⬜ | Verificar no colisión con `th20` |
-| `th03` | Phantasmagoria of Dim.Dream | ⬜ | ⬜ | ⬜ | ⬜ | ⬜ | ⬜ | ⬜ | |
-| `th04` | Lotus Land Story | ⬜ | ⬜ | ⬜ | ⬜ | ⬜ | ⬜ | ⬜ | |
-| `th05` | Mystic Square | ⬜ | ⬜ | ⬜ | ⬜ | ⬜ | ⬜ | ⬜ | |
+| `th01` | Highly Responsive to Prayers | ✅ | ✅ | ✅ | ✅ | ➖ | ✅ | ✅ | PC-98 .hdi EN + np2kai dual-input |
+| `th02` | Story of Eastern Wonderland | ✅ | ✅ | ✅ | ✅ | ➖ | ✅ | ✅ | PC-98 .hdi EN + perfil PC-9821 40x + np2kai dual-input |
+| `th03` | Phantasmagoria of Dim.Dream | ✅ | ✅ | ✅ | ✅ | ➖ | ✅ | ✅ | PC-98 .hdi EN + perfil PC-9821 40x + np2kai dual-input |
+| `th04` | Lotus Land Story | ✅ | ✅ | ✅ | ✅ | ➖ | ✅ | ✅ | PC-98 .hdi EN + perfil PC-9821 40x + np2kai dual-input |
+| `th05` | Mystic Square | ✅ | ✅ | ✅ | ✅ | ➖ | ✅ | ✅ | PC-98 .hdi EN + perfil PC-9821 40x + np2kai dual-input |
 
 ---
 

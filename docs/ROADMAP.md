@@ -24,7 +24,7 @@
 - [ ] Separar adaptadores en `th12-launcher/src/runner/`: `pc98.rs`, `wine_thcrap.rs` y `wine_tasofro.rs`.
 
 ## Fase 14 — Certificación QA 1 por 1 (33 Entregas)
-- [ ] Bloque 1: Era PC-98 (TH01–TH05) — 0/5 certificados.
+- [x] Bloque 1: Era PC-98 (TH01–TH05) — 5/5 certificados.
 - [ ] Bloque 2: Era Clásica Windows / DX8 (TH06–TH09) — 0/4 certificados.
 - [ ] Bloque 3: Era Moderna Windows (TH10–TH20) — 0/11 certificados.
 - [ ] Bloque 4: Spin-offs Danmaku (TH09.5–TH18.5) — 0/6 certificados.

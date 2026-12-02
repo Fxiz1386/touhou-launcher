@@ -7,12 +7,22 @@ Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/) y 
 - Definición de arquitectura desacoplada: launcher ligero + manifiesto remoto (`manifest.json`) + paquetes `.tar.zst`.
 - Estructura de documentación y seguimiento (`CHANGELOG.md`, `docs/ROADMAP.md`, `docs/QA_MATRIX.md`).
 - Contratos técnicos `specs/MANIFEST_SCHEMA.md` y `specs/LAUNCH_PIPELINE.md`, y script de empaquetado `tools/pack-game.sh`.
+- Adaptador PC-98 (`th12-launcher/src/core/pc98.rs`) con RetroArch + `np2kai_libretro.so`, `gamescope` 4:3, cero popups y controles modernos sin pisar `Esc`.
+- Parche `tools/np2kai-dual-input.patch` para `np2kai_libretro.so` (evaluación simultánea con lógica OR de `RETRO_DEVICE_JOYPAD` y `RETRO_DEVICE_KEYBOARD`), alineación `j`/`k`/`l` con `Keypad 3button` y `np2kai_SNDboard = "PC9801-86"`.
+- Paquete certificado `packages/th01-clean-v1.0.0.tar.zst` y extracción/verificación de arranque del resto del Bloque 1 (`th02`–`th05`) en `staging/`.
+- Cierre y empaquetado completo del Bloque 1 PC-98 (`th01`–`th05` certificados 5/5 en `.tar.zst` con perfil PC-9821 y controles duales).
 
 ### Changed
 - Reorganización del workspace v2.0 (`.antigravity/rules.md`, `CHANGELOG.md` en raíz, `specs/`, `tools/`, `packages/`, `staging/`) y protección de `Official Games/` en `.gitignore`.
 - (Pendiente) Congelación del fallback Slint para concentrar la reconstrucción visual en `danmaku-launcher/`.
 
 ### Fixed
+- Perfil PC-9821 de alto rendimiento para `th02`–`th05` en `pc98.rs` (`np2kai_clk_mult = "40"`, `np2kai_gdc = "uPD72020"`, `np2kai_cpu_feature = "Intel Pentium"`, `np2kai_ExMemory = "13"`, `np2kai_FastMC = "ON"`) manteniendo `np2kai_clk_mult = "8"` para `th01`.
+- Inclusión de `ymzadpcmc.c` y `ymzadpcmg.c` en `Makefile.common` (`tools/np2kai-dual-input.patch`) para resolver `undefined symbol: ymzadpcm_getpcm` al cargar `np2kai_libretro.so`.
+- Activación de `global_core_options = "true"`, `input_driver = "x"` y `input_player1_select = "nul"` en `pc98.rs` para garantizar carga de `Keypad 3button` y reenvío directo de teclado (`Flechas`, `Z`, `X`, `Esc`).
+- Cambio de `np2kai_joymode` a `"Keypad 3button"`, `config_save_on_exit = "false"` y mapeo de `input_player1_select = "escape"` en `pc98.rs` para habilitar flechas físicas simultáneas con `WASD` y pausa con `Esc`.
+- Neutralización completa de hotkeys por defecto y botones no usados de RetroArch (`input_frame_advance`, `input_hold_fast_forward`, etc. a `"nul"`) en `pc98.rs` para evitar conflictos con `K`/`L` y `WASD`.
+- Detección de juegos PC-98 (`th01`–`th05`) en `GameStatus::check` mediante imágenes `.hdi` (`core::pc98::find_hdi_file`) tanto para `cli launch` como para el listado de la UI.
 - (Pendiente) Inicialización silenciosa de Wine y perfiles locales de THCrap sin ventanas emergentes.
 
 ---

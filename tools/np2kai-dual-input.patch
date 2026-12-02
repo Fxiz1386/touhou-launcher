@@ -1,0 +1,81 @@
+diff --git a/sdl/Makefile.common b/sdl/Makefile.common
+index d667b73..2de8181 100644
+--- a/sdl/Makefile.common
++++ b/sdl/Makefile.common
+@@ -78,6 +78,8 @@ SOURCES_C :=	$(NP2_PATH)/calendar.c \
+ 	$(wildcard $(NP2_PATH)/sdl/*.c) \
+ 	$(NP2_PATH)/sound/adpcmc.c \
+ 	$(NP2_PATH)/sound/adpcmg.c \
++	$(NP2_PATH)/sound/ymzadpcmc.c \
++	$(NP2_PATH)/sound/ymzadpcmg.c \
+ 	$(NP2_PATH)/sound/beepc.c \
+ 	$(NP2_PATH)/sound/beepg.c \
+ 	$(NP2_PATH)/sound/cs4231c.c \
+diff --git a/sdl/libretro/libretro.c b/sdl/libretro/libretro.c
+index d93cc28..3602f11 100755
+--- a/sdl/libretro/libretro.c
++++ b/sdl/libretro/libretro.c
+@@ -572,30 +572,45 @@ void updateInput(){
+   }
+ 
+   // --- input key
+-  int input;
++  BOOL key_pressed[0x200] = {0};
+ 
+   // Joy2Key
+   if(m_tJoyMode == LR_NP2KAI_JOYMODE_KEY) {
+     for(i = 0; i < 12; i++) {
+-      input = input_cb(0, RETRO_DEVICE_JOYPAD, 0, j2k_pad[i]);
+-      if(input && !abKeyStat[j2k_key[i]]) {
+-        send_libretro_key_down(j2k_key[i]);
+-        abKeyStat[j2k_key[i]] = TRUE;
+-      } else if(!input && abKeyStat[j2k_key[i]]) {
+-        send_libretro_key_up(j2k_key[i]);
+-        abKeyStat[j2k_key[i]] = FALSE;
++      if(input_cb(0, RETRO_DEVICE_JOYPAD, 0, j2k_pad[i])) {
++        key_pressed[j2k_key[i]] = TRUE;
+       }
+     }
+-  // keyboard
+-  } else {
+-    for(i = 0; i < keys_needed; i++) {
+-      input = input_cb(0, RETRO_DEVICE_KEYBOARD, 0, keys_poll[i].lrkey);
+-      if(input && !abKeyStat[keys_poll[i].lrkey]) {
+-        send_libretro_key_down(keys_poll[i].lrkey);
+-        abKeyStat[keys_poll[i].lrkey] = TRUE;
+-      } else if(!input && abKeyStat[keys_poll[i].lrkey]) {
+-        send_libretro_key_up(keys_poll[i].lrkey);
+-        abKeyStat[keys_poll[i].lrkey] = FALSE;
++  }
++
++  // Physical keyboard (always active, combined with Joy2Key via OR)
++  for(i = 0; i < keys_needed; i++) {
++    uint16_t lrkey = keys_poll[i].lrkey;
++    if(input_cb(0, RETRO_DEVICE_KEYBOARD, 0, lrkey)) {
++      key_pressed[lrkey] = TRUE;
++    }
++  }
++
++  for(i = 0; i < keys_needed; i++) {
++    uint16_t lrkey = keys_poll[i].lrkey;
++    if(key_pressed[lrkey] && !abKeyStat[lrkey]) {
++      send_libretro_key_down(lrkey);
++      abKeyStat[lrkey] = TRUE;
++    } else if(!key_pressed[lrkey] && abKeyStat[lrkey]) {
++      send_libretro_key_up(lrkey);
++      abKeyStat[lrkey] = FALSE;
++    }
++  }
++
++  if(m_tJoyMode == LR_NP2KAI_JOYMODE_KEY) {
++    for(i = 0; i < 12; i++) {
++      uint16_t lrkey = j2k_key[i];
++      if(key_pressed[lrkey] && !abKeyStat[lrkey]) {
++        send_libretro_key_down(lrkey);
++        abKeyStat[lrkey] = TRUE;
++      } else if(!key_pressed[lrkey] && abKeyStat[lrkey]) {
++        send_libretro_key_up(lrkey);
++        abKeyStat[lrkey] = FALSE;
+       }
+     }
+   }

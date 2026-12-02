@@ -12,6 +12,11 @@ pub fn launch_game(
     mode: &str,
     config: &GameConfig,
 ) -> Result<u64, String> {
+    // 0. Desviar entregas PC-98 (TH01-TH05 o .hdi) a RetroArch + np2kai antes de tocar Wine/THCrap
+    if crate::core::pc98::is_pc98_game(game.id, game_dir) {
+        return crate::core::pc98::launch_pc98_game(game, game_dir, config);
+    }
+
     // 1. Sync game configuration files before starting
     apply_game_config(config, game_dir)?;
 
