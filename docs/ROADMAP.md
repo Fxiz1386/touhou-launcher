@@ -25,7 +25,7 @@
 
 ## Fase 14 — Certificación QA 1 por 1 (33 Entregas)
 - [x] Bloque 1: Era PC-98 (TH01–TH05) — 5/5 certificados.
-- [ ] Bloque 2: Era Clásica Windows / DX8 (TH06–TH09) — 0/4 certificados.
+- [x] Bloque 2: Era Clásica Windows / DX8 (TH06–TH09) — 4/4 certificados (`th06`–`th09` ✅).
 - [ ] Bloque 3: Era Moderna Windows (TH10–TH20) — 0/11 certificados.
 - [ ] Bloque 4: Spin-offs Danmaku (TH09.5–TH18.5) — 0/6 certificados.
 - [ ] Bloque 5: Lucha / Twilight Frontier (TH07.5–TH17.5) — 0/7 certificados.

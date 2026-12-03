@@ -20,6 +20,7 @@ pub fn launch_game(
     // 1. Sync game configuration files before starting
     apply_game_config(config, game_dir)?;
 
+    ensure_wine_prefix_initialized(pfx_dir);
     ensure_wine_audio_compatibility(pfx_dir);
 
     if game.id == "th06" {
@@ -132,7 +133,7 @@ pub fn launch_game(
     };
 
     let runner_script = format!(
-        r#""{wine}" "$@" & PID=$!; sleep 1.2; while kill -0 $PID 2>/dev/null || pidof -q "東方紅魔郷.exe" "vpatch.exe" "th06.exe" "th06e.exe" "th075.exe" "th105.exe" "th123.exe" "th135.exe" "th145.exe" "th155.exe" "th175.exe" "th12.exe" "th12 (thpatch-en).exe" "th07.exe" "th08.exe" "th09.exe" "th095.exe" "th10.exe" "th11.exe" "th125.exe" "th128.exe" "th13.exe" "th14.exe" "th143.exe" "th15.exe" "th16.exe" "th165.exe" "th17.exe" "th18.exe" "th185.exe" "th19.exe" "th20.exe" "custom.exe"; do sleep 0.5; done; "{wineserver}" -k 2>/dev/null || true; killall -9 winedevice.exe 2>/dev/null || true"#,
+        r#""{wine}" "$@" & PID=$!; sleep 1.2; while kill -0 $PID 2>/dev/null || pidof -q "東方紅魔郷.exe" "vpatch.exe" "th06.exe" "th06e.exe" "th075.exe" "th105.exe" "th123.exe" "th135.exe" "th145.exe" "th155.exe" "th175.exe" "th12.exe" "th12 (thpatch-en).exe" "th07.exe" "th08.exe" "th09.exe" "th095.exe" "th10.exe" "th11.exe" "th125.exe" "th128.exe" "th13.exe" "th14.exe" "th143.exe" "th15.exe" "th16.exe" "th165.exe" "th17.exe" "th18.exe" "th185.exe" "th19.exe" "th20.exe" "custom.exe"; do sleep 0.5; done; "{wineserver}" -w 2>/dev/null || true; "{wineserver}" -k 2>/dev/null || true; killall -9 winedevice.exe 2>/dev/null || true"#,
         wine = wine_str,
         wineserver = wineserver_str
     );
@@ -184,9 +185,17 @@ pub fn launch_game(
         .env("WINEESYNC", "1")
         .env("PULSE_LATENCY_MSEC", "30");
 
-    if game.era.contains("DirectX 8") || game.id == "th06" || game.id == "th07" || game.id == "th08" || game.id == "th075" {
-        cmd.env("DXVK_FRAME_RATE", "60")
-           .env("WINEDLLOVERRIDES", "d3d8=n,b");
+    let is_dx8 = game.era.contains("DirectX 8")
+        || game.id == "th06"
+        || game.id == "th07"
+        || game.id == "th08"
+        || game.id == "th075";
+    let has_dxvk = pfx_dir.join("drive_c/windows/syswow64/d3d9.dll").exists()
+        || pfx_dir.join("drive_c/windows/system32/d3d9.dll").exists();
+
+    cmd.env("WINEDLLOVERRIDES", build_wine_dll_overrides(is_dx8, has_dxvk));
+    if is_dx8 || has_dxvk {
+        cmd.env("DXVK_FRAME_RATE", "60");
     }
 
     let start_time = std::time::Instant::now();
@@ -331,4 +340,90 @@ pub fn find_wineserver_bin() -> PathBuf {
         }
     }
     PathBuf::from("wineserver")
+}
+
+pub fn build_wine_dll_overrides(is_dx8: bool, has_dxvk: bool) -> String {
+    let mut parts = vec!["mscoree,mshtml=".to_string()];
+    if is_dx8 {
+        parts.push("d3d8=n,b".to_string());
+    }
+    if has_dxvk {
+        parts.push("d3d9=n,b".to_string());
+    }
+    parts.join(";")
+}
+
+pub fn ensure_wine_prefix_initialized(pfx_dir: &Path) {
+    if !pfx_dir.join("system.reg").exists() {
+        let _ = std::fs::create_dir_all(pfx_dir);
+        let wine_bin = find_wine_bin();
+        let wineserver_bin = find_wineserver_bin();
+
+        let _ = Command::new(&wine_bin)
+            .arg("wineboot")
+            .arg("--init")
+            .env("WINEPREFIX", pfx_dir)
+            .env("DISPLAY", "")
+            .env("WAYLAND_DISPLAY", "")
+            .env("WINEDLLOVERRIDES", "mscoree,mshtml=")
+            .env("WINEDEBUG", "-all")
+            .output();
+
+        let _ = Command::new(&wineserver_bin)
+            .arg("-w")
+            .env("WINEPREFIX", pfx_dir)
+            .output();
+    }
+
+    // Copiar DLLs de DXVK si están disponibles en el sistema
+    let syswow64 = pfx_dir.join("drive_c/windows/syswow64");
+    let system32 = pfx_dir.join("drive_c/windows/system32");
+    let target_dir = if syswow64.exists() {
+        Some(syswow64)
+    } else if system32.exists() {
+        Some(system32)
+    } else {
+        None
+    };
+
+    if let Some(dest) = target_dir {
+        let dxvk_dirs = [
+            "/usr/share/dxvk/x32",
+            "/usr/lib/dxvk/x32",
+            "/usr/lib64/dxvk/x32",
+        ];
+        for dir in dxvk_dirs {
+            let p = Path::new(dir);
+            if p.exists() {
+                for dll in ["d3d9.dll", "d3d10core.dll", "d3d11.dll", "dxgi.dll"] {
+                    let src = p.join(dll);
+                    let dst = dest.join(dll);
+                    if src.exists() && !dst.exists() {
+                        let _ = std::fs::copy(&src, &dst);
+                    }
+                }
+            }
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn test_wine_dll_overrides_for_th06() {
+        assert_eq!(
+            build_wine_dll_overrides(true, false),
+            "mscoree,mshtml=;d3d8=n,b"
+        );
+        assert_eq!(
+            build_wine_dll_overrides(true, true),
+            "mscoree,mshtml=;d3d8=n,b;d3d9=n,b"
+        );
+        assert_eq!(
+            build_wine_dll_overrides(false, true),
+            "mscoree,mshtml=;d3d9=n,b"
+        );
+    }
 }

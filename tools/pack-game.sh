@@ -39,6 +39,39 @@ ROOT_DIR="$(cd "$SCRIPT_DIR/.." && pwd)"
 PACKAGES_DIR="$ROOT_DIR/packages"
 mkdir -p "$PACKAGES_DIR"
 
+# Congela THCrap en la copia de empaquetado: desactiva updates/popups y fuerza
+# "console": false en cada perfil .js, preservando los parches ya descargados.
+freeze_thcrap_config() {
+    local game_root="$1"
+    local config_dir="$game_root/thcrap/config"
+    [ -d "$config_dir" ] || return 0
+
+    cat > "$config_dir/config.js" <<'JS'
+{
+  "background_updates": false,
+  "skip_check_mbox": true,
+  "time_between_updates": 0,
+  "update_at_exit": false,
+  "update_others": false
+}
+JS
+
+    local profile name
+    shopt -s nullglob
+    for profile in "$config_dir"/*.js; do
+        name="$(basename "$profile")"
+        case "$name" in
+            config.js|games.js) continue ;;
+        esac
+        if grep -q '"console"[[:space:]]*:' "$profile"; then
+            sed -i -E 's/("console"[[:space:]]*:[[:space:]]*)true/\1false/g' "$profile"
+        else
+            sed -i '0,/^{/{s/^{/{\n  "console": false,/}' "$profile"
+        fi
+    done
+    shopt -u nullglob
+}
+
 WORK_DIR="$(mktemp -d)"
 trap 'rm -rf "$WORK_DIR"' EXIT
 
@@ -54,6 +87,11 @@ find "$PKG_ROOT/files" -type f \( \
     -iname "*.log" -o \
     -iname "log.txt" \
 \) -delete
+
+if [ -d "$PKG_ROOT/files/thcrap/config" ]; then
+    freeze_thcrap_config "$PKG_ROOT/files"
+    echo "THCrap congelado en la copia de empaquetado (sin updates ni consola)."
+fi
 
 if [ -n "$DEFAULTS_DIR" ]; then
     mkdir -p "$PKG_ROOT/defaults"
@@ -76,7 +114,7 @@ EOF
 FILENAME="${GAME_ID}-clean-v${VERSION}.tar.zst"
 OUT_PATH="$PACKAGES_DIR/$FILENAME"
 
-tar -C "$PKG_ROOT" -cf - . | zstd -T0 -15 -q -o "$OUT_PATH"
+tar -C "$PKG_ROOT" -cf - . | zstd -T0 -15 -q -f -o "$OUT_PATH"
 
 SIZE_BYTES="$(wc -c < "$OUT_PATH" | tr -d ' ')"
 SHA256="$(sha256sum "$OUT_PATH" | awk '{print $1}')"

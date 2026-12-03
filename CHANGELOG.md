@@ -11,12 +11,18 @@ Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/) y 
 - Parche `tools/np2kai-dual-input.patch` para `np2kai_libretro.so` (evaluación simultánea con lógica OR de `RETRO_DEVICE_JOYPAD` y `RETRO_DEVICE_KEYBOARD`), alineación `j`/`k`/`l` con `Keypad 3button` y `np2kai_SNDboard = "PC9801-86"`.
 - Paquete certificado `packages/th01-clean-v1.0.0.tar.zst` y extracción/verificación de arranque del resto del Bloque 1 (`th02`–`th05`) en `staging/`.
 - Cierre y empaquetado completo del Bloque 1 PC-98 (`th01`–`th05` certificados 5/5 en `.tar.zst` con perfil PC-9821 y controles duales).
+- Certificación de `th06` (0 popups en EN, vpatch + THCrap offline) y paquete `packages/th06-clean-v1.0.0.tar.zst` (`size_bytes: 354600289`, `sha256: 6fbb4200dd3f50c612d7645932ae640894fde18361f12bb137eb4ea1d8bef116`).
+- Extracción plana y verificada de `th07`–`th09` en `staging/` (322/391/61 archivos, sin `Thumbs.db`/`.DS_Store`, nombres japoneses en UTF-8) con symlinks en `games/`.
+- Congelado de THCrap al empaquetar (`config.js` con `background_updates`, `time_between_updates`, `update_at_exit` y `update_others` desactivados, `skip_check_mbox: true` y `"console": false` en cada perfil `.js`) preservando los parches descargados en `thcrap/repos/`.
+- Cierre del Bloque 2 con paquetes certificados `th07` (`490189332` B), `th08` (`512023292` B) y `th09` (`572055628` B) en `packages/`.
 
 ### Changed
 - Reorganización del workspace v2.0 (`.antigravity/rules.md`, `CHANGELOG.md` en raíz, `specs/`, `tools/`, `packages/`, `staging/`) y protección de `Official Games/` en `.gitignore`.
 - (Pendiente) Congelación del fallback Slint para concentrar la reconstrucción visual en `danmaku-launcher/`.
 
 ### Fixed
+- Desactivación forzada de auto-updates y MessageBox de THCrap (`config.js` con `background_updates: false`, `update_others: false`, `skip_check_mbox: true`) en `ensure_thcrap_integrity` y espera `wineserver -w` en `runner.rs`.
+- Inicialización silenciosa de `WINEPREFIX` (`wineboot --init` headless + `mscoree,mshtml=` + copia automática de DXVK) y `WINEDLLOVERRIDES` unificado en `runner.rs` para arranque con cero popups en `th06`–`th20`.
 - Perfil PC-9821 de alto rendimiento para `th02`–`th05` en `pc98.rs` (`np2kai_clk_mult = "40"`, `np2kai_gdc = "uPD72020"`, `np2kai_cpu_feature = "Intel Pentium"`, `np2kai_ExMemory = "13"`, `np2kai_FastMC = "ON"`) manteniendo `np2kai_clk_mult = "8"` para `th01`.
 - Inclusión de `ymzadpcmc.c` y `ymzadpcmg.c` en `Makefile.common` (`tools/np2kai-dual-input.patch`) para resolver `undefined symbol: ymzadpcm_getpcm` al cargar `np2kai_libretro.so`.
 - Activación de `global_core_options = "true"`, `input_driver = "x"` y `input_player1_select = "nul"` en `pc98.rs` para garantizar carga de `Keypad 3button` y reenvío directo de teclado (`Flechas`, `Z`, `X`, `Esc`).

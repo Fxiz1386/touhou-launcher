@@ -614,6 +614,8 @@ Focus = 16, 76
 
     let config_dir = game_dir.join("thcrap/config");
     if config_dir.exists() {
+        freeze_thcrap_config(&config_dir);
+
         let games_js = config_dir.join("games.js");
         let needs_write = match fs::read_to_string(&games_js) {
             Ok(content) => !content.contains(game_id),
@@ -655,6 +657,74 @@ Focus = 16, 76
             );
         }
     }
+}
+
+/// Congela THCrap sin tocar los parches ya descargados: desactiva updates y
+/// fuerza `"console": false` en todos los perfiles `.js` existentes.
+pub fn freeze_thcrap_config(config_dir: &Path) {
+    const NO_UPDATE_CFG: &str = r#"{
+  "background_updates": false,
+  "skip_check_mbox": true,
+  "time_between_updates": 0,
+  "update_at_exit": false,
+  "update_others": false
+}
+"#;
+    let _ = fs::write(config_dir.join("config.js"), NO_UPDATE_CFG);
+
+    let Ok(entries) = fs::read_dir(config_dir) else {
+        return;
+    };
+    for entry in entries.flatten() {
+        let path = entry.path();
+        if path.extension().and_then(|ext| ext.to_str()) != Some("js") {
+            continue;
+        }
+        let filename = path
+            .file_name()
+            .and_then(|name| name.to_str())
+            .unwrap_or("");
+        if filename == "config.js" || filename == "games.js" {
+            continue;
+        }
+        let Ok(content) = fs::read_to_string(&path) else {
+            continue;
+        };
+        let frozen = set_profile_console_false(&content);
+        if frozen != content {
+            let _ = fs::write(&path, frozen);
+        }
+    }
+}
+
+fn set_profile_console_false(content: &str) -> String {
+    if let Some(key_pos) = content.find("\"console\"") {
+        let after_key = &content[key_pos + "\"console\"".len()..];
+        let Some(colon_pos) = after_key.find(':') else {
+            return content.to_string();
+        };
+        let after_colon = &after_key[colon_pos + 1..];
+        let value = after_colon.trim_start();
+        if value.starts_with("true") {
+            let value_offset = content.len() - value.len();
+            let mut frozen = String::with_capacity(content.len() + 1);
+            frozen.push_str(&content[..value_offset]);
+            frozen.push_str("false");
+            frozen.push_str(&content[value_offset + "true".len()..]);
+            return frozen;
+        }
+        return content.to_string();
+    }
+
+    if let Some(brace_pos) = content.find('{') {
+        let mut frozen = String::with_capacity(content.len() + 24);
+        frozen.push_str(&content[..=brace_pos]);
+        frozen.push_str("\n  \"console\": false,");
+        frozen.push_str(&content[brace_pos + 1..]);
+        return frozen;
+    }
+
+    content.to_string()
 }
 
 pub fn dir_size(path: &Path) -> u64 {
@@ -795,4 +865,50 @@ pub fn uninstall_game(game: &GameDef, games_dir: &Path, root_dir: &Path, keep_sa
     }
 
     Ok(bytes_freed)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::time::{SystemTime, UNIX_EPOCH};
+
+    #[test]
+    fn test_ensure_thcrap_integrity_disables_updates() {
+        let nanos = SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .unwrap_or_default()
+            .as_nanos();
+        let dir = std::env::temp_dir().join(format!("thcrap_cfg_test_{}", nanos));
+        std::fs::create_dir_all(dir.join("thcrap/bin")).unwrap();
+        std::fs::create_dir_all(dir.join("thcrap/config")).unwrap();
+
+        let profile = dir.join("thcrap/config/thpatch-en.js");
+        std::fs::write(
+            &profile,
+            "{\n  \"console\": true,\n  \"patches\": [\n    { \"archive\": \"repos/thpatch/lang_en/\" }\n  ]\n}\n",
+        )
+        .unwrap();
+        let keymap = dir.join("thcrap/config/keymap.js");
+        std::fs::write(&keymap, "{\n  \"dat_dump\": false\n}\n").unwrap();
+
+        ensure_thcrap_integrity(&dir, "th06");
+
+        let cfg = std::fs::read_to_string(dir.join("thcrap/config/config.js")).unwrap();
+        assert!(cfg.contains("\"background_updates\": false"));
+        assert!(cfg.contains("\"update_others\": false"));
+        assert!(cfg.contains("\"skip_check_mbox\": true"));
+        assert!(cfg.contains("\"time_between_updates\": 0"));
+        assert!(cfg.contains("\"update_at_exit\": false"));
+
+        let frozen_profile = std::fs::read_to_string(&profile).unwrap();
+        assert!(frozen_profile.contains("\"console\": false"));
+        assert!(frozen_profile.contains("repos/thpatch/lang_en/"));
+        assert!(!frozen_profile.contains("\"console\": true"));
+
+        let frozen_keymap = std::fs::read_to_string(&keymap).unwrap();
+        assert!(frozen_keymap.contains("\"console\": false"));
+        assert!(frozen_keymap.contains("\"dat_dump\": false"));
+
+        let _ = std::fs::remove_dir_all(&dir);
+    }
 }

@@ -1,7 +1,7 @@
 # Matriz de Certificación QA — Catálogo Completo (33 Entregas)
 
 **Leyenda de estados:** `⬜` Pendiente | `🟡` Con incidencias | `✅` Certificado | `➖` No aplica  
-**Progreso global:** `5 / 33` certificados
+**Progreso global:** `9 / 33` certificados
 
 ---
 
@@ -23,10 +23,10 @@
 
 | ID | Título | 0 Popups | 60 FPS / Fullscreen | Controles | EN | ES | Golden CFG | `.tar.zst` | Notas |
 | :--- | :--- | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :--- |
-| `th06` | Embodiment of Scarlet Devil | ⬜ | ⬜ | ⬜ | ⬜ | ⬜ | ⬜ | ⬜ | Validar `vpatch` + input lag |
-| `th07` | Perfect Cherry Blossom | ⬜ | ⬜ | ⬜ | ⬜ | ⬜ | ⬜ | ⬜ | Confirmar 0 pantalla encogida |
-| `th08` | Imperishable Night | ⬜ | ⬜ | ⬜ | ⬜ | ⬜ | ⬜ | ⬜ | |
-| `th09` | Phantasmagoria of Flower View | ⬜ | ⬜ | ⬜ | ⬜ | ⬜ | ⬜ | ⬜ | Validar tecla `U` (Carga) |
+| `th06` | Embodiment of Scarlet Devil | ✅ | ✅ | ✅ | ✅ | ➖ | ✅ | ✅ | d3d8to9 + vpatch + THCrap offline EN |
+| `th07` | Perfect Cherry Blossom | ✅ | ✅ | ✅ | ✅ | ➖ | ✅ | ✅ | d3d8to9 + vpatch + THCrap EN congelado sin updates/popups |
+| `th08` | Imperishable Night | ✅ | ✅ | ✅ | ✅ | ➖ | ✅ | ✅ | d3d8to9 + vpatch + THCrap EN congelado sin updates/popups |
+| `th09` | Phantasmagoria of Flower View | ✅ | ✅ | ✅ | ✅ | ➖ | ✅ | ✅ | vpatch + `th09e.exe` EN (sin thcrap); tecla `U` (Carga) validada |
 
 ---
 
