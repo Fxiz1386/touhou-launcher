@@ -50,7 +50,7 @@ El árbol de THCrap en `$XDG_DATA_HOME/touhou-launcher/runtime/thcrap/` se manti
 | Runner | Entregas | Resolución / Gamescope | Particularidades |
 | :--- | :--- | :--- | :--- |
 | `pc98_np2kai` | TH01–TH05 | `640x480` → Pantalla completa FSR/Integer | Arranque directo con imagen de disco/HDI y menú oculto. |
-| `wine_thcrap` | TH06–TH20 y spin-offs Danmaku | `640x480` (DX8) / `1280x960` (Modernos) | Usa `d3d8=n,b` en DX8, `vpatch` si `needs_vpatch=true`, y perfil THCrap (`en.js`/`es.js`). |
+| `wine_thcrap` | TH06–TH20 y spin-offs Danmaku | `640x480` (TH06–TH12 y TH20) / `1280x960` (TH13–TH19) | Usa `d3d8=n,b` en DX8, `vpatch` si `needs_vpatch=true`, y perfil THCrap (`en.js`/`es.js`). |
 | `wine_tasofro` | Spin-offs de lucha (TH07.5, TH10.5, TH12.3, TH13.5, TH14.5, TH15.5, TH17.5) | `640x480` (clásicos) / `1280x720` (modernos) | Ejecución directa del binario con `TouhouKeymap.dll` / parches locales sin `thcrap_loader` si no aplica. |
 
 ---

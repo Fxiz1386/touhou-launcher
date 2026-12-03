@@ -14,7 +14,7 @@ use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::sync::{Arc, Mutex};
 
-use config::{apply_game_config, LauncherSettings};
+use config::{apply_game_config_in_prefix, LauncherSettings};
 use installer::install_zip;
 use models::{find_game_def, GameStatus};
 use runner::launch_game;
@@ -193,7 +193,7 @@ fn run_cli(args: &[String]) -> Result<(), slint::PlatformError> {
                     let mut cfg = settings.get_or_default(game_id);
                     cfg.display_mode = mode.to_string();
                     cfg.lang = lang.to_string();
-                    let _ = config::apply_game_config(&cfg, &dir);
+                    let _ = config::apply_game_config_in_prefix(&cfg, &dir, Some(&pfx_dir));
                     settings.set_config(cfg.clone());
                     let _ = settings.save(&settings_path);
 
@@ -290,7 +290,7 @@ fn run_cli(args: &[String]) -> Result<(), slint::PlatformError> {
             if let Some(def) = find_game_def(game_id) {
                 let status = GameStatus::check(def, &games_dir);
                 if let Some(dir) = status.path {
-                    let _ = config::apply_game_config(&cfg, &dir);
+                    let _ = config::apply_game_config_in_prefix(&cfg, &dir, Some(&pfx_dir));
                 }
             }
             settings.set_config(cfg);
@@ -512,6 +512,7 @@ fn main() -> Result<(), slint::PlatformError> {
     // On change display mode (quick resolution selector)
     let ui_handle = ui.as_weak();
     let games_dir_clone = games_dir.clone();
+    let pfx_dir_clone = pfx_dir.clone();
     let settings_clone = Arc::clone(&settings);
     let settings_path_clone = settings_path.clone();
     ui.on_change_display_mode(move |game_id, display_mode| {
@@ -524,7 +525,7 @@ fn main() -> Result<(), slint::PlatformError> {
         if let Some(def) = find_game_def(&game_id) {
             let status = GameStatus::check(def, &games_dir_clone);
             if let Some(dir) = status.path {
-                let _ = apply_game_config(&cfg, &dir);
+                let _ = apply_game_config_in_prefix(&cfg, &dir, Some(&pfx_dir_clone));
             }
         }
 
@@ -556,6 +557,7 @@ fn main() -> Result<(), slint::PlatformError> {
     // On save full game config from modal
     let ui_handle = ui.as_weak();
     let games_dir_clone = games_dir.clone();
+    let pfx_dir_clone = pfx_dir.clone();
     let settings_clone = Arc::clone(&settings);
     let settings_path_clone = settings_path.clone();
     ui.on_save_game_config(move |game_id, display_mode, color_32bit, fps_60, bgm_vol, se_vol, pad_deadzone| {
@@ -580,7 +582,7 @@ fn main() -> Result<(), slint::PlatformError> {
         if let Some(def) = find_game_def(&game_id) {
             let status = GameStatus::check(def, &games_dir_clone);
             if let Some(dir) = status.path {
-                let _ = apply_game_config(&cfg, &dir);
+                let _ = apply_game_config_in_prefix(&cfg, &dir, Some(&pfx_dir_clone));
                 applied = true;
             }
         }

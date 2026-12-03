@@ -2,7 +2,7 @@ use std::env;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
-use crate::config::{apply_game_config, GameConfig};
+use crate::config::{apply_game_config_in_prefix, GameConfig};
 use crate::models::GameDef;
 
 pub fn launch_game(
@@ -17,11 +17,13 @@ pub fn launch_game(
         return crate::core::pc98::launch_pc98_game(game, game_dir, config);
     }
 
-    // 1. Sync game configuration files before starting
-    apply_game_config(config, game_dir)?;
-
+    // 1. Ensure the prefix exists first: TH13+ read their config from
+    // %APPDATA% inside the prefix, so the profile must be ready before the
+    // file is pre-created. This is what suppresses the first-run
+    // "select a window mode" prompt.
     ensure_wine_prefix_initialized(pfx_dir);
     ensure_wine_audio_compatibility(pfx_dir);
+    apply_game_config_in_prefix(config, game_dir, Some(pfx_dir))?;
 
     if game.id == "th06" {
         crate::installer::setup_th06_compatibility(game_dir);
@@ -30,7 +32,7 @@ pub fn launch_game(
     } else if game.id == "th08" {
         crate::installer::setup_th08_compatibility(game_dir);
     }
-    if game.era.contains("DirectX 8") || game.id == "th06" || game.id == "th07" || game.id == "th08" {
+    if game.era.contains("DirectX 8") || needs_d3d8(&game.id) {
         crate::installer::ensure_dx8_compatibility(game_dir);
     }
     crate::installer::ensure_thcrap_integrity(game_dir, game.id);
@@ -121,16 +123,7 @@ pub fn launch_game(
 
     let (screen_w, screen_h) = detect_screen_resolution();
 
-    let (game_w, game_h) = match game.id {
-        // PC-98 games (TH01 - TH05): native 640x480
-        "th01" | "th02" | "th03" | "th04" | "th05" => (640, 480),
-        // Classic Windows games (TH06 - TH09.5, TH07.5, TH10.5, TH12.3): native 640x480
-        "th06" | "th07" | "th075" | "th08" | "th09" | "th095" | "th105" | "th123" => (640, 480),
-        // 16:9 widescreen fighting & action spin-offs (TH13.5, TH14.5, TH15.5, TH17.5): 1280x720
-        "th135" | "th145" | "th155" | "th175" => (1280, 720),
-        // Modern mainline games (TH10 - TH20): native 1280x960
-        _ => (1280, 960),
-    };
+    let (game_w, game_h) = gamescope_resolution(&game.id);
 
     let runner_script = format!(
         r#""{wine}" "$@" & PID=$!; sleep 1.2; while kill -0 $PID 2>/dev/null || pidof -q "東方紅魔郷.exe" "vpatch.exe" "th06.exe" "th06e.exe" "th075.exe" "th105.exe" "th123.exe" "th135.exe" "th145.exe" "th155.exe" "th175.exe" "th12.exe" "th12 (thpatch-en).exe" "th07.exe" "th08.exe" "th09.exe" "th095.exe" "th10.exe" "th11.exe" "th125.exe" "th128.exe" "th13.exe" "th14.exe" "th143.exe" "th15.exe" "th16.exe" "th165.exe" "th17.exe" "th18.exe" "th185.exe" "th19.exe" "th20.exe" "custom.exe"; do sleep 0.5; done; "{wineserver}" -w 2>/dev/null || true; "{wineserver}" -k 2>/dev/null || true; killall -9 winedevice.exe 2>/dev/null || true"#,
@@ -185,11 +178,7 @@ pub fn launch_game(
         .env("WINEESYNC", "1")
         .env("PULSE_LATENCY_MSEC", "30");
 
-    let is_dx8 = game.era.contains("DirectX 8")
-        || game.id == "th06"
-        || game.id == "th07"
-        || game.id == "th08"
-        || game.id == "th075";
+    let is_dx8 = game.era.contains("DirectX 8") || needs_d3d8(&game.id);
     let has_dxvk = pfx_dir.join("drive_c/windows/syswow64/d3d9.dll").exists()
         || pfx_dir.join("drive_c/windows/system32/d3d9.dll").exists();
 
@@ -203,6 +192,30 @@ pub fn launch_game(
     let _ = child.wait();
     let elapsed = start_time.elapsed().as_secs();
     Ok(elapsed)
+}
+
+/// Nested Gamescope resolution. The game itself is configured to true
+/// fullscreen first, so this surface must match the title's fullscreen mode:
+/// TH10-TH12/TH20 use the 640x480 mode 0, TH13-TH19 use the desktop-sized
+/// 1280x960 mode, and the widescreen fighting spin-offs use 1280x720.
+/// Gamescope then scales this surface to the monitor (FSR or integer).
+pub fn gamescope_resolution(game_id: &str) -> (u32, u32) {
+    match game_id {
+        // PC-98 (TH01-TH05) and classic Windows titles (TH06-TH09.5,
+        // TH07.5, TH10.5, TH12.3): native 640x480.
+        "th01" | "th02" | "th03" | "th04" | "th05" => (640, 480),
+        "th06" | "th07" | "th075" | "th08" | "th09" | "th095" | "th105" | "th123" => (640, 480),
+        // TH10/TH11/TH12 fullscreen mode 0 is 640x480. TH10 only knows this
+        // mode, so using 1280x960 here was what produced the cornered window.
+        "th10" | "th11" | "th12" | "th125" | "th128" => (640, 480),
+        // TH13-TH19 fullscreen uses the desktop-sized surface inside Gamescope.
+        "th13" | "th14" | "th15" | "th16" | "th17" | "th18" | "th19" => (1280, 960),
+        // TH20 display mode 0 is the 640x480 fullscreen mode.
+        "th20" => (640, 480),
+        // 16:9 widescreen fighting & action spin-offs.
+        "th135" | "th145" | "th155" | "th175" => (1280, 720),
+        _ => (1280, 960),
+    }
 }
 
 pub fn ensure_wine_audio_compatibility(pfx_dir: &Path) {
@@ -342,6 +355,13 @@ pub fn find_wineserver_bin() -> PathBuf {
     PathBuf::from("wineserver")
 }
 
+/// Titles that import `d3d8.dll` at load time. Without the d3d8→d3d9
+/// wrapper they abort before creating a window (`status c0000135`), which is
+/// what left TH09.5 showing only vpatch's console.
+pub fn needs_d3d8(game_id: &str) -> bool {
+    matches!(game_id, "th06" | "th07" | "th075" | "th08" | "th09" | "th095")
+}
+
 pub fn build_wine_dll_overrides(is_dx8: bool, has_dxvk: bool) -> String {
     let mut parts = vec!["mscoree,mshtml=".to_string()];
     if is_dx8 {
@@ -410,6 +430,31 @@ pub fn ensure_wine_prefix_initialized(pfx_dir: &Path) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn test_gamescope_resolution_per_title() {
+        // TH10 has no 1280x960 mode; it must be nested at its 640x480
+        // fullscreen size so Gamescope does the upscale.
+        assert_eq!(gamescope_resolution("th10"), (640, 480));
+        assert_eq!(gamescope_resolution("th11"), (640, 480));
+        assert_eq!(gamescope_resolution("th12"), (640, 480));
+        assert_eq!(gamescope_resolution("th13"), (1280, 960));
+        assert_eq!(gamescope_resolution("th20"), (640, 480));
+        assert_eq!(gamescope_resolution("th135"), (1280, 720));
+        assert_eq!(gamescope_resolution("th06"), (640, 480));
+        assert_eq!(gamescope_resolution("th095"), (640, 480));
+    }
+
+    #[test]
+    fn test_d3d8_titles_include_th095() {
+        assert!(needs_d3d8("th06"));
+        assert!(needs_d3d8("th07"));
+        assert!(needs_d3d8("th08"));
+        assert!(needs_d3d8("th09"));
+        assert!(needs_d3d8("th095"));
+        assert!(!needs_d3d8("th10"));
+        assert!(!needs_d3d8("th13"));
+    }
 
     #[test]
     fn test_wine_dll_overrides_for_th06() {

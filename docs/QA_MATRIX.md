@@ -1,7 +1,8 @@
 # Matriz de Certificación QA — Catálogo Completo (33 Entregas)
 
 **Leyenda de estados:** `⬜` Pendiente | `🟡` Con incidencias | `✅` Certificado | `➖` No aplica  
-**Progreso global:** `9 / 33` certificados
+**Progreso global:** `9 / 33` certificados  
+**Inventario local:** `33 / 33` juegos extraídos en `staging/` y enlazados en `games/` (24 pendientes de prueba manual).
 
 ---
 
@@ -31,7 +32,8 @@
 ---
 
 ## Bloque 3: Era Moderna Windows (11 entregas)
-*Runner: `wine_thcrap` · Objetivo: DXVK a 60 FPS, Gamescope `1280x960` / `1280x720`, `.cfg` parcheado sin `custom.exe`.*
+*Runner: `wine_thcrap` · Objetivo: DXVK a 60 FPS, Gamescope `1280x960` / `1280x720`, `.cfg` parcheado sin `custom.exe`.*  
+*Inventario: 11/11 extraídos en `staging/`; pendientes de certificación manual.*
 
 | ID | Título | 0 Popups | 60 FPS / Fullscreen | Controles | EN | ES | Golden CFG | `.tar.zst` | Notas |
 | :--- | :--- | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :--- |
@@ -50,7 +52,8 @@
 ---
 
 ## Bloque 4: Spin-offs Danmaku (6 entregas)
-*Runner: `wine_thcrap` · Objetivo: comprobar nombres de `.exe`/`.cfg` no estándar y teclas especiales.*
+*Runner: `wine_thcrap` · Objetivo: comprobar nombres de `.exe`/`.cfg` no estándar y teclas especiales.*  
+*Inventario: 6/6 extraídos en `staging/`; pendientes de certificación manual.*
 
 | ID | Título | 0 Popups | 60 FPS / Fullscreen | Controles | EN | ES | Golden CFG | `.tar.zst` | Notas |
 | :--- | :--- | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :--- |
@@ -64,7 +67,8 @@
 ---
 
 ## Bloque 5: Spin-offs de Lucha / Twilight Frontier (7 entregas)
-*Runner: `wine_tasofro` · Objetivo: configuración `.ini` propia, resolución panorámica `1280x720`, controles de pelea y parches de idioma específicos.*
+*Runner: `wine_tasofro` · Objetivo: configuración `.ini` propia, resolución panorámica `1280x720`, controles de pelea y parches de idioma específicos.*  
+*Inventario: 7/7 extraídos en `staging/`; pendientes de certificación manual.*
 
 | ID | Título | 0 Popups | 60 FPS / Fullscreen | Controles | EN | ES | Golden CFG | `.tar.zst` | Notas |
 | :--- | :--- | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :--- |
