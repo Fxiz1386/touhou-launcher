@@ -1,7 +1,7 @@
 # Progreso — Documentación para agentes
 
 **Fecha:** 2026-12-04  
-**Alcance:** Opción B (empaquetado masivo e importación automática local) implementada, revisada de forma independiente y commiteada. El binario `touhou-launcher` se actualizó por la vía oficial de `update.sh` (compilación local y copia), sin `git pull` y sin tocar `th12-launcher-bin`.
+**Alcance:** Opción B (empaquetado masivo e importación automática local) y adaptación de la GUI `danmaku-launcher/` implementadas, revisadas de forma independiente y commiteadas. El binario `touhou-launcher` se actualizó por la vía oficial de `update.sh` (compilación local y copia), sin `git pull` y sin tocar `th12-launcher-bin`.
 
 ## Hecho
 
@@ -16,15 +16,15 @@
 - **Fix de `update.sh`:** guard de seguridad antes de `git pull` (aborta si hay cambios locales sin commitear) y `th12-launcher-bin` intacto como binario de emergencia; ya documentado en `CHANGELOG.md` → `Fixed`.
 - **Binario oficial:** `touhou-launcher` fue recompilado en modo release y copiado por el mecanismo oficial de `update.sh`; `th12-launcher-bin` no se modificó.
 - **Documentación:** `CHANGELOG.md` (bajo `[Unreleased]`) y este registro reflejan la Opción B.
+- **Iteración GUI cerrada:** se quitó «Música ZUN» (pestaña, modal, protocolo `danmaku-media`, 4 handlers IPC y bindings de preload) y el banner de descargas, conservando «Instalar ZIP». El panel del juego se redujo a información real del backend (portada, título, era, descripción, estado, tiempo y récord) con Jugar de un clic en inglés + pantalla completa FSR, Abrir carpeta, Desinstalar y una sección **Ajustes** plegada (modo de pantalla, idioma, volúmenes, deadzone, color de 32 bits y 60 FPS). Eliminados personajes, dificultad, replays, argumentos personalizados, promos y datos hardcodeados. `mergeBackendStatus` hace prevalecer el estado instalado del backend (33/33 con TH17.5). `thcrapLanguage: 'none'` se normaliza a inglés al mostrar y guardar. TS2322 de `ZipInstallerModal` resuelto: `npm run lint` en 0 errores y build OK.
 
 ## Pendiente
 
 - Unificación de rutas persistentes en `$XDG_DATA_HOME/touhou-launcher/` (Fase 11 de `docs/ROADMAP.md`).
 - Certificación QA de arranque de los bloques 3–5: las 24 entregas restantes ya están **empaquetadas**, pero no certificadas; `docs/QA_MATRIX.md` sigue en 9/33 porque no se abrió ningún juego en esta entrega.
-- Error TS2322 en `danmaku-launcher/src/components/ZipInstallerModal.tsx:488` (se ataca en la próxima iteración de GUI).
 - Decidir si se commitea `docs/Reconstrucción del Launcher Touhou.pdf` (sigue sin commitear).
 - **N1:** un manifiesto con IDs duplicados podría dejar una instalación parcial; falta endurecer `bundle.rs` para rechazarlo antes de instalar.
 - **N2:** el rollback y la limpieza son *best-effort* si falla el filesystem por segunda vez durante una instalación.
 - La importación del bundle completo de 13 GB no se ejercitó en vivo (solo mini-bundles); la lógica de validación y extracción es la misma.
 - El lanzamiento real de TH17.5 no se probó: la detección se validó con auditoría estática de `runner.rs` y una prueba de `cli status` con un proyecto temporal.
-- Próxima iteración de GUI: adaptar `danmaku-launcher/` según las decisiones del usuario (quitar Música ZUN y banner de descargas, lanzamiento de un clic en inglés y panel simplificado).
+- GUI: el aviso «Ajustes guardados» se muestra de inmediato y todavía no confirma el resultado real del guardado vía IPC (`save-config`); falta reflejar éxito/error del backend.
