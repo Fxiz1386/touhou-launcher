@@ -20,13 +20,16 @@
 
 - **Investigación y contrato de controles (2026-12-04):** `specs/CONTROLS_SCHEMA.md` documenta las 33 entregas con evidencia real por juego (**20 OK / 10 parcial / 3 faltante**), las brechas confirmadas (th075 con parche de 40 B frente a `config.ini` de 90 B, th145 sin parche y `Default.prf` legacy, th175 sin binding, colisión `L` en th105), la arquitectura de coexistencia (tabla Rust por juego + writers por formato nativo) y el plan de bloques A–D.
 - **Decisiones del usuario registradas (2026-12-04):** lucha con `J/K/L + U/I/O` y `W/A/S/D + Shift`; coexistencia en lucha por etapas (Bloque A moderno puro, shim después del QA); `L` como foco alternativo en mainline (`Focus = 16, 76`); th105 con `L = Charge (67, 76)` y foco solo en Shift (`16`); alcance inicial solo teclado, gamepad y foco PC-98 al Bloque C.
+- **Bloque A de controles implementado y verificado (2026-12-04):** th075 parchea el `config.ini` real de 90 B solo si el bloque P1 es exactamente el de fábrica (preserva P2, índice 9 y opciones); th145 estrena writer de `profile/Default.prf::key_assign@` base cero con preservación de entradas 10+, buffer y convención de cabecera (ambiguo/inválido → no escribe); th105 elimina la colisión de `L` (`L = Charge 67,76`, `Focus = 16`) y repara los tres estados dañados conocidos exigiendo el bloque completo de defaults. `cargo test`: **73/73** (55 → 73; 18 pruebas nuevas de controles).
+- **Revisión independiente del Bloque A:** re-ataques con archivos custom → intactos byte a byte; th19 sin regresión; convención de cabecera inequívoca; mapas de usuario nunca pisados.
+- **Binario oficial:** `touhou-launcher` recompilado en release y copiado por la vía oficial de `update.sh`; `th12-launcher-bin` intacto. `launcher_settings.json` conservó tamaño (11286 B), aunque la GUI Electron ya en ejecución (PID 9402) actualizó su mtime a las 18:52:36; el smoke usó `TOUHOU_PROJECT_DIR` temporal y no escribió en el proyecto. Smoke con `TOUHOU_PROJECT_DIR` temporal: `cli status` devuelve los 33 juegos.
 
 ## Pendiente
 
-- **Controles — Bloque A (teclado):** th075 (parser de 90 B y bloque P1), th145 (`key_assign@` base cero), th175 (descubrir almacenamiento y sembrar binding) y th105 (reparar keymap sin `Charge`, `L = Charge`, foco solo Shift).
-- **Controles — Bloque B:** consolidar `controls.rs`, unificar la detección de mapa default vs usuario y evaluar el shim de coexistencia en lucha después del QA del Bloque A.
+- **QA humano del Bloque A (teclado):** validar en juego `th075` (hipótesis del bloque P1 y significado de los slots 7–9), `th145` (WASD/J/K/L/U/I/O in-game), `th105` (`L = Charge`, foco solo Shift) y `th175` (lanzar **una vez** y reportar qué archivo nuevo aparece; almacenamiento todavía desconocido).
+- **Controles — Bloque B:** consolidar `controls.rs`, unificar la detección de mapa default vs usuario, evaluar el shim de coexistencia en lucha después del QA del Bloque A y añadir logging (hoy `ensure_thcrap_integrity` ignora silenciosamente los errores de `apply_*_keyboard`).
 - **Controles — Bloque C:** foco de PC-98 y gamepad (fuera del alcance inicial).
-- **Controles — Bloque D:** visor/restaurador de mapa en la GUI y QA final por juego.
+- **Controles — Bloque D:** sección «Controles» amigable por juego en la GUI (ya pedida por el usuario), visor/restaurador de mapa y matriz QA final.
 - **QA de controles “a confirmar”:** th09 (mecanismo sin `thcrap`), th135 (`system.dat` vs `Profile1.prf`), th145 (eficacia de `TouhouKeymap.ini`), th175 (almacenamiento del binding) y PC-98 (foco en Shift).
 
 - Unificación de rutas persistentes en `$XDG_DATA_HOME/touhou-launcher/` (Fase 11 de `docs/ROADMAP.md`).
