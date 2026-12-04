@@ -328,8 +328,8 @@ pub static GAMES: &[GameDef] = &[
         subtitle: "東方剛欲異聞 ~ Suibotsushita Yuushuu no Goku",
         era: "DirectX 9 (Acción 2021)",
         dir_name: "th175",
-        signatures: &["th175.exe", "th175e.exe", "th175.dat", "東方剛欲異聞.exe"],
-        main_exes: &["th175.exe", "th175e.exe", "東方剛欲異聞.exe"],
+        signatures: &["th175.exe", "th175e.exe", "th175.dat", "東方剛欲異聞.exe", "game.exe", "th175 (thpatch_en).exe"],
+        main_exes: &["th175.exe", "th175e.exe", "東方剛欲異聞.exe", "game.exe", "th175 (thpatch_en).exe"],
         custom_exe: "",
         description: "Juego de acción y plataformas danmaku investigando las erupciones de petróleo y agua negra en el subsuelo.",
     },
@@ -466,6 +466,25 @@ mod tests {
         let status = GameStatus::check(def, &games_dir);
         assert!(status.installed);
         assert_eq!(status.path, Some(th01_dir));
+
+        let _ = std::fs::remove_dir_all(&games_dir);
+    }
+
+    #[test]
+    fn test_th175_game_exe_is_detected_as_installed() {
+        let nanos = SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .unwrap_or_default()
+            .as_nanos();
+        let games_dir = std::env::temp_dir().join(format!("th175_status_test_{}", nanos));
+        let th175_dir = games_dir.join("th175");
+        std::fs::create_dir_all(&th175_dir).unwrap();
+        std::fs::write(th175_dir.join("game.exe"), b"dummy-exe").unwrap();
+
+        let def = find_game_def("th175").expect("th175 def");
+        let status = GameStatus::check(def, &games_dir);
+        assert!(status.installed);
+        assert_eq!(status.path, Some(th175_dir));
 
         let _ = std::fs::remove_dir_all(&games_dir);
     }
