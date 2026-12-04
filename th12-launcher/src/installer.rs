@@ -593,13 +593,37 @@ const DIK_D: i32 = 0x20;
 const DIK_J: i32 = 0x24;
 const DIK_K: i32 = 0x25;
 const DIK_L: i32 = 0x26;
-// th075 config.ini DIK layout (10 u32):
+// th075 config.ini DIK layout. Two native containers exist:
+//   * 40 B legacy: one 10-u32 block.
+//   * 90 B real:   two 10-u32 blocks (P1/P2) + 10 option bytes.
+// Each block is:
 // [0] marker=0xFF, [1] Up, [2] Down, [3] Left, [4] Right,
 // [5] Shot, [6] Bomb, [7] Pause, [8] Menu, [9] Other
+//
+// The 90-byte layout is the one shipped by the real game; whether slot [7] is
+// a dedicated pause button or a special action is still a QA hypothesis.
 const TH075_CFG_SIZE: usize = 40;
+const TH075_CFG_SIZE_REAL: usize = 90;
 const TH075_MARKER: u32 = 0xFF;
+/// P1 block exactly as shipped by the real 90-byte config.ini.
+const TH075_FACTORY_P1: [u32; 10] = [
+    0xFF, 0x22, 0x24, 0x15, 0x31, 0x10, 0x11, 0x12, 0x20, 0x57,
+];
+/// P1 block after the launcher rewrite. Slot 9 is intentionally untouched.
+const TH075_MODERN_P1: [u32; 10] = [
+    TH075_MARKER,
+    DIK_W as u32,
+    DIK_S as u32,
+    DIK_A as u32,
+    DIK_D as u32,
+    DIK_J as u32,
+    DIK_K as u32,
+    DIK_L as u32,
+    DIK_PAUSE as u32,
+    0x57,
+];
 /// Modern DIK bindings for th075 config.ini:
-/// (index in array, DIK scancode).
+/// (index in array, DIK scancode). Only P1 (first block) is rewritten.
 const TH075_MODERN_KEYS: [(usize, i32); 8] = [
     (1, DIK_W),
     (2, DIK_S),
@@ -614,10 +638,32 @@ const TH075_MODERN_KEYS: [(usize, i32); 8] = [
 fn patch_th075_config_ini(path: &Path) -> Result<bool, String> {
     let mut data =
         fs::read(path).map_err(|e| format!("Error leyendo {}: {}", path.display(), e))?;
-    if data.len() != TH075_CFG_SIZE {
+    if data.len() != TH075_CFG_SIZE && data.len() != TH075_CFG_SIZE_REAL {
         return Ok(false);
     }
-    // Check marker
+    // 40-byte legacy path: kept for completeness, but no real th075 install
+    // ships this size. It retains the historical marker-only behavior.
+    if data.len() == TH075_CFG_SIZE_REAL {
+        let mut block = [0u32; 10];
+        for (index, slot) in block.iter_mut().enumerate() {
+            let offset = index * 4;
+            *slot = u32::from_le_bytes([
+                data[offset],
+                data[offset + 1],
+                data[offset + 2],
+                data[offset + 3],
+            ]);
+        }
+        if block == TH075_MODERN_P1 {
+            return Ok(false);
+        }
+        if block != TH075_FACTORY_P1 {
+            // Any other P1 content is a user map: never rewrite it.
+            return Ok(false);
+        }
+    }
+    // Check the P1 block marker. If it is not the native marker, this is not a
+    // launcher-owned config and must be left untouched.
     let marker = u32::from_le_bytes([data[0], data[1], data[2], data[3]]);
     if marker != TH075_MARKER {
         return Ok(false);
@@ -775,6 +821,169 @@ fn patch_tasofro_system_dat(path: &Path) -> Result<bool, String> {
     Ok(true)
 }
 
+/// Rewrites the base-zero `key_assign@` table of a decompressed th145
+/// `Default.prf`. Indices 0–9 are:
+/// `0=W, 1=S, 2=A, 3=D, 4=J, 5=K, 6=L, 7=U, 8=I, 9=O`.
+/// Entries 10+ and every other section are preserved byte for byte.
+///
+/// Only the exact factory table or the exact modern table is accepted. Any
+/// other combination in indices 0–9 is treated as a user map and left alone.
+fn patch_th145_key_assign(raw: &mut [u8]) -> Result<bool, String> {
+    const NAME: &[u8] = b"key_assign@";
+    const FACTORY: [i32; 10] = [
+        0xc8, 0xd0, 0xcb, 0xcd, 0x2c, 0x2d, 0x2e, 0x1e, 0x1f, 0x20,
+    ];
+    const MODERN: [i32; 10] = [
+        DIK_W, DIK_S, DIK_A, DIK_D, DIK_J, DIK_K, DIK_L, DIK_U, DIK_I, DIK_O,
+    ];
+    let Some(name_pos) = find_bytes(raw, NAME, 0, raw.len()) else {
+        return Err("Default.prf sin sección key_assign@".to_string());
+    };
+    let after = name_pos + NAME.len();
+    if after + 7 > raw.len() {
+        return Err("sección key_assign@ truncada".to_string());
+    }
+    // Layout after the name: 00 00 08 <count: u32 LE>, then `count` entries
+    // of 16 bytes: tag 02 00 00 05, index i32, tag 02 00 00 05, value i32.
+    let count = u32::from_le_bytes([
+        raw[after + 3],
+        raw[after + 4],
+        raw[after + 5],
+        raw[after + 6],
+    ]);
+    if count < 10 {
+        return Err(format!(
+            "key_assign@: se necesitan al menos 10 entradas y hay {}",
+            count
+        ));
+    }
+    if count > 64 {
+        return Err(format!("recuento key_assign@ inválido: {}", count));
+    }
+    let entries = after + 7;
+    let entries_len = (count as usize)
+        .checked_mul(16)
+        .ok_or_else(|| "recuento key_assign@ desbordado".to_string())?;
+    if entries + entries_len > raw.len() {
+        return Err("sección key_assign@ truncada".to_string());
+    }
+    let mut current = [0i32; 10];
+    for (index, value) in current.iter_mut().enumerate() {
+        let offset = entries + index * 16;
+        if raw[offset..offset + 4] != [0x02, 0x00, 0x00, 0x05] {
+            return Err(format!("key_assign@: entrada {} sin tag de índice", index));
+        }
+        let stored_index = i32::from_le_bytes([
+            raw[offset + 4],
+            raw[offset + 5],
+            raw[offset + 6],
+            raw[offset + 7],
+        ]);
+        if stored_index != index as i32 {
+            return Err(format!(
+                "key_assign@: se esperaba el índice {} y se encontró {}",
+                index, stored_index
+            ));
+        }
+        if raw[offset + 8..offset + 12] != [0x02, 0x00, 0x00, 0x05] {
+            return Err(format!("key_assign@: entrada {} sin tag de valor", index));
+        }
+        *value = i32::from_le_bytes([
+            raw[offset + 12],
+            raw[offset + 13],
+            raw[offset + 14],
+            raw[offset + 15],
+        ]);
+    }
+    if current == MODERN {
+        return Ok(false);
+    }
+    if current != FACTORY {
+        // User map: do not write anything.
+        return Ok(false);
+    }
+    let mut changed = false;
+    for (index, dik) in MODERN.iter().enumerate() {
+        let offset = entries + index * 16 + 12;
+        if raw[offset..offset + 4] != dik.to_le_bytes() {
+            raw[offset..offset + 4].copy_from_slice(&dik.to_le_bytes());
+            changed = true;
+        }
+    }
+    Ok(changed)
+}
+
+/// Patches `profile/Default.prf` for th145 (4-byte header + zlib). The header
+/// may carry either the compressed payload length or the raw length; the
+/// convention is preserved. The file is never created: if it does not exist
+/// the caller skips it.
+fn patch_th145_profile(path: &Path) -> Result<bool, String> {
+    let data = fs::read(path).map_err(|e| format!("Error leyendo {}: {}", path.display(), e))?;
+    if data.len() < 5 {
+        return Err(format!("{}: Default.prf demasiado corto", path.display()));
+    }
+    let original_header = u32::from_le_bytes([data[0], data[1], data[2], data[3]]);
+    let payload_len = (data.len() - 4) as u32;
+    use std::io::{Read, Write};
+    let mut decoder = flate2::read::ZlibDecoder::new(&data[4..]);
+    let mut raw = Vec::new();
+    decoder
+        .read_to_end(&mut raw)
+        .map_err(|e| format!("{}: Default.prf corrupto: {}", path.display(), e))?;
+    let raw_len = raw.len() as u32;
+    // The real .prf uses the compressed payload length in its 4-byte prefix,
+    // while synthetic/system.dat containers use the raw length. Resolve the
+    // convention explicitly; ambiguous or unknown headers are never written.
+    let header_mode = if original_header == payload_len && original_header == raw_len {
+        return Err(format!(
+            "{}: header ambiguo ({} == payload {} == raw {}), no se parchea",
+            path.display(),
+            original_header,
+            payload_len,
+            raw_len
+        ));
+    } else if original_header == payload_len {
+        HeaderMode::Compressed
+    } else if original_header == raw_len {
+        HeaderMode::Raw
+    } else {
+        return Err(format!(
+            "{}: header inválido (header={}, payload={}, raw={}), no se parchea",
+            path.display(),
+            original_header,
+            payload_len,
+            raw_len
+        ));
+    };
+    let changed =
+        patch_th145_key_assign(&mut raw).map_err(|e| format!("{}: {}", path.display(), e))?;
+    if !changed {
+        return Ok(false);
+    }
+    let mut encoder = flate2::write::ZlibEncoder::new(Vec::new(), flate2::Compression::default());
+    encoder
+        .write_all(&raw)
+        .map_err(|e| format!("Error comprimiendo Default.prf: {}", e))?;
+    let compressed = encoder
+        .finish()
+        .map_err(|e| format!("Error comprimiendo Default.prf: {}", e))?;
+    let header_len = match header_mode {
+        HeaderMode::Compressed => compressed.len() as u32,
+        HeaderMode::Raw => raw.len() as u32,
+    };
+    let mut out = header_len.to_le_bytes().to_vec();
+    out.extend_from_slice(&compressed);
+    fs::write(path, out)
+        .map_err(|e| format!("Error guardando {}: {}", path.display(), e))?;
+    Ok(true)
+}
+
+#[derive(Clone, Copy)]
+enum HeaderMode {
+    Compressed,
+    Raw,
+}
+
 fn patch_th123_profile(path: &Path) -> Result<bool, String> {
     let mut data =
         fs::read(path).map_err(|e| format!("Error leyendo {}: {}", path.display(), e))?;
@@ -827,6 +1036,13 @@ pub fn apply_tasofro_keyboard(game_dir: &Path, game_id: &str) -> Result<(), Stri
                 out.extend_from_slice(&TH135_INPUT_SEED);
                 fs::write(&path, out)
                     .map_err(|e| format!("Error guardando {}: {}", path.display(), e))?;
+            }
+        }
+        "th145" => {
+            // ULiL stores its keyboard table in the profile, not in system.dat.
+            let path = game_dir.join("profile").join("Default.prf");
+            if path.exists() {
+                let _ = patch_th145_profile(&path)?;
             }
         }
         _ => {}
@@ -892,8 +1108,9 @@ Right = 39, 68\n",
         "th105" => content.push_str("Shot = 90, 74\nBomb = 88, 75\nCharge = 67, 76\n"),
         _ => content.push_str("Shot = 90, 74\nBomb = 88, 75\n"),
     }
-    // TH19 reuses L for the C ability, so its focus stays on Shift only.
-    if game_id == "th19" {
+    // TH19 reuses L for the C ability and TH10.5 uses L for Charge, so their
+    // focus stays on Shift only.
+    if game_id == "th19" || game_id == "th105" {
         content.push_str("Focus = 16\n");
     } else {
         content.push_str("Focus = 16, 76\n");
@@ -927,12 +1144,25 @@ fn is_legacy_action_keymap(content: &str, game_id: &str) -> bool {
                 && content.contains("Charge = 67, 85")
                 && content.contains("Focus = 16, 76")
         }
-        // Old TH10.5 default had Charge on C/L (67, 76) and Focus on Shift/L (16, 76)
-        // instead of Bomb on X/K (88, 75) and Charge on C/L (67, 76).
+        // Old TH10.5 launcher defaults: Charge on U/Focus on L, or the broken
+        // intermediate default with Charge on L *and* Focus on L. The current
+        // staging file is an even older default with no `Charge` line at all.
+        // Require the complete launcher block (Enable Keymapper + the four
+        // movement defaults) so a user edit that changes one of them is kept.
+        // Residual risk: a user who only *adds* lines without changing any
+        // default is still indistinguishable from a launcher-generated map.
         "th105" => {
+            let default_movement = content.contains("Enable Keymapper = 1")
+                && content.contains("Up = 38, 87")
+                && content.contains("Down = 40, 83")
+                && content.contains("Left = 37, 65")
+                && content.contains("Right = 39, 68");
             launcher_default
-                && content.contains("Charge = 67, 85")
+                && default_movement
                 && content.contains("Focus = 16, 76")
+                && (content.contains("Charge = 67, 85")
+                    || content.contains("Charge = 67, 76")
+                    || !content.contains("Charge"))
         }
         _ => false,
     }
@@ -1471,6 +1701,64 @@ Shot = 90, 74\nBomb = 88, 75\nFocus = 16, 76\n";
         raw
     }
 
+    /// Real th075 P1/P2 blocks plus the 10-byte option tail, as documented in
+    /// the contract (90 B total).
+    fn th075_real_config() -> Vec<u8> {
+        let p1 = [0xffu32, 0x22, 0x24, 0x15, 0x31, 0x10, 0x11, 0x12, 0x20, 0x57];
+        let p2 = [0xffu32, 0xcb, 0xcd, 0xc8, 0xd0, 0x19, 0x91, 0x1a, 0x1b, 0x58];
+        let mut data = Vec::with_capacity(TH075_CFG_SIZE_REAL);
+        for value in p1.iter().chain(p2.iter()) {
+            data.extend_from_slice(&value.to_le_bytes());
+        }
+        data.extend_from_slice(&[0x01, 0x01, 0x01, 0x00, 0x00, 0x00, 0x01, 0x00, 0x64, 0x64]);
+        assert_eq!(data.len(), TH075_CFG_SIZE_REAL);
+        data
+    }
+
+    fn th145_test_raw() -> Vec<u8> {
+        let mut raw = b"BEFORE-SECTION\x00\x01\x02\x03".to_vec();
+        raw.extend_from_slice(
+            b"\x10\x00\x00\x08\x0a\x00\x00\x00key_assign@\x00\x00\x08\x0f\x00\x00\x00",
+        );
+        let legacy: [i32; 15] = [
+            0xc8, 0xd0, 0xcb, 0xcd, 0x2c, 0x2d, 0x2e, 0x1e, 0x1f, 0x20, 0x01, -1, -1, -1, -1,
+        ];
+        for (index, value) in legacy.iter().enumerate() {
+            raw.extend_from_slice(&[0x02, 0x00, 0x00, 0x05]);
+            raw.extend_from_slice(&(index as i32).to_le_bytes());
+            raw.extend_from_slice(&[0x02, 0x00, 0x00, 0x05]);
+            raw.extend_from_slice(&value.to_le_bytes());
+        }
+        raw.extend_from_slice(b"AFTER-SECTION");
+        raw.resize(raw.len() + 32, 0xaa);
+        raw
+    }
+
+    fn th145_key_assign_value(raw: &[u8], index: usize) -> i32 {
+        let name = find_bytes(raw, b"key_assign@", 0, raw.len()).unwrap();
+        let entries = name + b"key_assign@".len() + 7;
+        let offset = entries + index * 16;
+        i32::from_le_bytes(raw[offset + 12..offset + 16].try_into().unwrap())
+    }
+
+    fn th145_set_value(raw: &mut [u8], index: usize, value: i32) {
+        let name = find_bytes(raw, b"key_assign@", 0, raw.len()).unwrap();
+        let entries = name + b"key_assign@".len() + 7;
+        let offset = entries + index * 16 + 12;
+        raw[offset..offset + 4].copy_from_slice(&value.to_le_bytes());
+    }
+
+    fn write_container_with_header(path: &Path, raw: &[u8], header: u32) {
+        use std::io::Write;
+        let mut encoder =
+            flate2::write::ZlibEncoder::new(Vec::new(), flate2::Compression::default());
+        encoder.write_all(raw).unwrap();
+        let compressed = encoder.finish().unwrap();
+        let mut out = header.to_le_bytes().to_vec();
+        out.extend_from_slice(&compressed);
+        std::fs::write(path, out).unwrap();
+    }
+
     #[test]
     fn test_th123_profile_gets_modern_dik_keys() {
         let dir = temp_game_dir("th123_modern");
@@ -1659,7 +1947,8 @@ Shot = 90, 74\nBomb = 88, 75\nFocus = 16, 76\nCharge = 67, 85\n";
         assert!(keymap.contains("Shot = 90, 74"), "TH10.5 shot: {keymap}");
         assert!(keymap.contains("Bomb = 88, 75"), "TH10.5 bomb on X: {keymap}");
         assert!(keymap.contains("Charge = 67, 76"), "TH10.5 charge on C/L: {keymap}");
-        assert!(keymap.contains("Focus = 16, 76"));
+        assert!(!keymap.contains("Focus = 16, 76"), "L must be free for Charge: {keymap}");
+        assert!(keymap.contains("Focus = 16\n"), "TH10.5 focus stays on Shift: {keymap}");
         let _ = std::fs::remove_dir_all(&dir);
     }
 
@@ -1675,6 +1964,382 @@ Shot = 90, 74\nBomb = 88, 75\nFocus = 16, 76\nCharge = 67, 85\n";
         assert!(keymap.contains("Bomb = 88, 75"), "th105 bomb: {keymap}");
         assert!(keymap.contains("Charge = 67, 76"), "th105 charge: {keymap}");
         assert!(!keymap.contains("Charge = 67, 85"), "th105 old charge: {keymap}");
+        assert!(!keymap.contains("Focus = 16, 76"), "th105 L collision: {keymap}");
+        assert!(keymap.contains("Focus = 16\n"), "th105 focus on Shift: {keymap}");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn test_th075_real_90_byte_config_patches_p1_only() {
+        let dir = temp_game_dir("th075_real_90");
+        let original = th075_real_config();
+        std::fs::write(dir.join("config.ini"), &original).unwrap();
+
+        apply_th075_keyboard(&dir).unwrap();
+
+        let patched = std::fs::read(dir.join("config.ini")).unwrap();
+        assert_eq!(patched.len(), TH075_CFG_SIZE_REAL);
+        let read = |i: usize| {
+            u32::from_le_bytes(patched[i * 4..i * 4 + 4].try_into().unwrap())
+        };
+        let expected_p1 = [
+            TH075_MARKER,
+            DIK_W as u32,
+            DIK_S as u32,
+            DIK_A as u32,
+            DIK_D as u32,
+            DIK_J as u32,
+            DIK_K as u32,
+            DIK_L as u32,
+            DIK_PAUSE as u32,
+            0x57,
+        ];
+        for (index, expected) in expected_p1.iter().enumerate() {
+            assert_eq!(read(index), *expected, "P1 slot {}", index);
+        }
+        assert_eq!(&patched[40..80], &original[40..80], "P2 block must be intact");
+        assert_eq!(&patched[80..90], &original[80..90], "options must be intact");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn test_th075_real_90_byte_config_is_idempotent() {
+        let dir = temp_game_dir("th075_real_idempotent");
+        std::fs::write(dir.join("config.ini"), th075_real_config()).unwrap();
+
+        apply_th075_keyboard(&dir).unwrap();
+        let first = std::fs::read(dir.join("config.ini")).unwrap();
+        let changed_again = patch_th075_config_ini(&dir.join("config.ini")).unwrap();
+        let second = std::fs::read(dir.join("config.ini")).unwrap();
+
+        assert!(!changed_again, "second pass must not report a change");
+        assert_eq!(first, second, "second pass must not rewrite bytes");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn test_th075_real_90_byte_custom_block_is_preserved() {
+        let dir = temp_game_dir("th075_real_custom");
+        let mut custom = th075_real_config();
+        // Change one P1 slot (index 4, originally 0x31); everything else stays
+        // factory. Any deviation means the user map wins.
+        custom[4 * 4..4 * 4 + 4].copy_from_slice(&0x32u32.to_le_bytes());
+        std::fs::write(dir.join("config.ini"), &custom).unwrap();
+
+        apply_th075_keyboard(&dir).unwrap();
+
+        let patched = std::fs::read(dir.join("config.ini")).unwrap();
+        assert_eq!(patched, custom, "custom P1 block must remain untouched");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn test_th075_config_ini_without_marker_is_noop() {
+        let dir = temp_game_dir("th075_no_marker");
+        let original = vec![0u8; TH075_CFG_SIZE_REAL];
+        std::fs::write(dir.join("config.ini"), &original).unwrap();
+
+        let changed = patch_th075_config_ini(&dir.join("config.ini")).unwrap();
+        let patched = std::fs::read(dir.join("config.ini")).unwrap();
+
+        assert!(!changed);
+        assert_eq!(patched, original);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn test_th145_profile_patches_key_assign_base_zero() {
+        let dir = temp_game_dir("th145_profile");
+        std::fs::create_dir_all(dir.join("profile")).unwrap();
+        let original = th145_test_raw();
+        write_system_dat(&dir.join("profile/Default.prf"), &original);
+
+        apply_tasofro_keyboard(&dir, "th145").unwrap();
+
+        let patched = read_system_dat(&dir.join("profile/Default.prf"));
+        assert_eq!(patched.len(), original.len());
+        let expected = [
+            DIK_W, DIK_S, DIK_A, DIK_D, DIK_J, DIK_K, DIK_L, DIK_U, DIK_I, DIK_O,
+        ];
+        for (index, value) in expected.iter().enumerate() {
+            assert_eq!(
+                th145_key_assign_value(&patched, index),
+                *value,
+                "key_assign@ index {}",
+                index
+            );
+        }
+        for (index, value) in [1, -1, -1, -1, -1].iter().enumerate() {
+            assert_eq!(
+                th145_key_assign_value(&patched, 10 + index),
+                *value,
+                "key_assign@ slot {} must be preserved",
+                10 + index
+            );
+        }
+        let name = find_bytes(&patched, b"key_assign@", 0, patched.len()).unwrap();
+        let entries = name + b"key_assign@".len() + 7;
+        assert_eq!(&patched[..entries], &original[..entries], "prefix must be intact");
+        assert_eq!(
+            &patched[entries + 160..],
+            &original[entries + 160..],
+            "suffix and slots 10+ must be intact"
+        );
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn test_th145_profile_custom_key_is_preserved() {
+        let dir = temp_game_dir("th145_profile_custom");
+        std::fs::create_dir_all(dir.join("profile")).unwrap();
+        let path = dir.join("profile/Default.prf");
+        let mut custom = th145_test_raw();
+        // index 4 = 0x2A instead of the factory 0x2C.
+        th145_set_value(&mut custom, 4, 0x2a);
+        write_system_dat(&path, &custom);
+        let before = std::fs::read(&path).unwrap();
+
+        let changed = patch_th145_profile(&path).unwrap();
+
+        assert!(!changed, "custom key_assign@ must not be rewritten");
+        assert_eq!(std::fs::read(&path).unwrap(), before);
+        assert_eq!(read_system_dat(&path), custom);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn test_th145_profile_preserves_compressed_length_header() {
+        use std::io::Write;
+        let dir = temp_game_dir("th145_profile_compressed_header");
+        std::fs::create_dir_all(dir.join("profile")).unwrap();
+        let path = dir.join("profile/Default.prf");
+        let raw = th145_test_raw();
+        let mut encoder =
+            flate2::write::ZlibEncoder::new(Vec::new(), flate2::Compression::default());
+        encoder.write_all(&raw).unwrap();
+        let compressed = encoder.finish().unwrap();
+        let mut data = (compressed.len() as u32).to_le_bytes().to_vec();
+        data.extend_from_slice(&compressed);
+        std::fs::write(&path, data).unwrap();
+
+        apply_tasofro_keyboard(&dir, "th145").unwrap();
+
+        let patched_file = std::fs::read(&path).unwrap();
+        let header = u32::from_le_bytes(patched_file[0..4].try_into().unwrap());
+        assert_eq!(
+            header,
+            (patched_file.len() - 4) as u32,
+            "compressed-length header convention must be preserved"
+        );
+        let patched_raw = read_system_dat(&path);
+        for (index, value) in [
+            DIK_W, DIK_S, DIK_A, DIK_D, DIK_J, DIK_K, DIK_L, DIK_U, DIK_I, DIK_O,
+        ]
+        .iter()
+        .enumerate()
+        {
+            assert_eq!(th145_key_assign_value(&patched_raw, index), *value);
+        }
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn test_th145_profile_preserves_raw_length_header() {
+        let dir = temp_game_dir("th145_profile_raw_header");
+        std::fs::create_dir_all(dir.join("profile")).unwrap();
+        let path = dir.join("profile/Default.prf");
+        let raw = th145_test_raw();
+        write_system_dat(&path, &raw);
+
+        apply_tasofro_keyboard(&dir, "th145").unwrap();
+
+        let patched_file = std::fs::read(&path).unwrap();
+        let header = u32::from_le_bytes(patched_file[0..4].try_into().unwrap());
+        assert_eq!(
+            header,
+            raw.len() as u32,
+            "raw-length header convention must be preserved"
+        );
+        let patched_raw = read_system_dat(&path);
+        assert_eq!(th145_key_assign_value(&patched_raw, 0), DIK_W);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn test_th145_profile_ambiguous_header_is_rejected() {
+        use std::io::Write;
+        let dir = temp_game_dir("th145_profile_ambiguous_header");
+        std::fs::create_dir_all(dir.join("profile")).unwrap();
+        let path = dir.join("profile/Default.prf");
+        let raw = th145_test_raw();
+        let mut encoder =
+            flate2::write::ZlibEncoder::new(Vec::new(), flate2::Compression::default());
+        encoder.write_all(&raw).unwrap();
+        let compressed = encoder.finish().unwrap();
+        let raw_len = raw.len() as u32;
+        assert!(raw_len as usize > compressed.len());
+        let mut file = raw_len.to_le_bytes().to_vec();
+        file.extend_from_slice(&compressed);
+        // Pad the payload so payload_len == raw_len == header.
+        file.resize(4 + raw_len as usize, 0);
+        std::fs::write(&path, &file).unwrap();
+        let before = std::fs::read(&path).unwrap();
+
+        let error = patch_th145_profile(&path).unwrap_err();
+
+        assert!(error.contains("ambiguo"), "unexpected error: {error}");
+        assert_eq!(std::fs::read(&path).unwrap(), before);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn test_th145_profile_invalid_header_is_rejected() {
+        let dir = temp_game_dir("th145_profile_invalid_header");
+        std::fs::create_dir_all(dir.join("profile")).unwrap();
+        let path = dir.join("profile/Default.prf");
+        let raw = th145_test_raw();
+        write_container_with_header(&path, &raw, 0xdead_beef);
+        let before = std::fs::read(&path).unwrap();
+
+        let error = patch_th145_profile(&path).unwrap_err();
+
+        assert!(error.contains("inválido"), "unexpected error: {error}");
+        assert_eq!(std::fs::read(&path).unwrap(), before);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn test_th145_profile_is_idempotent() {
+        let dir = temp_game_dir("th145_profile_idempotent");
+        std::fs::create_dir_all(dir.join("profile")).unwrap();
+        let path = dir.join("profile/Default.prf");
+        write_system_dat(&path, &th145_test_raw());
+
+        apply_tasofro_keyboard(&dir, "th145").unwrap();
+        let first = std::fs::read(&path).unwrap();
+        let changed_again = patch_th145_profile(&path).unwrap();
+        let second = std::fs::read(&path).unwrap();
+
+        assert!(!changed_again, "second pass must not report a change");
+        assert_eq!(first, second, "second pass must not rewrite bytes");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn test_th145_profile_without_key_assign_errors() {
+        let dir = temp_game_dir("th145_profile_no_key_assign");
+        std::fs::create_dir_all(dir.join("profile")).unwrap();
+        let path = dir.join("profile/Default.prf");
+        let original = b"NO-KEY-ASSIGN-SECTION\x00\x01\x02\x03".repeat(4);
+        write_system_dat(&path, &original);
+
+        let error = patch_th145_profile(&path).unwrap_err();
+
+        assert!(
+            error.contains("key_assign@"),
+            "error must mention key_assign@: {error}"
+        );
+        assert_eq!(read_system_dat(&path), original);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn test_th145_profile_with_fewer_than_ten_entries_is_rejected() {
+        let dir = temp_game_dir("th145_profile_short_count");
+        std::fs::create_dir_all(dir.join("profile")).unwrap();
+        let path = dir.join("profile/Default.prf");
+        let mut raw = th145_test_raw();
+        let name = find_bytes(&raw, b"key_assign@", 0, raw.len()).unwrap();
+        let after = name + b"key_assign@".len();
+        raw[after + 3..after + 7].copy_from_slice(&5u32.to_le_bytes());
+        write_system_dat(&path, &raw);
+        let before = std::fs::read(&path).unwrap();
+
+        let error = patch_th145_profile(&path).unwrap_err();
+
+        assert!(error.contains("al menos 10"), "unexpected error: {error}");
+        assert_eq!(std::fs::read(&path).unwrap(), before);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn test_th105_keymap_without_charge_is_repaired() {
+        let dir = temp_game_dir("th105_no_charge");
+        let legacy = "[TouhouKeymap]\nEnable Keymapper = 1\n\n[KeySettings]\n\
+Up = 38, 87\nDown = 40, 83\nLeft = 37, 65\nRight = 39, 68\n\
+Shot = 90, 74\nBomb = 88, 75\nFocus = 16, 76\n";
+        std::fs::write(dir.join("TouhouKeymap.ini"), legacy).unwrap();
+
+        ensure_thcrap_integrity(&dir, "th105");
+
+        let keymap = std::fs::read_to_string(dir.join("TouhouKeymap.ini")).unwrap();
+        assert!(keymap.contains("Charge = 67, 76"), "th105 charge: {keymap}");
+        assert!(keymap.contains("Focus = 16\n"), "th105 focus: {keymap}");
+        assert!(
+            !keymap.contains("Focus = 16, 76"),
+            "th105 L collision must be gone: {keymap}"
+        );
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn test_th105_keymap_with_enable_off_is_preserved() {
+        let dir = temp_game_dir("th105_enable_off");
+        let custom = "[TouhouKeymap]\nEnable Keymapper = 0\n\n[KeySettings]\n\
+Up = 38, 87\nDown = 40, 83\nLeft = 37, 65\nRight = 39, 68\n\
+Shot = 90, 74\nBomb = 88, 75\nFocus = 16, 76\n";
+        std::fs::write(dir.join("TouhouKeymap.ini"), custom).unwrap();
+
+        ensure_thcrap_integrity(&dir, "th105");
+
+        let keymap = std::fs::read_to_string(dir.join("TouhouKeymap.ini")).unwrap();
+        assert_eq!(keymap, custom, "Enable Keymapper = 0 must be treated as user");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn test_th105_intermediate_default_is_repaired() {
+        let dir = temp_game_dir("th105_intermediate");
+        let intermediate = "[TouhouKeymap]\nEnable Keymapper = 1\n\n[KeySettings]\n\
+Up = 38, 87\nDown = 40, 83\nLeft = 37, 65\nRight = 39, 68\n\
+Shot = 90, 74\nBomb = 88, 75\nCharge = 67, 76\nFocus = 16, 76\n";
+        std::fs::write(dir.join("TouhouKeymap.ini"), intermediate).unwrap();
+
+        ensure_thcrap_integrity(&dir, "th105");
+
+        let keymap = std::fs::read_to_string(dir.join("TouhouKeymap.ini")).unwrap();
+        assert!(keymap.contains("Charge = 67, 76"), "th105 charge: {keymap}");
+        assert!(keymap.contains("Focus = 16\n"), "th105 focus: {keymap}");
+        assert!(
+            !keymap.contains("Focus = 16, 76"),
+            "intermediate L collision must be repaired: {keymap}"
+        );
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn test_th105_custom_keymap_is_preserved() {
+        let dir = temp_game_dir("th105_custom");
+        let custom = "[TouhouKeymap]\nEnable Keymapper = 1\n\n[KeySettings]\n\
+Up = 38, 87\nDown = 40, 83\nLeft = 37, 65\nRight = 39, 68\n\
+Shot = 90, 84\nBomb = 88, 75\nFocus = 16, 76\n";
+        std::fs::write(dir.join("TouhouKeymap.ini"), custom).unwrap();
+
+        ensure_thcrap_integrity(&dir, "th105");
+
+        let keymap = std::fs::read_to_string(dir.join("TouhouKeymap.ini")).unwrap();
+        assert_eq!(keymap, custom, "user keymap must not be touched");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn test_th105_keymap_is_idempotent() {
+        let dir = temp_game_dir("th105_idempotent");
+        ensure_thcrap_integrity(&dir, "th105");
+        let first = std::fs::read_to_string(dir.join("TouhouKeymap.ini")).unwrap();
+        ensure_thcrap_integrity(&dir, "th105");
+        let second = std::fs::read_to_string(dir.join("TouhouKeymap.ini")).unwrap();
+        assert_eq!(first, second, "second launch must not rewrite the keymap");
         let _ = std::fs::remove_dir_all(&dir);
     }
 }
