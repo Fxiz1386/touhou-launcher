@@ -1,10 +1,10 @@
-import { Gamepad2, Sparkles, Terminal, Music, FolderArchive, Play, Flame, Palette, Sun, Moon, Clock } from 'lucide-react';
+import { Gamepad2, Sparkles, Terminal, FolderArchive, Play, Flame, Palette, Sun, Moon, Clock } from 'lucide-react';
 import type { DanmakuMode } from './DanmakuCanvas.tsx';
 import type { ThemeMode, EffectiveTheme } from '../utils/themeLogic.ts';
 
 interface NavbarProps {
-  currentTab: 'library' | 'music' | 'rust_bridge';
-  onSelectTab: (tab: 'library' | 'music' | 'rust_bridge') => void;
+  currentTab: 'library' | 'rust_bridge';
+  onSelectTab: (tab: 'library' | 'rust_bridge') => void;
   onOpenZipInstaller: () => void;
   onOpenGamepadHelp: () => void;
   gamepadConnected: boolean;
@@ -64,18 +64,6 @@ export default function Navbar({
           }`}
         >
           <span>Biblioteca</span>
-        </button>
-
-        <button
-          onClick={() => onSelectTab('music')}
-          className={`flex items-center gap-1.5 transition-colors whitespace-nowrap py-1 ${
-            currentTab === 'music'
-              ? 'text-rose-400 border-b-2 border-rose-500 font-semibold'
-              : 'text-neutral-300 hover:text-white'
-          }`}
-        >
-          <Music className="h-4 w-4" />
-          <span>Música ZUN</span>
         </button>
 
         <button

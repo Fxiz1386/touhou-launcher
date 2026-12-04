@@ -44,6 +44,12 @@ export interface GameConfig {
   thcrapLanguage: 'es_ES' | 'en_US' | 'ja_JP' | 'none';
   customArgs: string;
   winePrefix?: string;
+  /** Modo de pantalla del backend (fullscreen_fsr, window_1280, ...). */
+  displayMode?: string;
+  /** Escritura de color de 32 bits soportada por el backend. */
+  color32?: boolean;
+  /** Zona muerta del mando (100-1000). */
+  padDeadzone?: number;
 }
 
 export interface TouhouGame {
@@ -73,19 +79,6 @@ export interface TouhouGame {
   replays: GameReplay[];
   config: GameConfig;
   isFavorite: boolean;
-}
-
-export interface MusicTrack {
-  id: string;
-  trackNumber: number;
-  titleKanji: string;
-  titleRomaji: string;
-  titleEnglish: string;
-  gameId: string;
-  gameCode: string;
-  gameTitle: string;
-  zunCommentary: string;
-  notes: { frequency: number; duration: number }[]; // Chiptune melody notes for Web Audio API synthesis
 }
 
 export interface RustIpcLog {
@@ -127,44 +120,6 @@ export interface BackendDetectedZip {
   gameTitle: string | null;
 }
 
-export interface TouhouMusicTrack {
-  id: string;
-  gameId: string;
-  trackNumber: number;
-  titleKanji: string;
-  titleRomaji: string;
-  titleEnglish: string;
-  stageOrRole: string; // e.g. "Tema del Menú", "Tema de Cirno", "Tema de Flandre Scarlet"
-  zunCommentary: string; // Historia y comentarios de ZUN
-  duration?: string;
-  fileNamePatterns?: string[];
-  audioPath?: string | null;
-  audioFormat?: 'OPUS' | 'FLAC' | 'MP3' | 'WAV' | 'OGG' | null;
-}
-
-export interface DetectedMusicArchive {
-  fileName: string;
-  fullPath: string;
-  size: number;
-  gameId: string;
-  gameTitle: string;
-  format: 'OPUS' | 'FLAC' | 'MP3' | 'ZIP';
-}
-
-export interface MusicLibraryStatus {
-  gameId: string;
-  totalTracks: number;
-  availableTracks: number;
-  hasAudio: boolean;
-  coverImage: string | null;
-  audioFiles: {
-    filename: string;
-    path: string;
-    format: string;
-    size: number;
-  }[];
-}
-
 export interface DanmakuAPI {
   getGamesStatus: () => Promise<BackendGameStatus[]>;
   launchGame: (payload: { gameId: string; displayMode?: string; language?: string }) => Promise<{ success: boolean; output?: string; error?: string }>;
@@ -186,10 +141,6 @@ export interface DanmakuAPI {
   updatePatches: (gameId: string) => Promise<{ success: boolean; message?: string; error?: string }>;
   stopGame: (gameId: string) => Promise<{ success: boolean }>;
   openExternal: (url: string) => Promise<{ success: boolean; error?: string }>;
-  getMusicLibrary: (gameId: string) => Promise<MusicLibraryStatus>;
-  scanMusicDownloads: () => Promise<DetectedMusicArchive[]>;
-  importMusicArchive: (payload: { archivePath: string; gameId: string }) => Promise<{ success: boolean; error?: string; filesExtracted?: number }>;
-  pickMusicArchive: () => Promise<string | null>;
   recordTelemetrySession: (payload: {
     gameId: string;
     playTimeSeconds?: number;

@@ -5,12 +5,14 @@ import {
   sortGames,
   formatScore,
   formatPlaytime,
-  formatMusicTimer,
   validateExecutablePath,
   getDifficultyZunFlavor,
   createRustLaunchPayload,
+  mergeBackendStatus,
+  DEFAULT_LAUNCH_DISPLAY_MODE,
+  DEFAULT_LAUNCH_LANGUAGE,
 } from './launcherLogic.ts';
-import type { TouhouGame } from '../types/touhou.ts';
+import type { TouhouGame, BackendGameStatus } from '../types/touhou.ts';
 
 const mockGames: TouhouGame[] = [
   {
@@ -197,16 +199,75 @@ test('createRustLaunchPayload constructs valid Tauri IPC command format', () => 
   assert.equal(payload.payload.game_id, 'th06');
   assert.equal(payload.payload.difficulty, 'Lunatic');
   assert.equal(payload.payload.character, 'reimu');
-  assert.equal(payload.payload.resolution, '960x720');
+  assert.equal(payload.payload.resolution, '1920x1080_Pillarbox');
 });
 
-test('formatMusicTimer formats audio mm:ss safely and handles Infinity/NaN', () => {
-  assert.equal(formatMusicTimer(23), '0:23');
-  assert.equal(formatMusicTimer(124), '2:04');
-  assert.equal(formatMusicTimer(332), '5:32');
-  assert.equal(formatMusicTimer(Infinity), '0:00');
-  assert.equal(formatMusicTimer(-10), '0:00');
-  assert.equal(formatMusicTimer(NaN), '0:00');
+test('createRustLaunchPayload uses EN + fullscreen FSR by default', () => {
+  const payload = createRustLaunchPayload(mockGames[0], 'reimu', 'Normal');
+  assert.equal(DEFAULT_LAUNCH_DISPLAY_MODE, 'fullscreen_fsr');
+  assert.equal(DEFAULT_LAUNCH_LANGUAGE, 'en');
+  assert.equal(payload.payload.display_mode, 'fullscreen_fsr');
+  assert.equal(payload.payload.language, 'en');
+  assert.equal(payload.payload.thcrap_language, 'en_US');
+  assert.equal(payload.payload.fullscreen, true);
+});
+
+test('mergeBackendStatus lets backend installed status win over localStorage', () => {
+  const backend: BackendGameStatus[] = [
+    {
+      id: 'th06',
+      title: 'TH06',
+      subtitle: '',
+      era: 'DirectX 8 (2002)',
+      installed: false,
+      path: null,
+      has_spanish: false,
+      has_english: false,
+      has_japanese: false,
+      display_mode: 'fullscreen_fsr',
+      language: 'en',
+      color_32bit: true,
+      fps_60: true,
+      bgm_volume: 100,
+      se_volume: 100,
+      pad_deadzone: 600,
+      play_time_minutes: 0,
+      high_score: 0,
+      last_played: null,
+    },
+    {
+      id: 'th175',
+      title: 'TH17.5',
+      subtitle: '',
+      era: 'DirectX 9 (2021)',
+      installed: true,
+      path: '/tmp/games/th175',
+      has_spanish: false,
+      has_english: false,
+      has_japanese: true,
+      display_mode: 'fullscreen_fsr',
+      language: 'en',
+      color_32bit: true,
+      fps_60: true,
+      bgm_volume: 100,
+      se_volume: 100,
+      pad_deadzone: 600,
+      play_time_minutes: 12,
+      high_score: 345,
+      last_played: '2026-12-04',
+    },
+  ];
+  const cached: TouhouGame[] = [
+    { ...mockGames[0], id: 'th06', installed: true, executablePath: '/stale/th06' },
+    { ...mockGames[0], id: 'th175', installed: false, executablePath: '' },
+  ];
+
+  const merged = mergeBackendStatus(cached, backend);
+  assert.equal(merged[0].installed, false, 'backend false debe pisar el caché true');
+  assert.equal(merged[0].executablePath, '');
+  assert.equal(merged[1].installed, true, 'th175 debe reflejar el backend');
+  assert.equal(merged[1].executablePath, '/tmp/games/th175');
+  assert.equal(merged[1].playTimeMinutes, 12);
 });
 
 test('filterGames matches spinoff era under fighting & spin-offs filter', () => {

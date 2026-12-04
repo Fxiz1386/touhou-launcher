@@ -7,26 +7,32 @@ import { useState, useEffect, useMemo, useCallback } from 'react';
 import { Download, ExternalLink } from 'lucide-react';
 import Navbar from './components/Navbar.tsx';
 import DanmakuCanvas, { type DanmakuMode } from './components/DanmakuCanvas.tsx';
-import DownloadsAlertBanner from './components/DownloadsAlertBanner.tsx';
 import LibraryToolbar from './components/LibraryToolbar.tsx';
 import GameGridView from './components/GameGridView.tsx';
 import GameListView from './components/GameListView.tsx';
 import GameDetailView from './components/GameDetailView.tsx';
 import ZipInstallerModal from './components/ZipInstallerModal.tsx';
 import UninstallModal from './components/UninstallModal.tsx';
-import MusicRoomModal from './components/MusicRoomModal.tsx';
 import RustBridgeModal from './components/RustBridgeModal.tsx';
 import GamepadHelpModal from './components/GamepadHelpModal.tsx';
 import ThemeSelectorModal from './components/ThemeSelectorModal.tsx';
 import { useGamepad } from './hooks/useGamepad.ts';
 import { INITIAL_TOUHOU_GAMES } from './data/touhouDatabase.ts';
 import type { TouhouGame, TouhouEra, GameDifficulty, RustIpcLog } from './types/touhou.ts';
-import { filterGames, sortGames, type SortMode, createRustLaunchPayload } from './utils/launcherLogic.ts';
+import {
+  filterGames,
+  sortGames,
+  type SortMode,
+  createRustLaunchPayload,
+  mergeBackendStatus,
+  DEFAULT_LAUNCH_DISPLAY_MODE,
+  DEFAULT_LAUNCH_LANGUAGE,
+} from './utils/launcherLogic.ts';
 import { type ThemeMode, type EffectiveTheme, resolveEffectiveTheme } from './utils/themeLogic.ts';
 
 export default function App() {
   // Navigation & View states
-  const [currentTab, setCurrentTab] = useState<'library' | 'music' | 'rust_bridge'>('library');
+  const [currentTab, setCurrentTab] = useState<'library' | 'rust_bridge'>('library');
   const [viewMode, setViewMode] = useState<'grid' | 'list'>('grid');
   const [selectedGameId, setSelectedGameId] = useState<string>('th06');
   const [showDetailPanel, setShowDetailPanel] = useState(true);
@@ -84,7 +90,6 @@ export default function App() {
 
   // Modals state
   const [isZipInstallerOpen, setIsZipInstallerOpen] = useState(false);
-  const [isMusicRoomOpen, setIsMusicRoomOpen] = useState(false);
   const [isRustBridgeOpen, setIsRustBridgeOpen] = useState(false);
   const [isGamepadHelpOpen, setIsGamepadHelpOpen] = useState(false);
   const [isThemeSelectorOpen, setIsThemeSelectorOpen] = useState(false);
@@ -118,10 +123,6 @@ export default function App() {
     const timer = setInterval(updateTheme, 60000);
     return () => clearInterval(timer);
   }, [themeMode]);
-
-  // Auto-scan downloads banner state
-  const [hasDownloadsBanner, setHasDownloadsBanner] = useState(false);
-  const [detectedZip, setDetectedZip] = useState<{ path: string; fileName: string; gameTitle?: string; gameId?: string } | null>(null);
 
   // IPC communication log
   const [ipcLogs, setIpcLogs] = useState<RustIpcLog[]>([
@@ -171,61 +172,24 @@ export default function App() {
     []
   );
 
-  // Sync real game statuses from Rust backend
+  // Sync real game statuses from Rust backend. `mergeBackendStatus` guarantees
+  // that the backend's `installed` flag wins over the localStorage cache.
   const refreshGamesStatus = useCallback(async () => {
     if (!window.danmakuAPI) return;
     try {
       const backendGames = await window.danmakuAPI.getGamesStatus();
       console.log('DanmakuLauncher: Loaded games from Rust backend:', backendGames.length);
       if (Array.isArray(backendGames) && backendGames.length > 0) {
-        setGames((prev) =>
-          prev.map((g) => {
-            const found = backendGames.find((bg) => bg.id === g.id);
-            if (!found) return g;
-            return {
-              ...g,
-              installed: found.installed,
-              executablePath: found.path || g.executablePath,
-              playTimeMinutes: found.play_time_minutes ?? g.playTimeMinutes,
-              highScore: found.high_score ?? g.highScore,
-              lastPlayed: found.last_played ?? g.lastPlayed,
-              config: {
-                ...g.config,
-                resolution: (found.display_mode === 'window_1280' ? '1280x960' : found.display_mode === 'window_960' ? '960x720' : found.display_mode === 'window_640' ? '640x480' : '1920x1080_Pillarbox'),
-                fullscreen: found.display_mode.startsWith('fullscreen'),
-                fps60Lock: found.fps_60,
-                bgmVolume: found.bgm_volume,
-                seVolume: found.se_volume,
-                thcrapLanguage: (found.language === 'en' ? 'en_US' : found.language === 'ja' ? 'ja_JP' : 'es_ES'),
-              },
-            };
-          })
-        );
+        setGames((prev) => mergeBackendStatus(prev, backendGames));
       }
     } catch (e) {
       console.warn('Backend games status failed:', e);
     }
   }, []);
 
-  // Initial load: refresh real games and scan for zips
+  // Initial load: refresh real games from the Rust backend.
   useEffect(() => {
     refreshGamesStatus();
-    if (window.danmakuAPI) {
-      window.danmakuAPI.scanDownloads().then((zips) => {
-        if (zips && zips.length > 0) {
-          const first = zips[0];
-          setDetectedZip({
-            path: first.path,
-            fileName: first.fileName,
-            gameId: first.gameId || undefined,
-            gameTitle: first.gameTitle || undefined,
-          });
-          setHasDownloadsBanner(true);
-        } else {
-          setHasDownloadsBanner(false);
-        }
-      }).catch(() => setHasDownloadsBanner(false));
-    }
   }, [refreshGamesStatus]);
 
   // Running game timer
@@ -282,7 +246,6 @@ export default function App() {
     },
     onBack: () => {
       setIsZipInstallerOpen(false);
-      setIsMusicRoomOpen(false);
       setIsRustBridgeOpen(false);
       setIsGamepadHelpOpen(false);
       setIsThemeSelectorOpen(false);
@@ -305,7 +268,6 @@ export default function App() {
         handleGamepadNavigatePrev();
       } else if (e.key === 'Escape') {
         setIsZipInstallerOpen(false);
-        setIsMusicRoomOpen(false);
         setIsRustBridgeOpen(false);
         setIsGamepadHelpOpen(false);
         setIsThemeSelectorOpen(false);
@@ -328,8 +290,8 @@ export default function App() {
     setRunningGameId(game.id);
     setRunningSeconds(0);
 
-    const displayMode = game.config.fullscreen ? 'fullscreen_fsr' : game.config.resolution;
-    const language = game.config.thcrapLanguage === 'en_US' ? 'en' : game.config.thcrapLanguage === 'ja_JP' ? 'ja' : 'es';
+    const displayMode = DEFAULT_LAUNCH_DISPLAY_MODE;
+    const language = DEFAULT_LAUNCH_LANGUAGE;
 
     if (window.danmakuAPI) {
       addIpcLog('launch_game', { gameId: game.id, displayMode, language }, { status: 'running_wine' });
@@ -391,16 +353,16 @@ export default function App() {
     );
 
     if (window.danmakuAPI) {
-      const displayMode = updatedConfig.fullscreen ? 'fullscreen_fsr' : updatedConfig.resolution;
-      const language = updatedConfig.thcrapLanguage === 'en_US' ? 'en' : updatedConfig.thcrapLanguage === 'ja_JP' ? 'ja' : 'es';
+      const displayMode = updatedConfig.displayMode || (updatedConfig.fullscreen ? 'fullscreen_fsr' : updatedConfig.resolution);
+      const language = updatedConfig.thcrapLanguage === 'es_ES' ? 'es' : updatedConfig.thcrapLanguage === 'ja_JP' ? 'ja' : 'en';
       try {
         await window.danmakuAPI.saveConfig({
           gameId,
-          color32: true,
+          color32: updatedConfig.color32 ?? true,
           fps60: updatedConfig.fps60Lock,
           bgm: updatedConfig.bgmVolume,
           se: updatedConfig.seVolume,
-          pad: 600,
+          pad: updatedConfig.padDeadzone ?? 600,
           displayMode,
           language,
         });
@@ -455,12 +417,6 @@ export default function App() {
     }
   };
 
-  // Action: Export replay
-  const handleExportReplay = (replayId: string) => {
-    addIpcLog('export_replay', { replay_id: replayId }, { exported_to: `~/Descargas/${replayId}` });
-    alert(`Replay exportado a ~/Descargas/${replayId}`);
-  };
-
   // Cycle danmaku mode
   const handleCycleDanmaku = () => {
     const modes: DanmakuMode[] = ['sakura', 'danmaku', 'minimal', 'off'];
@@ -468,8 +424,12 @@ export default function App() {
     setDanmakuMode(modes[nextIdx]);
   };
 
-  // Quick launch helper
-  const quickLaunchGame = games.find((g) => g.installed) || games[0];
+  // Quick launch helper: último juego jugado entre los instalados.
+  const quickLaunchGame = useMemo(() => {
+    const installed = games.filter((g) => g.installed);
+    if (installed.length === 0) return games[0];
+    return [...installed].sort((a, b) => (b.lastPlayed || '').localeCompare(a.lastPlayed || ''))[0];
+  }, [games]);
 
   return (
     <div className={`relative min-h-screen w-full bg-neutral-950 text-neutral-100 flex flex-col font-sans selection:bg-rose-600 selection:text-white theme-${effectiveTheme}`}>
@@ -480,9 +440,7 @@ export default function App() {
       <Navbar
         currentTab={currentTab}
         onSelectTab={(tab) => {
-          if (tab === 'music') {
-            setIsMusicRoomOpen(true);
-          } else if (tab === 'rust_bridge') {
+          if (tab === 'rust_bridge') {
             setIsRustBridgeOpen(true);
           } else {
             setCurrentTab('library');
@@ -505,100 +463,8 @@ export default function App() {
         onOpenThemeSelector={() => setIsThemeSelectorOpen(true)}
       />
 
-      {/* Auto-detected Downloads Banner */}
-      {hasDownloadsBanner && detectedZip && (
-        <DownloadsAlertBanner
-          fileName={detectedZip.fileName}
-          detectedGameCode={detectedZip.gameId || 'TH'}
-          detectedGameTitle={detectedZip.gameTitle || detectedZip.fileName}
-          fileSize="Descargas"
-          onInstall={async () => {
-            if (window.danmakuAPI && detectedZip.path) {
-              const logId = addIpcLog(
-                'extract_archive:start',
-                {
-                  archive_path: detectedZip.path,
-                  file_name: detectedZip.fileName,
-                  detected_game: detectedZip.gameId || 'TH',
-                  source: 'Auto-scan ~/Descargas',
-                  extractor: '7z / Native Rust',
-                },
-                {
-                  status: 'extracting',
-                  message: `Descomprimiendo y procesando archivo ${detectedZip.fileName}...`,
-                },
-                'running'
-              );
-
-              try {
-                const res = await window.danmakuAPI.installZip(detectedZip.path);
-                if (res.success) {
-                  updateIpcLog(logId, {
-                    status: 'success',
-                    response: {
-                      status: 'extracted',
-                      files_extracted: res.files_extracted,
-                      game_id: res.game_id,
-                      game_name: res.game_name,
-                    },
-                  });
-
-                  addIpcLog(
-                    'install_game:success',
-                    {
-                      game_id: res.game_id,
-                      game_name: res.game_name,
-                      target_dir: `games/${res.game_id}`,
-                      files_extracted: res.files_extracted,
-                    },
-                    {
-                      status: 'ready_to_play',
-                      flattened: true,
-                      bloatware_purged: true,
-                      compatibility_configured: true,
-                    },
-                    'success'
-                  );
-
-                  await refreshGamesStatus();
-                } else {
-                  updateIpcLog(logId, {
-                    status: 'error',
-                    response: { error: res.error },
-                  });
-
-                  addIpcLog(
-                    'install_game:error',
-                    { archive_path: detectedZip.path },
-                    { error: res.error || 'Error al descomprimir archivo' },
-                    'error'
-                  );
-
-                  if (res.error && (res.error.toLowerCase().includes('contraseña') || res.error.toLowerCase().includes('password'))) {
-                    setIsZipInstallerOpen(true);
-                  }
-                }
-              } catch (err) {
-                updateIpcLog(logId, {
-                  status: 'error',
-                  response: { error: String(err) },
-                });
-
-                addIpcLog(
-                  'install_game:error',
-                  { archive_path: detectedZip.path },
-                  { error: String(err) },
-                  'error'
-                );
-              }
-            }
-            setHasDownloadsBanner(false);
-          }}
-        />
-      )}
-
       {/* Onboarding Moriya Shrine Banner if no games installed */}
-      {installedCount === 0 && !hasDownloadsBanner && (
+      {installedCount === 0 && (
         <div className="mx-6 mb-4 flex flex-col md:flex-row items-center justify-between gap-4 rounded-xl border border-rose-500/30 bg-gradient-to-r from-rose-950/60 via-neutral-900 to-neutral-900 p-4 shadow-lg backdrop-blur-md">
           <div className="flex items-center gap-3.5">
             <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-rose-600/20 text-rose-400">
@@ -720,8 +586,6 @@ export default function App() {
               onInstallPrompt={() => setIsZipInstallerOpen(true)}
               onOpenDirectory={handleOpenDirectory}
               onUninstallPrompt={(g) => setGameToUninstall(g)}
-              onToggleFavorite={handleToggleFavorite}
-              onExportReplay={handleExportReplay}
             />
           </aside>
         )}
@@ -742,14 +606,6 @@ export default function App() {
         isOpen={gameToUninstall !== null}
         onClose={() => setGameToUninstall(null)}
         onConfirmUninstall={handleConfirmUninstall}
-      />
-
-      <MusicRoomModal
-        isOpen={isMusicRoomOpen}
-        onClose={() => setIsMusicRoomOpen(false)}
-        initialGameId={selectedGame?.id || 'th06'}
-        onAddLog={addIpcLog}
-        onUpdateLog={updateIpcLog}
       />
 
       <RustBridgeModal

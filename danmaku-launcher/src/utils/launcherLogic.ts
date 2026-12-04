@@ -1,4 +1,8 @@
-import type { TouhouGame, TouhouEra, GameDifficulty } from '../types/touhou.ts';
+import type { TouhouGame, TouhouEra, GameDifficulty, BackendGameStatus } from '../types/touhou.ts';
+
+/** Defaults de lanzamiento de la GUI: pantalla completa FSR e inglés. */
+export const DEFAULT_LAUNCH_DISPLAY_MODE = 'fullscreen_fsr';
+export const DEFAULT_LAUNCH_LANGUAGE = 'en';
 
 /**
  * Filter touhou games based on query string, selected era, favorites filter, and installation status
@@ -99,13 +103,51 @@ export function formatPlaytime(minutes: number): string {
 }
 
 /**
- * Format audio seconds into mm:ss, protecting against Infinity, NaN, and negative values
+ * Merge backend status over the local/cached game state. The backend is the
+ * source of truth for `installed` (and stats), so stale localStorage values
+ * must never override it.
  */
-export function formatMusicTimer(seconds: number): string {
-  if (!Number.isFinite(seconds) || isNaN(seconds) || seconds < 0) return '0:00';
-  const mins = Math.floor(seconds / 60);
-  const secs = Math.floor(seconds % 60);
-  return `${mins}:${secs < 10 ? '0' : ''}${secs}`;
+export function mergeBackendStatus(
+  games: TouhouGame[],
+  backendGames: BackendGameStatus[]
+): TouhouGame[] {
+  if (!Array.isArray(backendGames) || backendGames.length === 0) {
+    return games;
+  }
+  const byId = new Map(backendGames.map((game) => [game.id, game]));
+
+  return games.map((game) => {
+    const found = byId.get(game.id);
+    if (!found) return game;
+    return {
+      ...game,
+      installed: found.installed,
+      executablePath: found.path ?? (found.installed ? game.executablePath : ''),
+      playTimeMinutes: found.play_time_minutes ?? game.playTimeMinutes,
+      highScore: found.high_score ?? game.highScore,
+      lastPlayed: found.last_played ?? game.lastPlayed,
+      config: {
+        ...game.config,
+        displayMode: found.display_mode,
+        resolution:
+          found.display_mode === 'window_1280'
+            ? '1280x960'
+            : found.display_mode === 'window_960'
+            ? '960x720'
+            : found.display_mode === 'window_640'
+            ? '640x480'
+            : '1920x1080_Pillarbox',
+        fullscreen: found.display_mode.startsWith('fullscreen'),
+        color32: found.color_32bit,
+        fps60Lock: found.fps_60,
+        bgmVolume: found.bgm_volume,
+        seVolume: found.se_volume,
+        padDeadzone: found.pad_deadzone,
+        thcrapLanguage:
+          found.language === 'en' ? 'en_US' : found.language === 'ja' ? 'ja_JP' : 'es_ES',
+      },
+    };
+  });
 }
 
 /**
@@ -190,13 +232,16 @@ export function createRustLaunchPayload(
       executable_path: game.executablePath,
       character: characterId,
       difficulty,
-      resolution: game.config.resolution,
-      fullscreen: game.config.fullscreen,
+      // Defaults de lanzamiento de la GUI: FSR + inglés (ver DEFAULT_LAUNCH_*).
+      resolution: '1920x1080_Pillarbox',
+      fullscreen: true,
+      display_mode: DEFAULT_LAUNCH_DISPLAY_MODE,
+      language: DEFAULT_LAUNCH_LANGUAGE,
       vpatch_enabled: game.config.vpatch,
       fps_limit: game.config.fps60Lock ? 60 : 0,
       bgm_volume: game.config.bgmVolume,
       se_volume: game.config.seVolume,
-      thcrap_language: game.config.thcrapLanguage,
+      thcrap_language: 'en_US',
       custom_args: game.config.customArgs ? game.config.customArgs.split(' ') : [],
       wine_prefix: game.config.winePrefix || null,
     },
