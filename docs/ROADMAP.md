@@ -14,7 +14,7 @@
 ## Fase 12 — Motor de Catálogo Remoto y Paquetes `.tar.zst`
 - [ ] Implementar `th12-launcher/src/catalog/`: lectura de `manifest.json` remoto, caché offline (`catalog.cache.json`) y soporte para URL de manifiesto personalizable (BYOS).
 - [ ] Implementar `th12-launcher/src/downloader/`: descarga por streaming con reporte de progreso en tiempo real, validación estricta SHA-256 y extracción directa `.tar.zst`.
-- [ ] Aplicar política de `defaults/golden.cfg` al instalar sin sobrescribir configuraciones ni partidas previas.
+- [x] Aplicar política de `defaults/golden.cfg` al instalar sin sobrescribir configuraciones ni partidas previas.
 - [x] Crear carpeta `tools/` (scripts locales `pack-game.sh` y `build-manifest.py` pendientes para empaquetar cada juego aprobado y regenerar el manifiesto).
 
 ## Fase 13 — Pipeline "Cero Ventanas Extras" e Idiomas (EN → ES)

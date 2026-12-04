@@ -1,28 +1,30 @@
 # Progreso — Documentación para agentes
 
-**Fecha:** 2026-12-03  
-**Alcance:** esta entrega no modificó código (el worktree conserva cambios previos de remapeo sin commitear).
-
-## Fuentes revisadas
-- `launch.sh`, `install.sh`, `update.sh`, `uninstall.sh` y `.gitignore`.
-- `danmaku-launcher/package.json` y `README.md`; `th12-launcher/Cargo.toml` y `src/` (`main.rs`, `runner.rs`, `installer.rs`, `config.rs`, `scanner.rs`, `score.rs`, `patcher.rs`, `models.rs`, `core/`).
-- `CHANGELOG.md`, `docs/ROADMAP.md`, `docs/QA_MATRIX.md`, `specs/MANIFEST_SCHEMA.md`, `specs/LAUNCH_PIPELINE.md` y `.antigravity/rules.md`.
-
-## Hallazgos
-- QA: 9/33 entregas certificadas; bloques 3–5 pendientes.
-- XDG: los specs lo exigen, pero la implementación local usa `pfx/`, `games/` y `launcher_settings.json`; unificación pendiente en Fase 11.
-- Dos GUIs vivas: Electron (`danmaku-launcher/`) y Slint (`th12-launcher/`); `backup_slint_launcher/` está congelado.
-- `launch.sh` prioriza Electron si hay `dist/` y binario de Electron; después `./touhou-launcher` y, por último, `th12-launcher-bin`. Un `dist/` viejo tapa el backend nuevo.
-- `score.rs` lee puntuaciones binarias; la telemetría SQLite está en `core/telemetry.rs`.
+**Fecha:** 2026-12-04  
+**Alcance:** Opción B (empaquetado masivo e importación automática local) implementada, revisada de forma independiente y commiteada. El binario `touhou-launcher` se actualizó por la vía oficial de `update.sh` (compilación local y copia), sin `git pull` y sin tocar `th12-launcher-bin`.
 
 ## Hecho
-- `AGENTS.md`: instrucciones compactas de arranque, arquitectura, contratos y reglas.
-- `docs/PROGRESO.md`: este registro.
-- `CHANGELOG.md`: línea añadida bajo `## [Unreleased]` → `### Added`.
-- Validación de esta documentación por el revisor independiente: hecha (2026-12-03).
+
+- **Empaquetado masivo 33/33:** `tools/pack-all.sh` generó los paquetes de las 33 entregas de `staging/` (24 nuevos y 9 certificados preservados). Los 9 paquetes certificados (`th01`–`th09`) conservaron exactamente sus hashes; si un paquete existía sin entrada en el manifiesto, se registró y se salteó en vez de reemplazarlo.
+- **Manifiesto y bundle único:** `packages/manifest.json` (`schema_version: 1`) con `title_en`, `release_year`, `sha256` y `size_bytes` por juego, y los enums de los specs (`era`, `category`, `runner`). El bundle `packages/touhou-all-games.tar.zst` tiene 34 miembros (`manifest.json` primero + 33 paquetes) y sidecar `.sha256`; ambos se escriben de forma atómica.
+- **Idempotencia medida:** una segunda corrida de `pack-all.sh` dio `0 empaquetados / 33 salteados` y no reescribió nada: el manifiesto siguió en `8acaefbc…` y el bundle en `4837447f…`.
+- **`cli import-bundle <archivo> [--force]`:** validación del sidecar y de todos los paquetes (todo-o-nada) antes de instalar; extracción atómica por renombrados en el mismo filesystem del proyecto (`root/.import-tmp-*`, no en `/tmp`); destino `staging/<id>` y symlink absoluto `games/<id>`; `defaults/` solo si el archivo no existe; con `--force` se preservan `score*.dat`, `replay/` y la configuración personalizada del usuario (el usuario siempre gana). Rechaza symlinks/hardlinks que escapen del juego y devuelve JSON con código de salida 0/1.
+- **Verificación técnica:** `cargo test` dio **55/55** (50 previos + 5 nuevos: escape de symlink, `defaults` con `--force`, atomicidad multi-bundle, `--force` con extracción fallida y detección de TH17.5). `npm run build` y `bash -n tools/pack-all.sh` terminaron OK.
+- **Revisión independiente:** se re-ejecutaron los ataques de symlink absoluto, la preservación de configuración con `--force`, el bundle con un paquete corrupto internamente y el rollback con extracción fallida; todos PASAN. Los hashes de los 9 paquetes certificados y los intocables quedaron intactos.
+- **TH17.5:** `models.rs` ahora reconoce `game.exe` y `th175 (thpatch_en).exe`; `cli status` reporta la entrega como instalada cuando está extraída. `runner.rs` prefiere `th175 (thpatch_en).exe` en EN/ES y usa `game.exe` como fallback en JA.
+- **Cierre del trabajo previo:** los commits `985d5e5` (remapeo de teclas/configs por entrega) y `8ad91a7` (AGENTS.md/PROGRESO.md) dejaron commiteado lo que estaba pendiente de las iteraciones anteriores.
+- **Fix de `update.sh`:** guard de seguridad antes de `git pull` (aborta si hay cambios locales sin commitear) y `th12-launcher-bin` intacto como binario de emergencia; ya documentado en `CHANGELOG.md` → `Fixed`.
+- **Binario oficial:** `touhou-launcher` fue recompilado en modo release y copiado por el mecanismo oficial de `update.sh`; `th12-launcher-bin` no se modificó.
+- **Documentación:** `CHANGELOG.md` (bajo `[Unreleased]`) y este registro reflejan la Opción B.
 
 ## Pendiente
-- Unificación de rutas XDG (Fase 11).
-- Certificación QA de bloques 3–5 (24 entregas).
-- Error TS2322 en `danmaku-launcher/src/components/ZipInstallerModal.tsx:488` (`onClick={handleStartInstall}` pasa el handler directo: su parámetro `overridePassword?: string` recibiría el `MouseEvent`; lo reporta `npm run lint`, no `npm run build`).
-- Decidir si se commitea `docs/Reconstrucción del Launcher Touhou.pdf` (por ahora queda sin commitear).
+
+- Unificación de rutas persistentes en `$XDG_DATA_HOME/touhou-launcher/` (Fase 11 de `docs/ROADMAP.md`).
+- Certificación QA de arranque de los bloques 3–5: las 24 entregas restantes ya están **empaquetadas**, pero no certificadas; `docs/QA_MATRIX.md` sigue en 9/33 porque no se abrió ningún juego en esta entrega.
+- Error TS2322 en `danmaku-launcher/src/components/ZipInstallerModal.tsx:488` (se ataca en la próxima iteración de GUI).
+- Decidir si se commitea `docs/Reconstrucción del Launcher Touhou.pdf` (sigue sin commitear).
+- **N1:** un manifiesto con IDs duplicados podría dejar una instalación parcial; falta endurecer `bundle.rs` para rechazarlo antes de instalar.
+- **N2:** el rollback y la limpieza son *best-effort* si falla el filesystem por segunda vez durante una instalación.
+- La importación del bundle completo de 13 GB no se ejercitó en vivo (solo mini-bundles); la lógica de validación y extracción es la misma.
+- El lanzamiento real de TH17.5 no se probó: la detección se validó con auditoría estática de `runner.rs` y una prueba de `cli status` con un proyecto temporal.
+- Próxima iteración de GUI: adaptar `danmaku-launcher/` según las decisiones del usuario (quitar Música ZUN y banner de descargas, lanzamiento de un clic en inglés y panel simplificado).
