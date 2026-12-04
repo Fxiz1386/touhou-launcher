@@ -5,6 +5,42 @@ use std::process::Command;
 use crate::config::{apply_game_config_in_prefix, GameConfig};
 use crate::models::GameDef;
 
+/// THCrap profile names shipped by the thpatch packs. The real files use an
+/// underscore (`thpatch_en.js`), while older code only looked for the hyphen
+/// variant; that mismatch silently fell back to `keymap.js` and dropped the
+/// translation, which showed up as garbled text in TH18.5.
+pub fn thcrap_profile_candidates(mode: &str) -> Vec<&'static str> {
+    match mode {
+        "es" => vec![
+            "thpatch_es.js",
+            "thpatch-es.js",
+            "es.js",
+            "thpatch_en.js",
+            "thpatch-en.js",
+            "en.js",
+            "keymap.js",
+        ],
+        "en" => vec![
+            "thpatch_en.js",
+            "thpatch-en.js",
+            "en.js",
+            "thpatch_es.js",
+            "thpatch-es.js",
+            "es.js",
+            "keymap.js",
+        ],
+        _ => vec![
+            "keymap.js",
+            "thpatch_en.js",
+            "thpatch-en.js",
+            "en.js",
+            "thpatch_es.js",
+            "thpatch-es.js",
+            "es.js",
+        ],
+    }
+}
+
 pub fn launch_game(
     game: &GameDef,
     game_dir: &Path,
@@ -59,13 +95,7 @@ pub fn launch_game(
         let mut launched_with_thcrap = false;
 
         if let Some(loader) = thcrap_loader {
-            let candidates: Vec<&str> = match mode {
-                "es" => vec!["thpatch-es.js", "es.js", "thpatch-en.js", "en.js", "keymap.js"],
-                "en" => vec!["thpatch-en.js", "en.js", "thpatch-es.js", "es.js", "keymap.js"],
-                _ => vec!["keymap.js", "thpatch-en.js", "en.js", "thpatch-es.js", "es.js"],
-            };
-
-            for config_file in candidates {
+            for config_file in thcrap_profile_candidates(mode) {
                 if game_dir.join("thcrap/config").join(config_file).exists() {
                     wine_args.push(loader.to_string());
                     wine_args.push(config_file.to_string());
@@ -93,8 +123,11 @@ pub fn launch_game(
                 }
             } else {
                 let en_exe = format!("{} (thpatch-en).exe", game.id);
+                let en_exe_us = format!("{} (thpatch_en).exe", game.id);
                 let en_exe_alt = format!("{} (en).exe", game.id);
-                if (mode == "en" || mode == "es") && game_dir.join(&en_exe).exists() {
+                if (mode == "en" || mode == "es") && game_dir.join(&en_exe_us).exists() {
+                    wine_args.push(en_exe_us);
+                } else if (mode == "en" || mode == "es") && game_dir.join(&en_exe).exists() {
                     wine_args.push(en_exe);
                 } else if (mode == "en" || mode == "es") && game_dir.join(&en_exe_alt).exists() {
                     wine_args.push(en_exe_alt);
@@ -210,8 +243,9 @@ pub fn gamescope_resolution(game_id: &str) -> (u32, u32) {
         "th10" | "th11" | "th12" | "th125" | "th128" => (640, 480),
         // TH13-TH19 fullscreen uses the desktop-sized surface inside Gamescope.
         "th13" | "th14" | "th15" | "th16" | "th17" | "th18" | "th19" => (1280, 960),
-        // TH20 display mode 0 is the 640x480 fullscreen mode.
-        "th20" => (640, 480),
+        // TH20 now runs at its native fullscreen 1280x960 mode (mode 2), so the
+        // nested Gamescope surface must be 1280x960 instead of 640x480.
+        "th20" => (1280, 960),
         // 16:9 widescreen fighting & action spin-offs.
         "th135" | "th145" | "th155" | "th175" => (1280, 720),
         _ => (1280, 960),
@@ -439,10 +473,26 @@ mod tests {
         assert_eq!(gamescope_resolution("th11"), (640, 480));
         assert_eq!(gamescope_resolution("th12"), (640, 480));
         assert_eq!(gamescope_resolution("th13"), (1280, 960));
-        assert_eq!(gamescope_resolution("th20"), (640, 480));
+        assert_eq!(gamescope_resolution("th18"), (1280, 960));
+        assert_eq!(gamescope_resolution("th19"), (1280, 960));
+        assert_eq!(gamescope_resolution("th20"), (1280, 960));
         assert_eq!(gamescope_resolution("th135"), (1280, 720));
         assert_eq!(gamescope_resolution("th06"), (640, 480));
         assert_eq!(gamescope_resolution("th095"), (640, 480));
+    }
+
+    #[test]
+    fn test_thcrap_profile_candidates_prefer_real_thpatch_names() {
+        let en = thcrap_profile_candidates("en");
+        assert_eq!(en.first(), Some(&"thpatch_en.js"));
+        assert!(en.iter().position(|p| *p == "thpatch_en.js") < en.iter().position(|p| *p == "keymap.js"));
+
+        let es = thcrap_profile_candidates("es");
+        assert_eq!(es.first(), Some(&"thpatch_es.js"));
+        assert!(es.contains(&"thpatch_en.js"), "es falls back to en");
+
+        let default = thcrap_profile_candidates("default");
+        assert_eq!(default.first(), Some(&"keymap.js"));
     }
 
     #[test]

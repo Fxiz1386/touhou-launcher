@@ -84,11 +84,21 @@ if [ ! -f "$DIR/danmaku-launcher/dist/index.html" ] && [ -d "$DIR/danmaku-launch
     (cd "$DIR/danmaku-launcher" && npm run build)
 fi
 
+# Rebuild native backend if binary missing or source is newer
+REBUILD=false
 if [ ! -f "$DIR/touhou-launcher" ]; then
+    REBUILD=true
+elif [ "$DIR/th12-launcher/src" -nt "$DIR/touhou-launcher" ] || [ "$DIR/th12-launcher/Cargo.toml" -nt "$DIR/touhou-launcher" ]; then
+    echo "Fuente de th12-launcher más nueva que binario; recompilando..."
+    REBUILD=true
+fi
+if [ "$REBUILD" = true ]; then
     if command -v cargo >/dev/null 2>&1; then
         echo "Compilando backend nativo en Rust (cargo build --release)..."
         (cd "$DIR/th12-launcher" && cargo build --release)
         cp "$DIR/th12-launcher/target/release/th12-launcher" "$DIR/touhou-launcher"
+    else
+        echo "Aviso: cargo no disponible; no se puede compilar backend."
     fi
 fi
 

@@ -302,37 +302,119 @@ struct ModernSpec {
     magic: u32,
     /// Exact file size required by the game's config validator.
     size: usize,
-    /// Resolution index used for the 1280x960 window (TH13/TH14 use 3,
-    /// TH15+ expose 1280x960 at index 4).
-    wide_resolution: u8,
+    /// Display-mode byte written at 0x1f for
+    /// `[window_640, window_960, window_1280, fullscreen]`.
+    ///
+    /// TH13 has a four-value enum (`0..3`). TH14 and newer engines use six
+    /// values: `0..2` are windowed 640/960/1280 and `3..5` are the same sizes
+    /// in fullscreen, so the native fullscreen 1280x960 mode is `5`.
+    modes: [u8; 4],
+    /// Byte whose bit 0 is the "Always ask at startup" flag. The TH13/TH14
+    /// engines (including TH14.3) keep it at 0x39; the TH15/TH16 engines
+    /// (including TH16.5) keep it at 0x29.
+    always_ask_offset: Option<usize>,
+    /// Seed bytes for 0x28..0x34. The layouts differ by engine:
+    ///
+    /// * TH14 (including TH14.3) stores the window-position sentinel
+    ///   `0x80000000` at 0x28 and 0x2c; 0x30/0x34 stay zero.
+    /// * TH15/TH16 (including TH16.5) use 0x28 as a flags DWORD (bit 8 is
+    ///   "always ask") and keep the sentinels at 0x2c and 0x30.
+    ///
+    /// Reusing the TH16 tail on TH14.3 put `0x100` in a window-coordinate
+    /// field and an extra sentinel in an unused one.
+    tail: [u8; 12],
 }
+
+/// 0x28..0x34 seed used by the TH14 engine (TH14 and TH14.3).
+const TH14_TAIL: [u8; 12] = [
+    0x00, 0x00, 0x00, 0x80, // 0x28: 0x80000000 window-position sentinel
+    0x00, 0x00, 0x00, 0x80, // 0x2c: 0x80000000 window-position sentinel
+    0x00, 0x00, 0x00, 0x00, // 0x30
+];
+
+/// 0x28..0x34 seed used by the TH15/TH16 engines (TH15, TH16, TH16.5, TH17).
+const TH16_TAIL: [u8; 12] = [
+    0x00, 0x01, 0x00, 0x00, // 0x28: flags DWORD, bit 8 = "always ask"
+    0x00, 0x00, 0x00, 0x80, // 0x2c
+    0x00, 0x00, 0x00, 0x80, // 0x30
+];
 
 fn modern_spec(game_id: &str) -> Option<ModernSpec> {
     match game_id {
-        "th13" => Some(ModernSpec { magic: 0x0013_0001, size: 60, wide_resolution: 3 }),
-        "th14" => Some(ModernSpec { magic: 0x0014_0002, size: 92, wide_resolution: 3 }),
-        "th15" => Some(ModernSpec { magic: 0x0015_0002, size: 108, wide_resolution: 4 }),
-        "th16" => Some(ModernSpec { magic: 0x0016_0002, size: 100, wide_resolution: 4 }),
-        "th17" => Some(ModernSpec { magic: 0x0017_0002, size: 100, wide_resolution: 4 }),
-        "th18" => Some(ModernSpec { magic: 0x0018_0002, size: 100, wide_resolution: 4 }),
-        "th19" => Some(ModernSpec { magic: 0x0019_0002, size: 100, wide_resolution: 4 }),
+        "th13" => Some(ModernSpec {
+            magic: 0x0013_0001,
+            size: 60,
+            modes: [0, 1, 3, 3],
+            always_ask_offset: Some(0x39),
+            tail: [0; 12], // TH13 seeds from DEFAULT_TH13_CFG
+        }),
+        "th14" => Some(ModernSpec {
+            magic: 0x0014_0002,
+            size: 92,
+            modes: [0, 1, 2, 5],
+            always_ask_offset: Some(0x39),
+            tail: TH14_TAIL,
+        }),
+        // TH14.3 runs on the TH14 engine (92-byte config) but uses its own
+        // version DWORD. It was previously not routed at all, so no config
+        // was seeded and the first-run dialog always appeared.
+        "th143" => Some(ModernSpec {
+            magic: 0x0143_0101,
+            size: 92,
+            modes: [0, 1, 2, 5],
+            always_ask_offset: Some(0x39),
+            tail: TH14_TAIL,
+        }),
+        "th15" => Some(ModernSpec {
+            magic: 0x0015_0002,
+            size: 108,
+            modes: [0, 1, 2, 5],
+            always_ask_offset: Some(0x29),
+            tail: TH16_TAIL,
+        }),
+        "th16" => Some(ModernSpec {
+            magic: 0x0016_0002,
+            size: 100,
+            modes: [0, 1, 2, 5],
+            always_ask_offset: Some(0x29),
+            tail: TH16_TAIL,
+        }),
+        // TH16.5 runs on the TH16 engine (100-byte config) with its own
+        // version DWORD.
+        "th165" => Some(ModernSpec {
+            magic: 0x0016_5001,
+            size: 100,
+            modes: [0, 1, 2, 5],
+            always_ask_offset: Some(0x29),
+            tail: TH16_TAIL,
+        }),
+        "th17" => Some(ModernSpec {
+            magic: 0x0017_0002,
+            size: 100,
+            modes: [0, 1, 2, 5],
+            always_ask_offset: Some(0x29),
+            tail: TH16_TAIL,
+        }),
         _ => None,
     }
 }
 
-/// TH13+ store the display mode and the resolution index in separate fields:
-/// 0x1c window mode (0 = fullscreen, 1 = windowed) and 0x1f resolution.
+/// TH13+ store the display mode in `0x1f` and a windowed flag in `0x1c`.
 ///
-/// Fullscreen still needs a *real* resolution index. Writing 0 here selected
-/// the 640x480 slot, so TH13 rendered a tiny 640x480 image in the corner of
-/// the Gamescope output instead of filling the 1280x960 nested surface.
+/// `0x1f` is *not* a raw resolution index: on TH14+ engines `0..2` are the
+/// windowed 640/960/1280 modes and `3..5` are the same sizes in fullscreen.
+/// Writing the wrong value (for example 3 or 4 for fullscreen) selects a
+/// smaller surface, which renders as a small box in the corner of the
+/// Gamescope output.
 fn modern_window_settings(display_mode: &str, spec: ModernSpec) -> (u8, u8) {
-    match display_mode {
-        "window_640" => (1, 0),
-        "window_960" => (1, 1),
-        "window_1280" => (1, spec.wide_resolution),
-        _ => (0, spec.wide_resolution), // fullscreen_fsr / fullscreen_int / unknown
-    }
+    let windowed = if display_mode.starts_with("window_") { 1 } else { 0 };
+    let mode = match display_mode {
+        "window_640" => spec.modes[0],
+        "window_960" => spec.modes[1],
+        "window_1280" => spec.modes[2],
+        _ => spec.modes[3], // fullscreen_fsr / fullscreen_int / unknown
+    };
+    (windowed, mode)
 }
 
 fn default_modern_cfg(spec: ModernSpec) -> Vec<u8> {
@@ -359,9 +441,7 @@ fn default_modern_cfg(spec: ModernSpec) -> Vec<u8> {
     data[0x22] = 100; // BGM volume
     data[0x23] = 80;  // SE volume
     data[0x25] = 2;
-    data[0x28..0x2c].copy_from_slice(&0x0000_0100u32.to_le_bytes());
-    data[0x2c..0x30].copy_from_slice(&0x8000_0000u32.to_le_bytes());
-    data[0x30..0x34].copy_from_slice(&0x8000_0000u32.to_le_bytes());
+    data[0x28..0x34].copy_from_slice(&spec.tail);
     data
 }
 
@@ -431,11 +511,17 @@ pub fn apply_game_config_in_prefix(
                 .ok_or_else(|| format!("No hay perfil .cfg para {}", config.game_id))?;
             apply_legacy_config(config, game_dir, pfx_dir, spec)
         }
-        "th13" | "th14" | "th15" | "th16" | "th17" | "th18" | "th19" => {
+        "th13" | "th14" | "th15" | "th16" | "th17" | "th143" | "th165" => {
             let spec = modern_spec(&config.game_id)
                 .ok_or_else(|| format!("No hay perfil .cfg para {}", config.game_id))?;
             apply_modern_config(config, game_dir, pfx_dir, spec)
         }
+        // TH18 and TH18.5 use the 136-byte TH18 engine layout, which is not
+        // the TH15/TH16 layout the generic writer assumes.
+        "th18" | "th185" => apply_th18_config(config, game_dir, pfx_dir),
+        // TH19 uses a 256-byte version of the TH18 layout (settings shifted to
+        // 0xC0 and its own version DWORD).
+        "th19" => apply_th19_config(config, game_dir, pfx_dir),
         "th20" => apply_th20_config(config, game_dir, pfx_dir),
         // Fighting games and titles with a different config layout are left
         // untouched; writing the TH12 header into them was the root cause of
@@ -592,6 +678,246 @@ fn apply_modern_config(
         data[0x22] = config.bgm_volume.min(100);
         data[0x23] = config.se_volume.min(100);
 
+        // The modern engines still expose an "Always ask at startup" flag.
+        // It was left untouched, so even a freshly seeded config could show
+        // the resolution/fullscreen/always-ask dialog on first launch.
+        if let Some(offset) = spec.always_ask_offset {
+            if offset < data.len() {
+                data[offset] &= !0x01;
+            }
+        }
+
+        if let Some(parent) = path.parent() {
+            fs::create_dir_all(parent)
+                .map_err(|e| format!("Error creando {}: {}", parent.display(), e))?;
+        }
+        fs::write(&path, &data)
+            .map_err(|e| format!("Error guardando {}: {}", path.display(), e))?;
+    }
+
+    Ok(())
+}
+
+// TH18 uses a 136-byte config (`version 0x00180002`, size DWORD at 0x04 is
+// validated as 0x88). Layout:
+//   0x00 version, 0x04..0x40 key bindings (3 x 20-byte blocks),
+//   0x40/0x42 pad deadzones, 0x44 windowed, 0x45 BGM, 0x46 SE,
+//   0x47 display mode, 0x48 fps, 0x4a/0x4b volumes, 0x4e scale,
+//   0x50 flags (bit 0x100 = "Ask each startup time"), 0x54/0x58 center sentinels.
+//
+// TH18/TH20 share the same display-mode enum: 0..2 are fullscreen 640/960/1280
+// and 3..7 are the matching windows (3=640, 4=960, 5=1280, 6=1920, 7=2560).
+const TH18_CFG_SIZE: usize = 0x88;
+const TH18_MAGIC: u32 = 0x0018_0002;
+/// Default TH18 key bindings (three 20-byte blocks) copied from the game's own
+/// init routine so a freshly seeded config keeps every default key.
+const TH18_KEY_TEMPLATE: [u8; 0x3c] = [
+    0x00, 0x00, 0x01, 0x00, 0x02, 0x00, 0x05, 0x00,
+    0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff,
+    0x03, 0x00, 0x04, 0x00, 0x00, 0x00, 0x01, 0x00,
+    0x05, 0x00, 0x0a, 0x00, 0xff, 0xff, 0xff, 0xff,
+    0xff, 0xff, 0xff, 0xff, 0x02, 0x00, 0x03, 0x00,
+    0x5a, 0x00, 0x58, 0x00, 0x10, 0x00, 0x1b, 0x00,
+    0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff,
+    0x43, 0x00, 0x44, 0x00,
+];
+
+/// TH18 display mode byte plus the windowed flag and the scale level.
+fn th18_display(display_mode: &str) -> (u8, u8, u8) {
+    match display_mode {
+        "window_640" => (1, 3, 0),
+        "window_960" => (1, 4, 1),
+        "window_1280" => (1, 5, 2),
+        // fullscreen_fsr / fullscreen_int / unknown: native 1280x960.
+        _ => (0, 2, 2),
+    }
+}
+
+fn apply_th18_config(
+    config: &GameConfig,
+    game_dir: &Path,
+    pfx_dir: Option<&Path>,
+) -> Result<(), String> {
+    let cfg_name = format!("{}.cfg", config.game_id);
+    let mut paths = vec![game_dir.join(&cfg_name)];
+    if let Some(pfx) = pfx_dir {
+        paths.extend(appdata_cfg_paths(&config.game_id, pfx));
+    }
+
+    // TH18.5 shares the TH18 engine and layout but validates a different
+    // version DWORD.
+    let magic = if config.game_id == "th185" {
+        0x0185_0002u32
+    } else {
+        TH18_MAGIC
+    };
+    let (windowed, mode, scale) = th18_display(&config.display_mode);
+    let dz_bytes = config.pad_deadzone.to_le_bytes();
+
+    for path in paths {
+        // Only a native 136-byte file is trusted to keep the user's key
+        // bindings. A legacy 100-byte TH15/TH16-style file must be reseeded.
+        let native = fs::read(&path)
+            .ok()
+            .filter(|data| data.len() == TH18_CFG_SIZE);
+        let mut data = match native {
+            Some(data) => data,
+            None => {
+                let mut fresh = vec![0u8; TH18_CFG_SIZE];
+                fresh[0x04..0x40].copy_from_slice(&TH18_KEY_TEMPLATE);
+                fresh
+            }
+        };
+        data.resize(TH18_CFG_SIZE, 0);
+
+        data[0x00..0x04].copy_from_slice(&magic.to_le_bytes());
+
+        // 0x40/0x42 pad deadzones.
+        data[0x40] = dz_bytes[0];
+        data[0x41] = dz_bytes[1];
+        data[0x42] = dz_bytes[0];
+        data[0x43] = dz_bytes[1];
+
+        data[0x44] = windowed;
+        data[0x45] = if config.bgm_volume > 0 { 0x01 } else { 0x00 };
+        data[0x46] = if config.se_volume > 0 { 0x01 } else { 0x00 };
+        data[0x47] = mode;
+        data[0x48] = if config.fps_60 { 0x00 } else { 0x01 };
+        data[0x49] = 2;
+        data[0x4a] = config.bgm_volume.min(100);
+        data[0x4b] = config.se_volume.min(100);
+        data[0x4c] = 0;
+        data[0x4d] = 2;
+        data[0x4e] = scale;
+
+        let mut flags = u32::from_le_bytes([
+            data[0x50], data[0x51], data[0x52], data[0x53],
+        ]);
+        flags &= !0x100; // clear "Ask each startup time"
+        data[0x50..0x54].copy_from_slice(&flags.to_le_bytes());
+
+        // Window position sentinels: 0x80000000 means "center".
+        data[0x54..0x58].copy_from_slice(&0x8000_0000u32.to_le_bytes());
+        data[0x58..0x5c].copy_from_slice(&0x8000_0000u32.to_le_bytes());
+
+        if let Some(parent) = path.parent() {
+            fs::create_dir_all(parent)
+                .map_err(|e| format!("Error creando {}: {}", parent.display(), e))?;
+        }
+        fs::write(&path, &data)
+            .map_err(|e| format!("Error guardando {}: {}", path.display(), e))?;
+    }
+
+    Ok(())
+}
+
+// TH19 uses a 256-byte config with `version 0x00190006`. It is the TH18
+// layout shifted by 0x80: two 0x5A-byte key-binding blocks at 0x04..0xB8 and
+// the settings block at 0xC0..0x100 (0xC7 display mode, 0xD0 flags with bit
+// 0x100 = "Always ask", 0xD4/0xD8 center sentinels).
+//
+// The previous generic 100-byte TH15/TH16 writer truncated this file on every
+// launch and stamped a bogus version, which is what made the window jump
+// around while playing.
+const TH19_CFG_SIZE: usize = 0x100;
+const TH19_MAGIC: u32 = 0x0019_0006;
+/// Default TH19 bindings: two 0x5A-byte blocks copied from the game's own init.
+const TH19_KEY_TEMPLATE: [u8; 0xb4] = [
+    0x00, 0x00, 0x01, 0x00, 0x02, 0x00, 0x03, 0x00, 0x04, 0x00, 0xff, 0xff,
+    0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0x00, 0x00, 0x01, 0x00, 0x02, 0x00,
+    0x05, 0x00, 0x0a, 0x00, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff,
+    0x5a, 0x00, 0x58, 0x00, 0x43, 0x00, 0x10, 0x00, 0x1b, 0x00, 0x26, 0x00,
+    0x28, 0x00, 0x25, 0x00, 0x27, 0x00, 0x5a, 0x00, 0x58, 0x00, 0x43, 0x00,
+    0x10, 0x00, 0x1b, 0x00, 0x47, 0x00, 0x42, 0x00, 0x56, 0x00, 0x4e, 0x00,
+    0x28, 0x00, 0x27, 0x00, 0x26, 0x00, 0x25, 0x00, 0x1b, 0x00, 0x65, 0x00,
+    0x62, 0x00, 0x61, 0x00, 0x63, 0x00, 0x00, 0x00, 0x01, 0x00, 0x02, 0x00,
+    0x03, 0x00, 0x04, 0x00, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff,
+    0x00, 0x00, 0x01, 0x00, 0x02, 0x00, 0x05, 0x00, 0x0a, 0x00, 0xff, 0xff,
+    0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0x5a, 0x00, 0x58, 0x00, 0x43, 0x00,
+    0x10, 0x00, 0x1b, 0x00, 0x26, 0x00, 0x28, 0x00, 0x25, 0x00, 0x27, 0x00,
+    0x5a, 0x00, 0x58, 0x00, 0x43, 0x00, 0x10, 0x00, 0x1b, 0x00, 0x47, 0x00,
+    0x42, 0x00, 0x56, 0x00, 0x4e, 0x00, 0x28, 0x00, 0x27, 0x00, 0x26, 0x00,
+    0x25, 0x00, 0x1b, 0x00, 0x65, 0x00, 0x62, 0x00, 0x61, 0x00, 0x63, 0x00,
+];
+
+/// TH19 display mode byte plus the windowed flag and the scale level. The enum
+/// matches TH18/TH20: 0..2 = fullscreen 640/960/1280, 3..7 = the windows.
+fn th19_display(display_mode: &str) -> (u8, u8, u8) {
+    match display_mode {
+        "window_640" => (1, 3, 0),
+        "window_960" => (1, 4, 1),
+        "window_1280" => (1, 5, 2),
+        // fullscreen_fsr / fullscreen_int / unknown: native 1280x960.
+        _ => (0, 2, 2),
+    }
+}
+
+fn apply_th19_config(
+    config: &GameConfig,
+    game_dir: &Path,
+    pfx_dir: Option<&Path>,
+) -> Result<(), String> {
+    let mut paths = vec![game_dir.join("th19.cfg")];
+    if let Some(pfx) = pfx_dir {
+        paths.extend(appdata_cfg_paths("th19", pfx));
+    }
+
+    let (windowed, mode, scale) = th19_display(&config.display_mode);
+    let dz_bytes = config.pad_deadzone.to_le_bytes();
+
+    for path in paths {
+        let native = fs::read(&path)
+            .ok()
+            .filter(|data| data.len() == TH19_CFG_SIZE);
+        let fresh = native.is_none();
+        let mut data = match native {
+            Some(data) => data,
+            None => {
+                let mut fresh = vec![0u8; TH19_CFG_SIZE];
+                fresh[0x04..0xb8].copy_from_slice(&TH19_KEY_TEMPLATE);
+                fresh
+            }
+        };
+        data.resize(TH19_CFG_SIZE, 0);
+
+        data[0x00..0x04].copy_from_slice(&TH19_MAGIC.to_le_bytes());
+
+        // 0xC0/0xC2 pad deadzones.
+        data[0xc0] = dz_bytes[0];
+        data[0xc1] = dz_bytes[1];
+        data[0xc2] = dz_bytes[0];
+        data[0xc3] = dz_bytes[1];
+
+        data[0xc4] = windowed;
+        data[0xc5] = if config.bgm_volume > 0 { 0x01 } else { 0x00 };
+        data[0xc6] = if config.se_volume > 0 { 0x01 } else { 0x00 };
+        data[0xc7] = mode;
+        data[0xc8] = if config.fps_60 { 0x00 } else { 0x01 };
+        data[0xc9] = 2;
+        data[0xca] = config.bgm_volume.min(100);
+        data[0xcb] = config.se_volume.min(100);
+        data[0xcc] = 0;
+        data[0xcd] = 2;
+        data[0xce] = scale;
+
+        let mut flags = u32::from_le_bytes([
+            data[0xd0], data[0xd1], data[0xd2], data[0xd3],
+        ]);
+        flags &= !0x100; // clear "Ask each startup time"
+        data[0xd0..0xd4].copy_from_slice(&flags.to_le_bytes());
+
+        // Window position sentinels: 0x80000000 means "center".
+        data[0xd4..0xd8].copy_from_slice(&0x8000_0000u32.to_le_bytes());
+        data[0xd8..0xdc].copy_from_slice(&0x8000_0000u32.to_le_bytes());
+        data[0xdc] = 1;
+
+        if fresh {
+            // Remaining defaults from the game's own init routine.
+            data[0xf0] = 0x54;
+            data[0xf4..0xf8].copy_from_slice(&9u32.to_le_bytes());
+            data[0xf8..0xfc].copy_from_slice(&9u32.to_le_bytes());
+        }
+
         if let Some(parent) = path.parent() {
             fs::create_dir_all(parent)
                 .map_err(|e| format!("Error creando {}: {}", parent.display(), e))?;
@@ -631,14 +957,16 @@ const DEFAULT_TH20_CFG: [u8; 176] = [
     0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
 ];
 
-/// TH20 display modes: 0-2 are fullscreen, 3-7 are windowed, 8-9 borderless.
-/// `scale_choice` selects the window size index (0 = 640x480 ... 4 = 1280x960).
+/// TH20/TH18 display modes: 0..2 are fullscreen 640/960/1280 and 3..7 are the
+/// matching windows (3=640, 4=960, 5=1280, 6=1920, 7=2560). 8/9 are borderless.
+/// `scale_choice` is the size level (0=640, 1=960, 2=1280, 3=1920, 4=2560).
 fn th20_display(display_mode: &str) -> (i32, u8) {
     match display_mode {
         "window_640" => (3, 0),
         "window_960" => (4, 1),
-        "window_1280" => (7, 4),
-        _ => (0, 0), // fullscreen_fsr / fullscreen_int / unknown
+        "window_1280" => (5, 2),
+        // fullscreen_fsr / fullscreen_int / unknown: native 1280x960.
+        _ => (2, 2),
     }
 }
 
@@ -680,10 +1008,13 @@ fn apply_th20_config(
         data[0x7f] = config.se_volume.min(100);
         data[0x82] = scale_choice;
 
+        // TH20 stores "Always ask at startup" in bit 7 (0x80) of the flags
+        // DWORD. Setting it (as the game's no-config default does) is what
+        // re-opened the resolution dialog on every launch.
         let mut flags = u32::from_le_bytes([
             data[0x84], data[0x85], data[0x86], data[0x87],
         ]);
-        flags = (flags & !0x1ff) | 0x80;
+        flags &= !(0x80 | 0x100);
         data[0x84..0x88].copy_from_slice(&flags.to_le_bytes());
 
         if let Some(parent) = path.parent() {
@@ -1137,6 +1468,280 @@ mod tests {
 
             let _ = fs::remove_dir_all(&root);
         }
+    }
+
+    #[test]
+    fn test_th143_and_th165_seed_appdata_without_always_ask() {
+        // (game_id, magic, size, fullscreen 1280x960 mode byte, always-ask byte)
+        let titles = [
+            ("th143", 0x0143_0101u32, 92usize, 5u8, 0x39usize),
+            ("th165", 0x0016_5001u32, 100usize, 5u8, 0x29usize),
+        ];
+
+        for (game_id, magic, size, resolution, always_ask_offset) in titles {
+            let root = std::env::temp_dir().join(format!("test_{}_first_run_cfg", game_id));
+            let _ = fs::remove_dir_all(&root);
+            let game_dir = root.join("game");
+            let appdata_dir = root
+                .join("pfx/drive_c/users/tester/AppData/Roaming/ShanghaiAlice")
+                .join(game_id);
+            fs::create_dir_all(&game_dir).unwrap();
+            fs::create_dir_all(&appdata_dir).unwrap();
+
+            // A config the game writes on first boot: valid size/version but
+            // with "Always ask" set, which is exactly the startup dialog.
+            let mut first_run = vec![0u8; size];
+            first_run[0x00..0x04].copy_from_slice(&magic.to_le_bytes());
+            first_run[always_ask_offset] = 0x01;
+            first_run[0x10] = 0xab; // value the launcher must preserve
+            fs::write(appdata_dir.join(format!("{}.cfg", game_id)), &first_run).unwrap();
+
+            let config = GameConfig {
+                game_id: game_id.into(),
+                display_mode: "fullscreen_fsr".into(),
+                lang: "es".into(),
+                color_32bit: true,
+                fps_60: true,
+                bgm_volume: 100,
+                se_volume: 80,
+                pad_deadzone: 600,
+            };
+
+            apply_game_config_in_prefix(&config, &game_dir, Some(&root.join("pfx")))
+                .expect("Failed to apply modern spin-off config");
+
+            let data =
+                fs::read(appdata_dir.join(format!("{}.cfg", game_id))).expect("AppData cfg");
+            assert_eq!(data.len(), size, "{} config size", game_id);
+            assert_eq!(&data[0x00..0x04], &magic.to_le_bytes(), "{} magic", game_id);
+            assert_eq!(data[0x10], 0xab, "{} preserved unknown byte", game_id);
+            assert_eq!(data[0x1c], 0x00, "{} fullscreen", game_id);
+            assert_eq!(data[0x1f], resolution, "{} 1280x960 slot", game_id);
+            assert_eq!(
+                data[always_ask_offset] & 0x01,
+                0x00,
+                "{} always-ask disabled",
+                game_id
+            );
+
+            let _ = fs::remove_dir_all(&root);
+        }
+    }
+
+    #[test]
+    fn test_modern_seed_tail_matches_engine_layout() {
+        // TH14.3 uses the TH14 layout: 0x28/0x2c are window-position
+        // sentinels, 0x30 is unused.
+        let th143 = default_modern_cfg(modern_spec("th143").unwrap());
+        assert_eq!(&th143[0x28..0x2c], &0x8000_0000u32.to_le_bytes());
+        assert_eq!(&th143[0x2c..0x30], &0x8000_0000u32.to_le_bytes());
+        assert_eq!(&th143[0x30..0x34], &[0u8; 4]);
+
+        // TH16.5 uses the TH16 layout: 0x28 is a flags DWORD (bit 8 is
+        // "always ask"), 0x2c/0x30 are sentinels.
+        let th165 = default_modern_cfg(modern_spec("th165").unwrap());
+        assert_eq!(&th165[0x28..0x2c], &0x0000_0100u32.to_le_bytes());
+        assert_eq!(&th165[0x2c..0x30], &0x8000_0000u32.to_le_bytes());
+        assert_eq!(&th165[0x30..0x34], &0x8000_0000u32.to_le_bytes());
+    }
+
+    #[test]
+    fn test_th18_seeds_native_136_byte_config_without_always_ask() {
+        let root = std::env::temp_dir().join("test_th18_native_cfg");
+        let _ = fs::remove_dir_all(&root);
+        let game_dir = root.join("game");
+        let appdata_dir = root
+            .join("pfx/drive_c/users/tester/AppData/Roaming/ShanghaiAlice")
+            .join("th18");
+        fs::create_dir_all(&game_dir).unwrap();
+        fs::create_dir_all(&appdata_dir).unwrap();
+
+        // A first-run config the game would write: correct version but with
+        // "Ask each startup time" (flags bit 0x100) set.
+        let mut first_run = vec![0u8; TH18_CFG_SIZE];
+        first_run[0x00..0x04].copy_from_slice(&TH18_MAGIC.to_le_bytes());
+        first_run[0x50..0x54].copy_from_slice(&0x0000_0100u32.to_le_bytes());
+        fs::write(appdata_dir.join("th18.cfg"), &first_run).unwrap();
+
+        let config = GameConfig {
+            game_id: "th18".into(),
+            display_mode: "fullscreen_fsr".into(),
+            lang: "es".into(),
+            color_32bit: true,
+            fps_60: true,
+            bgm_volume: 100,
+            se_volume: 80,
+            pad_deadzone: 600,
+        };
+
+        apply_game_config_in_prefix(&config, &game_dir, Some(&root.join("pfx")))
+            .expect("Failed to apply th18 config");
+
+        let data = fs::read(appdata_dir.join("th18.cfg")).expect("AppData th18.cfg");
+        assert_eq!(data.len(), TH18_CFG_SIZE, "TH18 validator expects 136 bytes");
+        assert_eq!(&data[0x00..0x04], &TH18_MAGIC.to_le_bytes());
+        assert_eq!(data[0x44], 0x00, "TH18 fullscreen flag");
+        assert_eq!(data[0x47], 2, "TH18 fullscreen 1280x960 mode");
+        assert_eq!(data[0x4e], 2, "TH18 scale level for 1280x960");
+        let flags = u32::from_le_bytes([data[0x50], data[0x51], data[0x52], data[0x53]]);
+        assert_eq!(flags & 0x100, 0, "TH18 always-ask disabled");
+
+        // The stale 100-byte game-dir copy must be normalized as well.
+        let game_cfg = fs::read(game_dir.join("th18.cfg")).expect("game-dir th18.cfg");
+        assert_eq!(game_cfg.len(), TH18_CFG_SIZE);
+        assert_eq!(game_cfg[0x47], 2);
+
+        let _ = fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn test_th19_seeds_native_256_byte_config_without_always_ask() {
+        let root = std::env::temp_dir().join("test_th19_native_cfg");
+        let _ = fs::remove_dir_all(&root);
+        let game_dir = root.join("game");
+        let appdata_dir = root
+            .join("pfx/drive_c/users/tester/AppData/Roaming/ShanghaiAlice")
+            .join("th19");
+        fs::create_dir_all(&game_dir).unwrap();
+        fs::create_dir_all(&appdata_dir).unwrap();
+
+        // A first-run config with the real version and "Always ask" set.
+        let mut first_run = vec![0u8; TH19_CFG_SIZE];
+        first_run[0x00..0x04].copy_from_slice(&TH19_MAGIC.to_le_bytes());
+        first_run[0xd0..0xd4].copy_from_slice(&0x0000_0100u32.to_le_bytes());
+        fs::write(appdata_dir.join("th19.cfg"), &first_run).unwrap();
+
+        let config = GameConfig {
+            game_id: "th19".into(),
+            display_mode: "fullscreen_fsr".into(),
+            lang: "es".into(),
+            color_32bit: true,
+            fps_60: true,
+            bgm_volume: 100,
+            se_volume: 80,
+            pad_deadzone: 600,
+        };
+
+        apply_game_config_in_prefix(&config, &game_dir, Some(&root.join("pfx")))
+            .expect("Failed to apply th19 config");
+
+        let data = fs::read(appdata_dir.join("th19.cfg")).expect("AppData th19.cfg");
+        assert_eq!(data.len(), TH19_CFG_SIZE, "TH19 validator expects 256 bytes");
+        assert_eq!(&data[0x00..0x04], &TH19_MAGIC.to_le_bytes());
+        assert_eq!(data[0xc4], 0x00, "TH19 fullscreen flag");
+        assert_eq!(data[0xc7], 2, "TH19 fullscreen 1280x960 mode");
+        assert_eq!(data[0xce], 2, "TH19 scale level for 1280x960");
+        let flags = u32::from_le_bytes([data[0xd0], data[0xd1], data[0xd2], data[0xd3]]);
+        assert_eq!(flags & 0x100, 0, "TH19 always-ask disabled");
+
+        // The stale 100-byte game-dir copy must be normalized as well.
+        let game_cfg = fs::read(game_dir.join("th19.cfg")).expect("game-dir th19.cfg");
+        assert_eq!(game_cfg.len(), TH19_CFG_SIZE);
+        assert_eq!(game_cfg[0xc7], 2);
+
+        let _ = fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn test_th185_seeds_native_config_and_clears_always_ask() {
+        let root = std::env::temp_dir().join("test_th185_native_cfg");
+        let _ = fs::remove_dir_all(&root);
+        let game_dir = root.join("game");
+        let appdata_dir = root
+            .join("pfx/drive_c/users/tester/AppData/Roaming/ShanghaiAlice")
+            .join("th185");
+        fs::create_dir_all(&game_dir).unwrap();
+        fs::create_dir_all(&appdata_dir).unwrap();
+
+        let mut first_run = vec![0u8; TH18_CFG_SIZE];
+        first_run[0x00..0x04].copy_from_slice(&0x0185_0002u32.to_le_bytes());
+        first_run[0x50..0x54].copy_from_slice(&0x0000_0100u32.to_le_bytes());
+        fs::write(appdata_dir.join("th185.cfg"), &first_run).unwrap();
+
+        let config = GameConfig {
+            game_id: "th185".into(),
+            display_mode: "fullscreen_fsr".into(),
+            lang: "es".into(),
+            color_32bit: true,
+            fps_60: true,
+            bgm_volume: 100,
+            se_volume: 80,
+            pad_deadzone: 600,
+        };
+
+        apply_game_config_in_prefix(&config, &game_dir, Some(&root.join("pfx")))
+            .expect("Failed to apply th185 config");
+
+        let data = fs::read(appdata_dir.join("th185.cfg")).expect("AppData th185.cfg");
+        assert_eq!(data.len(), TH18_CFG_SIZE);
+        assert_eq!(&data[0x00..0x04], &0x0185_0002u32.to_le_bytes());
+        assert_eq!(data[0x47], 2, "TH18.5 fullscreen 1280x960 mode");
+        let flags = u32::from_le_bytes([data[0x50], data[0x51], data[0x52], data[0x53]]);
+        assert_eq!(flags & 0x100, 0, "TH18.5 always-ask disabled");
+
+        let _ = fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn test_th20_fullscreen_1280_and_no_always_ask() {
+        let root = std::env::temp_dir().join("test_th20_fullscreen_cfg");
+        let _ = fs::remove_dir_all(&root);
+        let game_dir = root.join("game");
+        let appdata_dir = root
+            .join("pfx/drive_c/users/tester/AppData/Roaming/ShanghaiAlice")
+            .join("th20");
+        fs::create_dir_all(&game_dir).unwrap();
+        fs::create_dir_all(&appdata_dir).unwrap();
+
+        let config = GameConfig {
+            game_id: "th20".into(),
+            display_mode: "fullscreen_fsr".into(),
+            lang: "es".into(),
+            color_32bit: true,
+            fps_60: true,
+            bgm_volume: 100,
+            se_volume: 80,
+            pad_deadzone: 600,
+        };
+
+        apply_game_config_in_prefix(&config, &game_dir, Some(&root.join("pfx")))
+            .expect("Failed to apply th20 config");
+
+        let data = fs::read(appdata_dir.join("th20.cfg")).expect("AppData th20.cfg");
+        assert_eq!(data.len(), 176);
+        assert_eq!(&data[0x00..0x04], &0x0020_0002u32.to_le_bytes());
+        assert_eq!(&data[0x04..0x08], &176u32.to_le_bytes());
+        assert_eq!(
+            i32::from_le_bytes([data[0x78], data[0x79], data[0x7a], data[0x7b]]),
+            2,
+            "TH20 fullscreen 1280x960 mode"
+        );
+        assert_eq!(data[0x82], 2, "TH20 scale level for 1280x960");
+        let flags = u32::from_le_bytes([data[0x84], data[0x85], data[0x86], data[0x87]]);
+        assert_eq!(flags & 0x80, 0, "TH20 always-ask disabled");
+
+        let _ = fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn test_modern_display_mode_enum_matches_engine_contract() {
+        // TH14.3/TH16.5 use the six-value enum: windowed 640/960/1280 = 0/1/2
+        // and the same sizes in fullscreen = 3/4/5. Native fullscreen is 5.
+        for game_id in ["th143", "th165"] {
+            let spec = modern_spec(game_id).unwrap();
+            assert_eq!(modern_window_settings("window_640", spec), (1, 0), "{game_id}");
+            assert_eq!(modern_window_settings("window_960", spec), (1, 1), "{game_id}");
+            assert_eq!(modern_window_settings("window_1280", spec), (1, 2), "{game_id}");
+            assert_eq!(
+                modern_window_settings("fullscreen_fsr", spec),
+                (0, 5),
+                "{game_id}"
+            );
+        }
+
+        // TH13 keeps its four-value enum; 3 is native fullscreen.
+        let th13 = modern_spec("th13").unwrap();
+        assert_eq!(modern_window_settings("fullscreen_fsr", th13), (0, 3));
     }
 
     #[test]

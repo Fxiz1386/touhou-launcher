@@ -575,12 +575,289 @@ pub fn ensure_dx8_compatibility(game_dir: &Path) {
 
 const TOUHOU_KEYMAP_DLL: &[u8] = include_bytes!("../assets/TouhouKeymap.dll");
 
+// ---------------------------------------------------------------------------
+// Tasofro fighting games (TH12.3 / TH13.5 / TH15.5)
+//
+// These titles do not read `TouhouKeymap.ini`: they poll DirectInput and store
+// their keyboard bindings as DirectInput scan codes (DIK_*) in native save
+// files. Writing only the thcrap keymap left the legacy arrows+Z/X/C set in
+// place because nothing ever touched those files.
+// ---------------------------------------------------------------------------
+const DIK_W: i32 = 0x11;
+const DIK_U: i32 = 0x16;
+const DIK_I: i32 = 0x17;
+const DIK_O: i32 = 0x18;
+const DIK_A: i32 = 0x1e;
+const DIK_S: i32 = 0x1f;
+const DIK_D: i32 = 0x20;
+const DIK_J: i32 = 0x24;
+const DIK_K: i32 = 0x25;
+const DIK_L: i32 = 0x26;
+// th075 config.ini DIK layout (10 u32):
+// [0] marker=0xFF, [1] Up, [2] Down, [3] Left, [4] Right,
+// [5] Shot, [6] Bomb, [7] Pause, [8] Menu, [9] Other
+const TH075_CFG_SIZE: usize = 40;
+const TH075_MARKER: u32 = 0xFF;
+/// Modern DIK bindings for th075 config.ini:
+/// (index in array, DIK scancode).
+const TH075_MODERN_KEYS: [(usize, i32); 8] = [
+    (1, DIK_W),
+    (2, DIK_S),
+    (3, DIK_A),
+    (4, DIK_D),
+    (5, DIK_J),
+    (6, DIK_K),
+    (7, DIK_L),
+    (8, DIK_PAUSE),
+];
+
+fn patch_th075_config_ini(path: &Path) -> Result<bool, String> {
+    let mut data =
+        fs::read(path).map_err(|e| format!("Error leyendo {}: {}", path.display(), e))?;
+    if data.len() != TH075_CFG_SIZE {
+        return Ok(false);
+    }
+    // Check marker
+    let marker = u32::from_le_bytes([data[0], data[1], data[2], data[3]]);
+    if marker != TH075_MARKER {
+        return Ok(false);
+    }
+    let mut changed = false;
+    for (idx, dik) in TH075_MODERN_KEYS {
+        let offset = idx * 4;
+        let current = i32::from_le_bytes([
+            data[offset],
+            data[offset + 1],
+            data[offset + 2],
+            data[offset + 3],
+        ]);
+        if current != dik {
+            data[offset..offset + 4].copy_from_slice(&dik.to_le_bytes());
+            changed = true;
+        }
+    }
+    if changed {
+        fs::write(path, data)
+            .map_err(|e| format!("Error guardando {}: {}", path.display(), e))?;
+    }
+    Ok(changed)
+}
+
+/// Rewrites th075's config.ini with modern WASD/JKL DIK codes.
+pub fn apply_th075_keyboard(game_dir: &Path) -> Result<(), String> {
+    let path = game_dir.join("config.ini");
+    if path.exists() {
+        let _ = patch_th075_config_ini(&path)?;
+    }
+    Ok(())
+}
+
+const DIK_SHIFT: i32 = 0x2a;
+const DIK_PAUSE: i32 = 0x19;
+
+/// Modern fighting-game bindings for the `input/key@` tables:
+/// `(action name, DIK scancode)`.
+const TASOFRO_KEYS: [(&[u8], i32); 9] = [
+    (b"right", DIK_D),
+    (b"down", DIK_S),
+    (b"left", DIK_A),
+    (b"up", DIK_W),
+    (b"b0", DIK_J),
+    (b"b1", DIK_K),
+    (b"b2", DIK_L),
+    (b"b3", DIK_U),
+    (b"b4", DIK_I),
+];
+
+/// TH12.3 profile keyboard table (12 i32): marker, up, down, left, right,
+/// shot, bomb, special, then three extra attack keys and focus.
+const TH123_MODERN_KEYS: [u32; 12] = [
+    0xff,
+    DIK_W as u32,
+    DIK_S as u32,
+    DIK_A as u32,
+    DIK_D as u32,
+    DIK_J as u32,
+    DIK_K as u32,
+    DIK_L as u32,
+    DIK_U as u32,
+    DIK_I as u32,
+    DIK_O as u32,
+    DIK_SHIFT as u32,
+];
+
+/// Ready-to-write `system.dat` seed for TH13.5 (which ships without one): a
+/// zlib-compressed TH13.5/TH15.5 `input` section with the modern DIK keys.
+const TH135_INPUT_SEED: [u8; 196] = [
+    0x78, 0x9c, 0xe5, 0x92, 0xcb, 0x0a, 0xc2, 0x30, 0x10, 0x45, 0x4f, 0x5a, 0x0b, 0xc5, 0x95, 0x6e,
+    0x74, 0xa7, 0x5d, 0xa8, 0x6b, 0x5f, 0x1f, 0xe0, 0xaf, 0x28, 0xad, 0x0f, 0x14, 0x2d, 0x12, 0x11,
+    0x7f, 0xde, 0xca, 0x0c, 0x46, 0x42, 0xb3, 0x29, 0x6e, 0xbb, 0x08, 0x24, 0x67, 0x6e, 0x66, 0xc2,
+    0x21, 0x3d, 0x48, 0x13, 0xe0, 0x74, 0x2d, 0x1f, 0x36, 0x83, 0x6e, 0x0f, 0xd2, 0x18, 0x28, 0xb7,
+    0xf9, 0x06, 0xd2, 0x08, 0x88, 0x40, 0x22, 0xb8, 0xb2, 0x1c, 0xee, 0xa7, 0xc3, 0xd1, 0x6a, 0x21,
+    0x02, 0x81, 0x1d, 0x20, 0xbf, 0x3d, 0xaf, 0xc2, 0x8c, 0xc7, 0x2e, 0xc5, 0x5e, 0x73, 0xf1, 0x97,
+    0x49, 0x43, 0xbb, 0x14, 0xf2, 0xae, 0xaa, 0xea, 0x47, 0x16, 0x75, 0xb2, 0x9b, 0xbb, 0xb1, 0x3f,
+    0xa2, 0x19, 0xe3, 0x91, 0x47, 0x29, 0xa4, 0xe3, 0x75, 0xde, 0xad, 0x74, 0x96, 0x7f, 0x6b, 0xad,
+    0x19, 0x8f, 0xd8, 0xb9, 0x3f, 0x2b, 0xd6, 0xce, 0x8a, 0x12, 0xff, 0x9a, 0x3e, 0x51, 0x76, 0x06,
+    0x8c, 0x1b, 0xdc, 0x5e, 0x03, 0xb2, 0x5c, 0xf8, 0x5c, 0xbc, 0x1a, 0x7d, 0x8d, 0x8c, 0x50, 0xcc,
+    0x98, 0x50, 0xcc, 0x88, 0x7f, 0xc4, 0x4c, 0x02, 0x31, 0xd3, 0x40, 0x4c, 0x9f, 0xba, 0x98, 0x41,
+    0x20, 0x66, 0xd8, 0x44, 0x8c, 0x09, 0xc4, 0xcc, 0x9a, 0x7c, 0x8d, 0x56, 0x18, 0x70, 0xeb, 0x03,
+    0xf9, 0x1f, 0x6f, 0x70,
+];
+const TH135_INPUT_SEED_RAW_LEN: u32 = 1099;
+
+fn find_bytes(hay: &[u8], needle: &[u8], start: usize, end: usize) -> Option<usize> {
+    if needle.is_empty() || end > hay.len() || start >= end {
+        return None;
+    }
+    hay[start..end]
+        .windows(needle.len())
+        .position(|w| w == needle)
+        .map(|p| start + p)
+}
+
+/// Rewrites every `input/key@` element in a decompressed Tasofro
+/// `system.dat`. Returns true when at least one scancode changed.
+fn patch_tasofro_key_region(raw: &mut [u8]) -> bool {
+    let marker = b"\x03\x00\x00\x00key\x40\x00\x00\x08";
+    let Some(section) = find_bytes(raw, marker, 0, raw.len()) else {
+        return false;
+    };
+    // The key@ array contains two maps (P1/P2) and is followed by the next
+    // top-level section; this window comfortably covers both.
+    let end = (section + 0x260).min(raw.len());
+    let mut changed = false;
+    for (name, dik) in TASOFRO_KEYS {
+        let mut pos = section;
+        while let Some(found) = find_bytes(raw, name, pos, end) {
+            let after = found + name.len();
+            if after + 8 <= raw.len() && &raw[after..after + 4] == b"\x02\x00\x00\x05" {
+                let current = i32::from_le_bytes([
+                    raw[after + 4],
+                    raw[after + 5],
+                    raw[after + 6],
+                    raw[after + 7],
+                ]);
+                if current != dik {
+                    raw[after + 4..after + 8].copy_from_slice(&dik.to_le_bytes());
+                    changed = true;
+                }
+            }
+            pos = after;
+        }
+    }
+    changed
+}
+
+fn patch_tasofro_system_dat(path: &Path) -> Result<bool, String> {
+    let data = fs::read(path).map_err(|e| format!("Error leyendo {}: {}", path.display(), e))?;
+    if data.len() < 5 {
+        return Ok(false);
+    }
+    use std::io::{Read, Write};
+    let mut decoder = flate2::read::ZlibDecoder::new(&data[4..]);
+    let mut raw = Vec::new();
+    decoder
+        .read_to_end(&mut raw)
+        .map_err(|e| format!("system.dat corrupto: {}", e))?;
+    if !patch_tasofro_key_region(&mut raw) {
+        return Ok(false);
+    }
+    let mut encoder = flate2::write::ZlibEncoder::new(Vec::new(), flate2::Compression::default());
+    encoder
+        .write_all(&raw)
+        .map_err(|e| format!("Error comprimiendo system.dat: {}", e))?;
+    let compressed = encoder
+        .finish()
+        .map_err(|e| format!("Error comprimiendo system.dat: {}", e))?;
+    let mut out = (raw.len() as u32).to_le_bytes().to_vec();
+    out.extend_from_slice(&compressed);
+    fs::write(path, out).map_err(|e| format!("Error guardando {}: {}", path.display(), e))?;
+    Ok(true)
+}
+
+fn patch_th123_profile(path: &Path) -> Result<bool, String> {
+    let mut data =
+        fs::read(path).map_err(|e| format!("Error leyendo {}: {}", path.display(), e))?;
+    if data.len() < 0x30 {
+        return Ok(false);
+    }
+    let read = |data: &[u8], i: usize| {
+        u32::from_le_bytes([data[i], data[i + 1], data[i + 2], data[i + 3]])
+    };
+    // Only touch a native Hisoutensoku/SWR profile: marker 0xff and the
+    // legacy arrow up scancode 0xC8 in slot 1.
+    if read(&data, 0) != 0xff || read(&data, 1 * 4) != 0xc8 {
+        return Ok(false);
+    }
+    let mut changed = false;
+    for (index, value) in TH123_MODERN_KEYS.iter().enumerate() {
+        let offset = index * 4;
+        if read(&data, offset) != *value {
+            data[offset..offset + 4].copy_from_slice(&value.to_le_bytes());
+            changed = true;
+        }
+    }
+    if changed {
+        fs::write(path, data)
+            .map_err(|e| format!("Error guardando {}: {}", path.display(), e))?;
+    }
+    Ok(changed)
+}
+
+/// Applies the modern WASD/JKL bindings to the native Tasofro input files.
+pub fn apply_tasofro_keyboard(game_dir: &Path, game_id: &str) -> Result<(), String> {
+    match game_id {
+        "th105" | "th123" => {
+            for name in ["profile1p.pf", "profile2p.pf", "Profile1P.dat", "Profile2P.dat"] {
+                let path = game_dir.join("profile").join(name);
+                if path.exists() {
+                    let _ = patch_th123_profile(&path)?;
+                }
+            }
+        }
+        "th135" | "th155" => {
+            let path = game_dir.join("system.dat");
+            if path.exists() {
+                let _ = patch_tasofro_system_dat(&path)?;
+            } else if game_id == "th135" {
+                // The Manbow engine creates system.dat only after the player
+                // saves settings; seed the input section so the modern keys
+                // are active from the first launch.
+                let mut out = TH135_INPUT_SEED_RAW_LEN.to_le_bytes().to_vec();
+                out.extend_from_slice(&TH135_INPUT_SEED);
+                fs::write(&path, out)
+                    .map_err(|e| format!("Error guardando {}: {}", path.display(), e))?;
+            }
+        }
+        _ => {}
+    }
+    Ok(())
+}
+
 /// Default `TouhouKeymap.ini` for a title.
 ///
 /// `TouhouKeymap.dll` only remaps the actions each game's plugin case
-/// declares. TH09.5 (Shoot the Bullet) declares `Photo` (mapped to the shot
-/// key Z) and `Focus` (mapped to Shift); it has no `Shot` or `Bomb` actions,
-/// so writing `Shot`/`Bomb` there does nothing and the `J`/`K` keys are lost.
+/// declares. Writing an action the plugin does not register silently drops
+/// that binding, which is why the action name has to match the title:
+///
+/// * TH09.5 (Shoot the Bullet) declares `Photo` (Z) and `Focus`; it has no
+///   `Shot` or `Bomb` actions.
+/// * TH16.5 (Violet Detector) declares `Shot` (Z), `Photo` (X) and `Focus`.
+///   The photo/action trigger is `Photo`, so K must map to it, not to the
+///   non-existent `Bomb`.
+/// * TH14.3 (Impossible Spell Card) declares `Shot` (Z), `Item` (X) and
+///   `Focus`. The bomb/item slot is `Item`, so K must map to it.
+/// * TH18.5 (100th Black Market) declares `Shot` (Z), `Magic Circle` (X) and
+///   `Focus`. The ability/bomb slot is `Magic Circle`, not `Bomb`.
+/// * TH19 (Unfinished Dream of All Living Ghost) declares `Shot` (Z),
+///   `Charge` (X), `Bomb` (C) and `Focus`. The plugin's `Bomb` is the C
+///   ability, so it must be the action mapped to L; `Charge` stays on X/K.
+/// * TH10.5 (Scarlet Weather Rhapsody) declares `Shot` (Z), `Bomb` (X),
+///   `Charge` (C), and `Focus`. The plugin uses the standard `Bomb` name for
+///   the X action and `Charge` for the C action.
+/// * TH07.5 (Immaterial and Missing Power) uses its own `config.ini` with
+///   DirectInput scancodes. The game does not use `TouhouKeymap.dll`; we
+///   patch `config.ini` directly with WASD/JKL DIK codes.
 pub(crate) fn default_keymap(game_id: &str) -> String {
     let mut content = String::from(
         "[TouhouKeymap]\n\
@@ -592,29 +869,73 @@ Down = 40, 83\n\
 Left = 37, 65\n\
 Right = 39, 68\n",
     );
-    if game_id == "th095" {
+    match game_id {
         // TH09.5's shot/photo action is exposed by the plugin as `Photo`
         // (target VK 0x5A = Z). There is no bomb action in Shoot the Bullet.
-        content.push_str("Photo = 90, 74\n");
-    } else {
-        content.push_str("Shot = 90, 74\nBomb = 88, 75\n");
+        "th095" => content.push_str("Photo = 90, 74\n"),
+        // TH16.5 keeps the normal shot on Z and exposes the photo/action
+        // trigger as `Photo`; K (VK 0x4B = 75) drives it.
+        "th165" => content.push_str("Shot = 90, 74\nPhoto = 88, 75\n"),
+        // TH14.3 keeps the normal shot on Z and exposes the bomb/item slot as
+        // `Item`; K (VK 0x4B = 75) drives it.
+        "th143" => content.push_str("Shot = 90, 74\nItem = 88, 75\n"),
+        // TH18.5's ability/bomb slot is exposed as `Magic Circle`; K drives it.
+        "th185" => content.push_str("Shot = 90, 74\nMagic Circle = 88, 75\n"),
+        // TH19 declares Charge (X) and Bomb (C). The C ability is the plugin's
+        // `Bomb`, so it gets C as primary and L (VK 0x4C = 76) as secondary;
+        // Charge keeps X and K so J/K/WASD behaviour is preserved.
+        "th19" => content.push_str(
+            "Shot = 90, 74\nCharge = 88, 75\nBomb = 67, 76\n",
+        ),
+        // TH10.5 declares `Shot` (Z), `Bomb` (X), `Charge` (C) and `Focus`.
+        // The plugin uses standard `Bomb` for X and `Charge` for C.
+        "th105" => content.push_str("Shot = 90, 74\nBomb = 88, 75\nCharge = 67, 76\n"),
+        _ => content.push_str("Shot = 90, 74\nBomb = 88, 75\n"),
     }
-    content.push_str("Focus = 16, 76\n");
+    // TH19 reuses L for the C ability, so its focus stays on Shift only.
+    if game_id == "th19" {
+        content.push_str("Focus = 16\n");
+    } else {
+        content.push_str("Focus = 16, 76\n");
+    }
     if game_id == "th13" {
         content.push_str("Trance = 67, 85\n");
     }
-    if game_id == "th09" || game_id == "th19" {
+    if game_id == "th09" {
         content.push_str("Charge = 67, 85\n");
     }
     content
 }
 
-/// True only for the old launcher-generated TH09.5 keymap: it has
-/// `Shot`/`Bomb` but no `Photo`, so it predates the TH09.5 action fix.
-fn is_legacy_th095_keymap(content: &str) -> bool {
-    !content.contains("Photo")
-        && content.contains("Shot = 90, 74")
-        && content.contains("Bomb = 88, 75")
+/// True for a launcher-generated keymap that binds an action the title's
+/// plugin does not register, so it must be rewritten with the correct name.
+///
+/// TH09.5 and TH16.5 read the shot/photo button from `Photo`; TH14.3 reads the
+/// bomb/item button from `Item`; TH18.5 reads it from `Magic Circle`; TH19 has
+/// a separate `Charge`/`Bomb` pair. Older builds always wrote `Bomb`, so those
+/// maps must be repaired while user-customised maps are left alone.
+fn is_legacy_action_keymap(content: &str, game_id: &str) -> bool {
+    let launcher_default = content.contains("Shot = 90, 74")
+        && content.contains("Bomb = 88, 75");
+    match game_id {
+        "th095" | "th165" => launcher_default && !content.contains("Photo"),
+        "th143" => launcher_default && !content.contains("Item"),
+        "th185" => launcher_default && !content.contains("Magic Circle"),
+        // The old TH19 default swapped Charge/Bomb and reused L for focus.
+        "th19" => {
+            launcher_default
+                && content.contains("Charge = 67, 85")
+                && content.contains("Focus = 16, 76")
+        }
+        // Old TH10.5 default had Charge on C/L (67, 76) and Focus on Shift/L (16, 76)
+        // instead of Bomb on X/K (88, 75) and Charge on C/L (67, 76).
+        "th105" => {
+            launcher_default
+                && content.contains("Charge = 67, 85")
+                && content.contains("Focus = 16, 76")
+        }
+        _ => false,
+    }
 }
 
 pub fn ensure_thcrap_integrity(game_dir: &Path, game_id: &str) {
@@ -631,15 +952,24 @@ pub fn ensure_thcrap_integrity(game_dir: &Path, game_id: &str) {
 
     let keymap_ini = game_dir.join("TouhouKeymap.ini");
     let rewrite_keymap = match fs::read_to_string(&keymap_ini) {
-        // TH09.5's TouhouKeymap case registers the shot action as `Photo`
-        // (mapped to Z) instead of `Shot`, so an INI generated by older
-        // launcher builds silently drops the J/K shot bindings. Repair only
-        // that known launcher default; leave user-customised maps untouched.
-        Ok(existing) => game_id == "th095" && is_legacy_th095_keymap(&existing),
+        // TH09.5/TH16.5 use `Photo` and TH14.3 uses `Item`, but older launcher
+        // builds wrote `Bomb` for every non-TH09.5 title. Repair only that
+        // known default; leave user-customised maps untouched.
+        Ok(existing) => is_legacy_action_keymap(&existing, game_id),
         Err(_) => !keymap_ini.exists(),
     };
     if rewrite_keymap {
         let _ = fs::write(&keymap_ini, default_keymap(game_id));
+    }
+
+    // Tasofro titles ignore TouhouKeymap.ini; their native input tables must be
+    // patched separately so WASD/JKL actually reach DirectInput.
+    let _ = apply_tasofro_keyboard(game_dir, game_id);
+
+    // th075 uses its own config.ini with DirectInput scancodes; patch it
+    // directly for modern WASD/JKL.
+    if game_id == "th075" {
+        let _ = apply_th075_keyboard(game_dir);
     }
 
     let config_dir = game_dir.join("thcrap/config");
@@ -1011,5 +1341,340 @@ Photo = 90, 88\nFocus = 16, 76\n";
             assert!(!keymap.contains("Photo ="), "{game} must not get Photo");
             let _ = std::fs::remove_dir_all(&dir);
         }
+    }
+
+    #[test]
+    fn test_th143_keymap_uses_item_action() {
+        let dir = temp_game_dir("th143_new");
+        ensure_thcrap_integrity(&dir, "th143");
+        let keymap = std::fs::read_to_string(dir.join("TouhouKeymap.ini")).unwrap();
+
+        // TH14.3 registers `Shot` + `Item` + `Focus`, not `Bomb`.
+        assert!(keymap.contains("Shot = 90, 74"), "TH14.3 shot: {keymap}");
+        assert!(keymap.contains("Item = 88, 75"), "TH14.3 item/bomb on K: {keymap}");
+        assert!(!keymap.contains("Bomb ="), "TH14.3 has no Bomb action: {keymap}");
+        assert!(keymap.contains("Focus = 16, 76"));
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn test_th165_keymap_uses_photo_action() {
+        let dir = temp_game_dir("th165_new");
+        ensure_thcrap_integrity(&dir, "th165");
+        let keymap = std::fs::read_to_string(dir.join("TouhouKeymap.ini")).unwrap();
+
+        // TH16.5 registers `Shot` + `Photo` + `Focus`; K must hit `Photo`.
+        assert!(keymap.contains("Shot = 90, 74"), "TH16.5 shot: {keymap}");
+        assert!(keymap.contains("Photo = 88, 75"), "TH16.5 photo on K: {keymap}");
+        assert!(!keymap.contains("Bomb ="), "TH16.5 has no Bomb action: {keymap}");
+        assert!(keymap.contains("Focus = 16, 76"));
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn test_th143_and_th165_repair_legacy_bomb_keymap() {
+        for game_id in ["th143", "th165"] {
+            let dir = temp_game_dir(&format!("{}_legacy", game_id));
+            let legacy = "[TouhouKeymap]\nEnable Keymapper = 1\n\n[KeySettings]\n\
+Up = 38, 87\nDown = 40, 83\nLeft = 37, 65\nRight = 39, 68\n\
+Shot = 90, 74\nBomb = 88, 75\nFocus = 16, 76\n";
+            std::fs::write(dir.join("TouhouKeymap.ini"), legacy).unwrap();
+
+            ensure_thcrap_integrity(&dir, game_id);
+            let keymap = std::fs::read_to_string(dir.join("TouhouKeymap.ini")).unwrap();
+            assert!(!keymap.contains("Bomb ="), "{game_id} still has Bomb: {keymap}");
+            if game_id == "th143" {
+                assert!(keymap.contains("Item = 88, 75"), "{game_id}: {keymap}");
+            } else {
+                assert!(keymap.contains("Photo = 88, 75"), "{game_id}: {keymap}");
+            }
+            let _ = std::fs::remove_dir_all(&dir);
+        }
+    }
+
+    #[test]
+    fn test_th185_keymap_uses_magic_circle_action() {
+        let dir = temp_game_dir("th185_new");
+        ensure_thcrap_integrity(&dir, "th185");
+        let keymap = std::fs::read_to_string(dir.join("TouhouKeymap.ini")).unwrap();
+
+        // TH18.5 registers `Shot` + `Magic Circle` + `Focus`; K must hit
+        // `Magic Circle`, not the non-existent `Bomb`.
+        assert!(keymap.contains("Shot = 90, 74"), "TH18.5 shot: {keymap}");
+        assert!(
+            keymap.contains("Magic Circle = 88, 75"),
+            "TH18.5 ability on X/K: {keymap}"
+        );
+        assert!(!keymap.contains("Bomb ="), "TH18.5 has no Bomb action: {keymap}");
+        assert!(keymap.contains("Focus = 16, 76"));
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn test_th19_keymap_maps_l_to_c_ability() {
+        let dir = temp_game_dir("th19_new");
+        ensure_thcrap_integrity(&dir, "th19");
+        let keymap = std::fs::read_to_string(dir.join("TouhouKeymap.ini")).unwrap();
+
+        // TH19: Charge = X/K and Bomb (the C ability) = C/L.
+        assert!(keymap.contains("Shot = 90, 74"), "TH19 shot/J: {keymap}");
+        assert!(keymap.contains("Charge = 88, 75"), "TH19 charge on X/K: {keymap}");
+        assert!(keymap.contains("Bomb = 67, 76"), "TH19 C ability on C/L: {keymap}");
+        assert!(!keymap.contains("Charge = 67, 85"), "TH19 old charge: {keymap}");
+        assert!(!keymap.contains("Focus = 16, 76"), "L must be free for Bomb: {keymap}");
+        assert!(keymap.contains("Focus = 16\n"), "TH19 focus stays on Shift: {keymap}");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    fn tasofro_test_raw() -> Vec<u8> {
+        let mut raw = b"\x03\x00\x00\x00key\x40\x00\x00\x08".to_vec();
+        for _ in 0..2 {
+            raw.extend_from_slice(b"\x40\x00\x00\x08\x02\x00\x00\x00\x02\x00\x00\x05\x00\x00\x00\x00");
+            for (name, value) in [
+                ("right", 0xcdu32),
+                ("down", 0xd0),
+                ("left", 0xcb),
+                ("up", 0xc8),
+                ("b0", 0x2c),
+                ("b1", 0x2d),
+                ("b2", 0x2e),
+                ("b3", 0x1e),
+                ("b4", 0x1f),
+                ("b10", 0x01),
+            ] {
+                raw.extend_from_slice(name.as_bytes());
+                raw.extend_from_slice(&[0x02, 0x00, 0x00, 0x05]);
+                raw.extend_from_slice(&(value as i32).to_le_bytes());
+            }
+        }
+        raw.resize(0x300, 0);
+        raw
+    }
+
+    fn write_system_dat(path: &Path, raw: &[u8]) {
+        use std::io::Write;
+        let mut encoder =
+            flate2::write::ZlibEncoder::new(Vec::new(), flate2::Compression::default());
+        encoder.write_all(raw).unwrap();
+        let compressed = encoder.finish().unwrap();
+        let mut out = (raw.len() as u32).to_le_bytes().to_vec();
+        out.extend_from_slice(&compressed);
+        std::fs::write(path, out).unwrap();
+    }
+
+    fn read_system_dat(path: &Path) -> Vec<u8> {
+        use std::io::Read;
+        let data = std::fs::read(path).unwrap();
+        let mut decoder = flate2::read::ZlibDecoder::new(&data[4..]);
+        let mut raw = Vec::new();
+        decoder.read_to_end(&mut raw).unwrap();
+        raw
+    }
+
+    #[test]
+    fn test_th123_profile_gets_modern_dik_keys() {
+        let dir = temp_game_dir("th123_modern");
+        std::fs::create_dir_all(dir.join("profile")).unwrap();
+        let mut pf = vec![0u8; 0x30];
+        let legacy: [u32; 12] = [
+            0xff, 0xc8, 0xd0, 0xcb, 0xcd, 0x2c, 0x2d, 0x2e, 0x1e, 0x1f, 0x20, 0x10,
+        ];
+        for (i, v) in legacy.iter().enumerate() {
+            pf[i * 4..i * 4 + 4].copy_from_slice(&v.to_le_bytes());
+        }
+        std::fs::write(dir.join("profile/profile1p.pf"), &pf).unwrap();
+
+        apply_tasofro_keyboard(&dir, "th123").unwrap();
+
+        let patched = std::fs::read(dir.join("profile/profile1p.pf")).unwrap();
+        let read = |i: usize| {
+            u32::from_le_bytes(patched[i * 4..i * 4 + 4].try_into().unwrap())
+        };
+        assert_eq!(read(0), 0xff);
+        assert_eq!(read(1), DIK_W as u32, "up = W");
+        assert_eq!(read(2), DIK_S as u32, "down = S");
+        assert_eq!(read(3), DIK_A as u32, "left = A");
+        assert_eq!(read(4), DIK_D as u32, "right = D");
+        assert_eq!(read(5), DIK_J as u32, "shot = J");
+        assert_eq!(read(6), DIK_K as u32, "bomb = K");
+        assert_eq!(read(7), DIK_L as u32, "special = L");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn test_th135_seeds_system_dat_with_modern_keys() {
+        let dir = temp_game_dir("th135_seed");
+        apply_tasofro_keyboard(&dir, "th135").unwrap();
+        let raw = read_system_dat(&dir.join("system.dat"));
+        assert_eq!(raw.len(), TH135_INPUT_SEED_RAW_LEN as usize);
+        // Both P1 and P2 key@ elements must carry the modern scancodes.
+        for (name, expected) in [
+            ("right", DIK_D),
+            ("down", DIK_S),
+            ("left", DIK_A),
+            ("up", DIK_W),
+            ("b0", DIK_J),
+            ("b1", DIK_K),
+            ("b2", DIK_L),
+        ] {
+            // Skip the pad@ table, which legitimately keeps gamepad codes.
+            let key_section = find_bytes(&raw, b"\x03\x00\x00\x00key", 0, raw.len()).unwrap();
+            let end = (key_section + 0x260).min(raw.len());
+            let mut pos = key_section;
+            let mut seen = 0;
+            while let Some(found) = find_bytes(&raw, name.as_bytes(), pos, end) {
+                let after = found + name.len();
+                if raw[after..after + 4] == [0x02, 0x00, 0x00, 0x05] {
+                    let value = i32::from_le_bytes(raw[after + 4..after + 8].try_into().unwrap());
+                    assert_eq!(value, expected, "{}", name);
+                    seen += 1;
+                }
+                pos = after;
+            }
+            assert_eq!(seen, 2, "{} must be patched for P1 and P2", name);
+        }
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn test_th155_existing_system_dat_is_patched_not_truncated() {
+        let dir = temp_game_dir("th155_patch");
+        let raw = tasofro_test_raw();
+        write_system_dat(&dir.join("system.dat"), &raw);
+
+        apply_tasofro_keyboard(&dir, "th155").unwrap();
+
+        let patched = read_system_dat(&dir.join("system.dat"));
+        assert_eq!(patched.len(), raw.len(), "system.dat must keep its size");
+        for (name, expected) in [
+            ("right", DIK_D),
+            ("up", DIK_W),
+            ("b0", DIK_J),
+            ("b1", DIK_K),
+            ("b2", DIK_L),
+        ] {
+            let found = find_bytes(&patched, name.as_bytes(), 0, patched.len()).unwrap();
+            let after = found + name.len();
+            let value = i32::from_le_bytes(patched[after + 4..after + 8].try_into().unwrap());
+            assert_eq!(value, expected, "{}", name);
+        }
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn test_th185_and_th19_repair_legacy_keymaps() {
+        // TH18.5: old launcher default had Bomb instead of Magic Circle.
+        let dir = temp_game_dir("th185_legacy");
+        let legacy = "[TouhouKeymap]\nEnable Keymapper = 1\n\n[KeySettings]\n\
+Up = 38, 87\nDown = 40, 83\nLeft = 37, 65\nRight = 39, 68\n\
+Shot = 90, 74\nBomb = 88, 75\nFocus = 16, 76\n";
+        std::fs::write(dir.join("TouhouKeymap.ini"), legacy).unwrap();
+        ensure_thcrap_integrity(&dir, "th185");
+        let keymap = std::fs::read_to_string(dir.join("TouhouKeymap.ini")).unwrap();
+        assert!(!keymap.contains("Bomb ="), "th185 still has Bomb: {keymap}");
+        assert!(keymap.contains("Magic Circle = 88, 75"), "th185: {keymap}");
+        let _ = std::fs::remove_dir_all(&dir);
+
+        // TH19: old launcher default swapped Charge/Bomb and used L for focus.
+        let dir = temp_game_dir("th19_legacy");
+        let legacy = "[TouhouKeymap]\nEnable Keymapper = 1\n\n[KeySettings]\n\
+Up = 38, 87\nDown = 40, 83\nLeft = 37, 65\nRight = 39, 68\n\
+Shot = 90, 74\nBomb = 88, 75\nFocus = 16, 76\nCharge = 67, 85\n";
+        std::fs::write(dir.join("TouhouKeymap.ini"), legacy).unwrap();
+        ensure_thcrap_integrity(&dir, "th19");
+        let keymap = std::fs::read_to_string(dir.join("TouhouKeymap.ini")).unwrap();
+        assert!(keymap.contains("Charge = 88, 75"), "th19 charge: {keymap}");
+        assert!(keymap.contains("Bomb = 67, 76"), "th19 C/L ability: {keymap}");
+        assert!(!keymap.contains("Charge = 67, 85"), "th19 old charge: {keymap}");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn test_th105_profile_gets_modern_dik_keys() {
+        let dir = temp_game_dir("th105_modern");
+        std::fs::create_dir_all(dir.join("profile")).unwrap();
+        let mut pf = vec![0u8; 0x30];
+        let legacy: [u32; 12] = [
+            0xff, 0xc8, 0xd0, 0xcb, 0xcd, 0x2c, 0x2d, 0x2e, 0x1e, 0x1f, 0x20, 0x10,
+        ];
+        for (i, v) in legacy.iter().enumerate() {
+            pf[i * 4..i * 4 + 4].copy_from_slice(&v.to_le_bytes());
+        }
+        std::fs::write(dir.join("profile/Profile1P.dat"), &pf).unwrap();
+
+        apply_tasofro_keyboard(&dir, "th105").unwrap();
+
+        let patched = std::fs::read(dir.join("profile/Profile1P.dat")).unwrap();
+        let read = |i: usize| {
+            u32::from_le_bytes(patched[i * 4..i * 4 + 4].try_into().unwrap())
+        };
+        assert_eq!(read(0), 0xff);
+        assert_eq!(read(1), DIK_W as u32, "up = W");
+        assert_eq!(read(2), DIK_S as u32, "down = S");
+        assert_eq!(read(3), DIK_A as u32, "left = A");
+        assert_eq!(read(4), DIK_D as u32, "right = D");
+        assert_eq!(read(5), DIK_J as u32, "shot = J");
+        assert_eq!(read(6), DIK_K as u32, "bomb = K");
+        assert_eq!(read(7), DIK_L as u32, "special = L");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn test_th075_config_ini_gets_modern_dik_keys() {
+        let dir = temp_game_dir("th075_modern");
+        let mut cfg = vec![0u8; TH075_CFG_SIZE];
+        let legacy = [
+            TH075_MARKER, 0xc8, 0xd0, 0xcb, 0xcd, 0x2c, 0x2d, 0x2e, 0x19, 0x57,
+        ];
+        for (i, v) in legacy.iter().enumerate() {
+            cfg[i * 4..i * 4 + 4].copy_from_slice(&v.to_le_bytes());
+        }
+        std::fs::write(dir.join("config.ini"), &cfg).unwrap();
+
+        apply_th075_keyboard(&dir).unwrap();
+
+        let patched = std::fs::read(dir.join("config.ini")).unwrap();
+        let read = |i: usize| {
+            i32::from_le_bytes(patched[i * 4..i * 4 + 4].try_into().unwrap())
+        };
+        assert_eq!(read(0), TH075_MARKER as i32, "marker");
+        assert_eq!(read(1), DIK_W, "up = W");
+        assert_eq!(read(2), DIK_S, "down = S");
+        assert_eq!(read(3), DIK_A, "left = A");
+        assert_eq!(read(4), DIK_D, "right = D");
+        assert_eq!(read(5), DIK_J, "shot = J");
+        assert_eq!(read(6), DIK_K, "bomb = K");
+        assert_eq!(read(7), DIK_L, "pause = L");
+        assert_eq!(read(8), DIK_PAUSE, "menu = Pause");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn test_th105_keymap_uses_charge_action() {
+        let dir = temp_game_dir("th105_new");
+        ensure_thcrap_integrity(&dir, "th105");
+        let keymap = std::fs::read_to_string(dir.join("TouhouKeymap.ini")).unwrap();
+
+        // TH10.5 declares `Shot`, `Bomb`, `Charge`, `Focus`.
+        assert!(keymap.contains("Shot = 90, 74"), "TH10.5 shot: {keymap}");
+        assert!(keymap.contains("Bomb = 88, 75"), "TH10.5 bomb on X: {keymap}");
+        assert!(keymap.contains("Charge = 67, 76"), "TH10.5 charge on C/L: {keymap}");
+        assert!(keymap.contains("Focus = 16, 76"));
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn test_th105_repair_legacy_keymap() {
+        let dir = temp_game_dir("th105_legacy");
+        let legacy = "[TouhouKeymap]\nEnable Keymapper = 1\n\n[KeySettings]\n\
+Up = 38, 87\nDown = 40, 83\nLeft = 37, 65\nRight = 39, 68\n\
+Shot = 90, 74\nBomb = 88, 75\nFocus = 16, 76\nCharge = 67, 85\n";
+        std::fs::write(dir.join("TouhouKeymap.ini"), legacy).unwrap();
+        ensure_thcrap_integrity(&dir, "th105");
+        let keymap = std::fs::read_to_string(dir.join("TouhouKeymap.ini")).unwrap();
+        assert!(keymap.contains("Bomb = 88, 75"), "th105 bomb: {keymap}");
+        assert!(keymap.contains("Charge = 67, 76"), "th105 charge: {keymap}");
+        assert!(!keymap.contains("Charge = 67, 85"), "th105 old charge: {keymap}");
+        let _ = std::fs::remove_dir_all(&dir);
     }
 }

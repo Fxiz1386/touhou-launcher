@@ -12,7 +12,7 @@ export MESA_VK_WSI_PRESENT_MODE="immediate"
 
 mkdir -p "${SCRIPT_DIR}/pfx" "${SCRIPT_DIR}/games"
 
-# If invoked in CLI mode, delegate directly to touhou-launcher backend
+# If invoked in CLI mode, delegate directly to the native backend
 if [ "$1" = "cli" ]; then
     exec "${SCRIPT_DIR}/touhou-launcher" "$@"
 fi
@@ -24,10 +24,12 @@ if [ -f "${SCRIPT_DIR}/danmaku-launcher/dist/index.html" ] && [ -x "$ELECTRON_BI
     exec "$ELECTRON_BIN" --no-sandbox --no-zygote --class=touhou-launcher --name=touhou-launcher "${SCRIPT_DIR}/danmaku-launcher" "$@"
 fi
 
-# Fallback: native Slint GUI launcher
+# Native Slint GUI launcher (built from th12-launcher/ source)
+# Ensure we use the freshly built binary from th12-launcher/ source,
+# not the legacy th12-launcher-bin prebuilt.
 if [ -x "${SCRIPT_DIR}/touhou-launcher" ]; then
     exec "${SCRIPT_DIR}/touhou-launcher" "$@"
 fi
 
-# Fallback si no está el binario
+# Last resort: legacy prebuilt binary
 exec "${SCRIPT_DIR}/th12-launcher-bin" "$@"

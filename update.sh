@@ -12,6 +12,17 @@ echo ""
 
 # 1. Obtener los últimos cambios de GitHub
 if [ -d "$DIR/.git" ]; then
+    # Guard: abortar antes de git pull si hay cambios locales sin commitear.
+    # "-uno" excluye los archivos untracked, que no bloquean la actualización.
+    if [ -n "$(git status --porcelain -uno)" ]; then
+        echo ""
+        echo "Error: hay cambios locales sin commitear; se aborta antes de 'git pull'"
+        echo "para no perder tu trabajo. Archivos modificados:"
+        git status --short -uno
+        echo ""
+        echo "Commiteá tus cambios y volvé a ejecutar ./update.sh"
+        exit 1
+    fi
     echo "[1/4] Descargando últimos cambios de GitHub (git pull)..."
     git pull origin main
 else
@@ -42,7 +53,7 @@ if command -v cargo >/dev/null 2>&1 && [ -d "$DIR/th12-launcher" ]; then
     echo "Compilando nueva versión de Rust en release..."
     (cd "$DIR/th12-launcher" && cargo build --release)
     cp "$DIR/th12-launcher/target/release/th12-launcher" "$DIR/touhou-launcher"
-    cp "$DIR/th12-launcher/target/release/th12-launcher" "$DIR/th12-launcher-bin"
+    # th12-launcher-bin queda intacto: es el binario de emergencia (último recurso).
 fi
 
 # 4. Asignar permisos y actualizar acceso directo
