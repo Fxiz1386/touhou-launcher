@@ -40,3 +40,4 @@
 - La importación del bundle completo de 13 GB no se ejercitó en vivo (solo mini-bundles); la lógica de validación y extracción es la misma.
 - El lanzamiento real de TH17.5 no se probó: la detección se validó con auditoría estática de `runner.rs` y una prueba de `cli status` con un proyecto temporal.
 - GUI: el aviso «Ajustes guardados» se muestra de inmediato y todavía no confirma el resultado real del guardado vía IPC (`save-config`); falta reflejar éxito/error del backend.
+- Riesgo residual TH10.5 (th105): un mapa que solo AÑADE líneas sin cambiar ningún valor default del launcher sigue siendo indistinguible de un default generado y puede ser reescrito por la reparación (documentado en installer.rs:1152-1153); aceptado como nota, a mitigar en el Bloque B con la detección unificada default/usuario.
