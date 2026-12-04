@@ -1,5 +1,6 @@
 slint::include_modules!();
 
+mod bundle;
 mod config;
 mod core;
 mod installer;
@@ -120,6 +121,13 @@ fn update_ui_for_game(
         let s13 = GameStatus::check(th13_def, games_dir);
         ui.set_th13_installed(s13.installed);
     }
+}
+
+fn print_import_error(value: serde_json::Value) -> ! {
+    use std::io::Write;
+    println!("{}", value);
+    let _ = std::io::stdout().flush();
+    std::process::exit(1);
 }
 
 fn run_cli(args: &[String]) -> Result<(), slint::PlatformError> {
@@ -262,6 +270,32 @@ fn run_cli(args: &[String]) -> Result<(), slint::PlatformError> {
                     "success": false,
                     "error": "Missing ZIP file path",
                 }));
+            }
+        }
+        "import-bundle" => {
+            let mut force = false;
+            let mut bundle_arg: Option<&String> = None;
+            for arg in args.iter().skip(1) {
+                if arg == "--force" {
+                    force = true;
+                } else if bundle_arg.is_none() {
+                    bundle_arg = Some(arg);
+                }
+            }
+
+            match bundle_arg {
+                Some(bundle_path) => {
+                    let path = PathBuf::from(bundle_path);
+                    match bundle::import_bundle(&path, &root, force) {
+                        Ok(summary) => println!("{}", summary.to_json()),
+                        Err(failure) => print_import_error(failure.to_json(&path)),
+                    }
+                }
+                None => print_import_error(serde_json::json!({
+                    "success": false,
+                    "error": "Falta la ruta del bundle (.tar.zst).",
+                    "failed": [],
+                })),
             }
         }
         "scan" => {
