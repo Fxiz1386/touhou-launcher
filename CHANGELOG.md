@@ -4,6 +4,7 @@ Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/) y 
 
 ## [Unreleased] — v2.0 "Plug & Play Reconstruction"
 ### Added
+- `specs/CONTROLS_SCHEMA.md`: contrato de controles modernos y convivencia con los nativos para las 33 entregas, con investigación real por juego y evidencia (20 OK / 10 parcial / 3 faltante; th075 con parche de 40 B frente a un `config.ini` real de 90 B, th145 sin parche nativo y `Default.prf` legacy, th175 sin archivo de binding, colisión de `L` en th105), arquitectura de coexistencia (tabla Rust por juego + writers por formato nativo), plan de bloques A–D y decisiones del usuario: lucha con `J/K/L + U/I/O` y `W/A/S/D + Shift`, coexistencia por etapas, `L` como foco alternativo en mainline, th105 con `L = Charge` y foco solo en Shift, y alcance inicial solo teclado.
 - Definición de arquitectura desacoplada: launcher ligero + manifiesto remoto (`manifest.json`) + paquetes `.tar.zst`.
 - Estructura de documentación y seguimiento (`CHANGELOG.md`, `docs/ROADMAP.md`, `docs/QA_MATRIX.md`).
 - Contratos técnicos `specs/MANIFEST_SCHEMA.md` y `specs/LAUNCH_PIPELINE.md`, y script de empaquetado `tools/pack-game.sh`.

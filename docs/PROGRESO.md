@@ -18,7 +18,16 @@
 - **Documentación:** `CHANGELOG.md` (bajo `[Unreleased]`) y este registro reflejan la Opción B.
 - **Iteración GUI cerrada:** se quitó «Música ZUN» (pestaña, modal, protocolo `danmaku-media`, 4 handlers IPC y bindings de preload) y el banner de descargas, conservando «Instalar ZIP». El panel del juego se redujo a información real del backend (portada, título, era, descripción, estado, tiempo y récord) con Jugar de un clic en inglés + pantalla completa FSR, Abrir carpeta, Desinstalar y una sección **Ajustes** plegada (modo de pantalla, idioma, volúmenes, deadzone, color de 32 bits y 60 FPS). Eliminados personajes, dificultad, replays, argumentos personalizados, promos y datos hardcodeados. `mergeBackendStatus` hace prevalecer el estado instalado del backend (33/33 con TH17.5). `thcrapLanguage: 'none'` se normaliza a inglés al mostrar y guardar. TS2322 de `ZipInstallerModal` resuelto: `npm run lint` en 0 errores y build OK.
 
+- **Investigación y contrato de controles (2026-12-04):** `specs/CONTROLS_SCHEMA.md` documenta las 33 entregas con evidencia real por juego (**20 OK / 10 parcial / 3 faltante**), las brechas confirmadas (th075 con parche de 40 B frente a `config.ini` de 90 B, th145 sin parche y `Default.prf` legacy, th175 sin binding, colisión `L` en th105), la arquitectura de coexistencia (tabla Rust por juego + writers por formato nativo) y el plan de bloques A–D.
+- **Decisiones del usuario registradas (2026-12-04):** lucha con `J/K/L + U/I/O` y `W/A/S/D + Shift`; coexistencia en lucha por etapas (Bloque A moderno puro, shim después del QA); `L` como foco alternativo en mainline (`Focus = 16, 76`); th105 con `L = Charge (67, 76)` y foco solo en Shift (`16`); alcance inicial solo teclado, gamepad y foco PC-98 al Bloque C.
+
 ## Pendiente
+
+- **Controles — Bloque A (teclado):** th075 (parser de 90 B y bloque P1), th145 (`key_assign@` base cero), th175 (descubrir almacenamiento y sembrar binding) y th105 (reparar keymap sin `Charge`, `L = Charge`, foco solo Shift).
+- **Controles — Bloque B:** consolidar `controls.rs`, unificar la detección de mapa default vs usuario y evaluar el shim de coexistencia en lucha después del QA del Bloque A.
+- **Controles — Bloque C:** foco de PC-98 y gamepad (fuera del alcance inicial).
+- **Controles — Bloque D:** visor/restaurador de mapa en la GUI y QA final por juego.
+- **QA de controles “a confirmar”:** th09 (mecanismo sin `thcrap`), th135 (`system.dat` vs `Profile1.prf`), th145 (eficacia de `TouhouKeymap.ini`), th175 (almacenamiento del binding) y PC-98 (foco en Shift).
 
 - Unificación de rutas persistentes en `$XDG_DATA_HOME/touhou-launcher/` (Fase 11 de `docs/ROADMAP.md`).
 - Certificación QA de arranque de los bloques 3–5: las 24 entregas restantes ya están **empaquetadas**, pero no certificadas; `docs/QA_MATRIX.md` sigue en 9/33 porque no se abrió ningún juego en esta entrega.
