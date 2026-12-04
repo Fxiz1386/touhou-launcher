@@ -485,7 +485,7 @@ export default function ZipInstallerModal({
                 Cancelar
               </button>
               <button
-                onClick={handleStartInstall}
+                onClick={() => handleStartInstall()}
                 disabled={installStep !== 'idle' || !selectedPath}
                 className="flex items-center gap-2 rounded-lg bg-rose-600 hover:bg-rose-500 text-white px-5 py-2 text-xs font-semibold shadow transition-all disabled:opacity-50 cursor-pointer"
               >
