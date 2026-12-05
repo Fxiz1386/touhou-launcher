@@ -70,6 +70,21 @@ if [ -d "${APPDIR}/usr/share/dxvk" ]; then
     export DXVK_PATH="${APPDIR}/usr/share/dxvk"
 fi
 
+# RetroArch + núcleo np2kai empaquetados para PC-98 (TH01–TH05)
+if [ -f "${APPDIR}/usr/bin/retroarch" ]; then
+    export RETROARCH_BIN="${APPDIR}/usr/bin/retroarch"
+else
+    export RETROARCH_BIN="$(which retroarch 2>/dev/null || true)"
+fi
+
+if [ -f "${APPDIR}/usr/share/libretro/cores/np2kai_libretro.so" ]; then
+    export RETROARCH_CORE="${APPDIR}/usr/share/libretro/cores/np2kai_libretro.so"
+fi
+
+if [ -d "${APPDIR}/usr/share/libretro/info" ]; then
+    export PC98_INFO_DIR="${APPDIR}/usr/share/libretro/info"
+fi
+
 # Optimizaciones de rendimiento, latencia de audio y sincronización multihilo
 export WINEDEBUG="-all"
 export WINEFSYNC=1

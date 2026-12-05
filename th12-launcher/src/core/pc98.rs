@@ -43,8 +43,75 @@ pub fn resolve_pc98_runtime_dir() -> PathBuf {
     base.join("runtime/pc98")
 }
 
-/// Busca el core `np2kai_libretro.so` en el runtime local o rutas estándar del sistema.
+/// Localiza un ejecutable en `PATH` usando `command -v` (builtin del shell).
+fn which_binary(name: &str) -> Option<PathBuf> {
+    let output = Command::new("sh")
+        .arg("-c")
+        .arg(format!("command -v {}", name))
+        .output()
+        .ok()?;
+    if !output.status.success() {
+        return None;
+    }
+    let path = String::from_utf8_lossy(&output.stdout).trim().to_string();
+    if path.is_empty() {
+        None
+    } else {
+        Some(PathBuf::from(path))
+    }
+}
+
+/// Resuelve el binario de RetroArch.
+///
+/// Orden de preferencia:
+/// 1. `RETROARCH_BIN` (lo exporta el AppRun con la ruta dentro del AppDir).
+/// 2. `${APPDIR}/usr/bin/retroarch` (bundle AppImage).
+/// 3. `command -v retroarch` (`PATH`).
+/// 4. `/usr/bin/retroarch`.
+pub fn find_retroarch_bin() -> Option<PathBuf> {
+    if let Ok(bin) = env::var("RETROARCH_BIN") {
+        if !bin.trim().is_empty() {
+            return Some(PathBuf::from(bin));
+        }
+    }
+
+    if let Ok(appdir) = env::var("APPDIR") {
+        let bundled = PathBuf::from(appdir).join("usr/bin/retroarch");
+        if bundled.is_file() {
+            return Some(bundled);
+        }
+    }
+
+    if let Some(path) = which_binary("retroarch") {
+        return Some(path);
+    }
+
+    let system = PathBuf::from("/usr/bin/retroarch");
+    system.is_file().then_some(system)
+}
+
+/// Busca el core `np2kai_libretro.so`.
+///
+/// Orden de preferencia:
+/// 1. `RETROARCH_CORE` (lo exporta el AppRun con la ruta dentro del AppDir).
+/// 2. `${APPDIR}/usr/share/libretro/cores/np2kai_libretro.so` (bundle AppImage).
+/// 3. `runtime_dir/cores/np2kai_libretro.so` (runtime del usuario).
+/// 4. Rutas estándar del sistema y `~/.config/retroarch/cores`.
 pub fn find_np2kai_core(runtime_dir: &Path) -> Option<PathBuf> {
+    if let Ok(core) = env::var("RETROARCH_CORE") {
+        let path = PathBuf::from(core);
+        if path.is_file() {
+            return Some(path);
+        }
+    }
+
+    if let Ok(appdir) = env::var("APPDIR") {
+        let bundled = PathBuf::from(appdir).join("usr/share/libretro/cores/np2kai_libretro.so");
+        if bundled.is_file() {
+            return Some(bundled);
+        }
+    }
+
     let mut candidates = vec![
         runtime_dir.join("cores/np2kai_libretro.so"),
         PathBuf::from("/usr/lib/libretro/np2kai_libretro.so"),
@@ -193,16 +260,20 @@ pub fn launch_pc98_game(
 
     let (cfg_path, _) = ensure_pc98_configs(&runtime_dir, game.id)?;
 
-    let retroarch_bin = if Path::new("/usr/bin/retroarch").exists() {
-        "retroarch"
-    } else {
-        return Err("RetroArch no está instalado en el sistema.".to_string());
-    };
+    let retroarch_bin = find_retroarch_bin().ok_or_else(|| {
+        "No se encontró RetroArch (RETROARCH_BIN, bundle AppImage, PATH ni /usr/bin/retroarch)."
+            .to_string()
+    })?;
 
     let is_fullscreen =
         config.display_mode == "fullscreen_fsr" || config.display_mode == "fullscreen_int";
     let gamescope_opt = find_gamescope_bin();
 
+    // El AppRun del AppImage antepone ${APPDIR}/usr/lib al LD_LIBRARY_PATH para
+    // Wine. RetroArch es un binario del sistema y puede cargar versiones
+    // incompatibles de esas rutas, así que se limpia solo para su proceso:
+    // en modo directo con env_remove y, bajo Gamescope, con `env -u` para no
+    // alterar el entorno de Gamescope (que puede necesitar el bundle).
     let mut cmd = if is_fullscreen && gamescope_opt.is_some() {
         let (screen_w, screen_h) = detect_screen_resolution();
         let mut gs = Command::new(gamescope_opt.unwrap());
@@ -224,7 +295,10 @@ pub fn launch_pc98_game(
         }
 
         gs.arg("--")
-            .arg(retroarch_bin)
+            .arg("env")
+            .arg("-u")
+            .arg("LD_LIBRARY_PATH")
+            .arg(&retroarch_bin)
             .arg("-f")
             .arg("-L")
             .arg(&core_path)
@@ -233,8 +307,9 @@ pub fn launch_pc98_game(
             .arg(&hdi_path);
         gs
     } else {
-        let mut ra = Command::new(retroarch_bin);
-        ra.arg("-f")
+        let mut ra = Command::new(&retroarch_bin);
+        ra.env_remove("LD_LIBRARY_PATH")
+            .arg("-f")
             .arg("-L")
             .arg(&core_path)
             .arg("--config")
@@ -256,7 +331,11 @@ pub fn launch_pc98_game(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::sync::Mutex;
     use std::time::{SystemTime, UNIX_EPOCH};
+
+    /// Serializa los tests que mutan variables de entorno del proceso.
+    static ENV_LOCK: Mutex<()> = Mutex::new(());
 
     fn make_temp_dir(prefix: &str) -> PathBuf {
         let nanos = SystemTime::now()
@@ -314,5 +393,86 @@ mod tests {
             assert!(core_opts.contains("np2kai_ExMemory = \"13\""));
             assert!(core_opts.contains("np2kai_FastMC = \"ON\""));
         }
+    }
+
+    #[test]
+    fn test_find_retroarch_bin_prioriza_env_y_appdir() {
+        let _guard = ENV_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+
+        let env_dir = make_temp_dir("pc98_ra_env");
+        let env_bin = env_dir.join("retroarch-env");
+        fs::write(&env_bin, b"bin").unwrap();
+
+        let appdir = make_temp_dir("pc98_ra_appdir");
+        let bundled_dir = appdir.join("usr/bin");
+        fs::create_dir_all(&bundled_dir).unwrap();
+        let bundled_bin = bundled_dir.join("retroarch");
+        fs::write(&bundled_bin, b"bin").unwrap();
+
+        env::set_var("RETROARCH_BIN", &env_bin);
+        env::set_var("APPDIR", &appdir);
+        assert_eq!(
+            find_retroarch_bin().as_deref(),
+            Some(env_bin.as_path()),
+            "RETROARCH_BIN debe tener prioridad sobre el bundle"
+        );
+
+        env::remove_var("RETROARCH_BIN");
+        assert_eq!(
+            find_retroarch_bin().as_deref(),
+            Some(bundled_bin.as_path()),
+            "APPDIR debe resolver el RetroArch empaquetado"
+        );
+
+        env::remove_var("APPDIR");
+        let _ = fs::remove_dir_all(&env_dir);
+        let _ = fs::remove_dir_all(&appdir);
+    }
+
+    #[test]
+    fn test_find_np2kai_core_prioriza_env_appdir_y_runtime() {
+        let _guard = ENV_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+
+        let runtime = make_temp_dir("pc98_core_runtime");
+        let runtime_cores = runtime.join("cores");
+        fs::create_dir_all(&runtime_cores).unwrap();
+        let runtime_core = runtime_cores.join("np2kai_libretro.so");
+        fs::write(&runtime_core, b"core").unwrap();
+
+        let env_dir = make_temp_dir("pc98_core_env");
+        let env_core = env_dir.join("np2kai-env.so");
+        fs::write(&env_core, b"core").unwrap();
+
+        let appdir = make_temp_dir("pc98_core_appdir");
+        let bundled_dir = appdir.join("usr/share/libretro/cores");
+        fs::create_dir_all(&bundled_dir).unwrap();
+        let bundled_core = bundled_dir.join("np2kai_libretro.so");
+        fs::write(&bundled_core, b"core").unwrap();
+
+        env::set_var("RETROARCH_CORE", &env_core);
+        env::set_var("APPDIR", &appdir);
+        assert_eq!(
+            find_np2kai_core(&runtime).as_deref(),
+            Some(env_core.as_path()),
+            "RETROARCH_CORE debe tener prioridad sobre el bundle"
+        );
+
+        env::remove_var("RETROARCH_CORE");
+        assert_eq!(
+            find_np2kai_core(&runtime).as_deref(),
+            Some(bundled_core.as_path()),
+            "APPDIR debe resolver el core empaquetado"
+        );
+
+        env::remove_var("APPDIR");
+        assert_eq!(
+            find_np2kai_core(&runtime).as_deref(),
+            Some(runtime_core.as_path()),
+            "el runtime del usuario es el fallback tras el bundle"
+        );
+
+        let _ = fs::remove_dir_all(&env_dir);
+        let _ = fs::remove_dir_all(&appdir);
+        let _ = fs::remove_dir_all(&runtime);
     }
 }

@@ -248,15 +248,23 @@ pub fn build_checks(manager: &str) -> Vec<Check> {
             &["cabextract"],
             manager,
         ),
-        tool_check(
-            "retroarch",
-            "RetroArch (solo PC-98)",
-            false,
-            "retroarch",
-            &["retroarch"],
-            manager,
-        ),
     ];
+
+    // RetroArch puede venir del AppImage (RETROARCH_BIN/APPDIR) y no solo del
+    // PATH, así que se resuelve con el mismo helper que usa el lanzamiento.
+    let retroarch_path = crate::core::pc98::find_retroarch_bin();
+    let retroarch = Check {
+        id: "retroarch".to_string(),
+        label: "RetroArch (solo PC-98)".to_string(),
+        required: false,
+        present: retroarch_path.is_some(),
+        detail: match &retroarch_path {
+            Some(p) => redact_path(p, None),
+            None => "No encontrado (RETROARCH_BIN, APPDIR, PATH ni /usr/bin/retroarch)".to_string(),
+        },
+        fix: install_command(manager, &["retroarch"]),
+    };
+    checks.push(retroarch);
 
     let np2kai_path =
         crate::core::pc98::find_np2kai_core(&crate::core::pc98::resolve_pc98_runtime_dir());

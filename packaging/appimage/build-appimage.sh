@@ -134,6 +134,50 @@ if [ -d "${ROOT_DIR}/danmaku-launcher/node_modules" ]; then
     # Copiar solo módulos necesarios si se requieren en runtime
 fi
 
+echo "=== Empaquetando RetroArch y núcleo np2kai (PC-98) ==="
+# RetroArch: binario del sistema (obligatorio para PC-98).
+RETROARCH_SRC="$(which retroarch 2>/dev/null || true)"
+if [ -z "${RETROARCH_SRC}" ] || [ ! -x "${RETROARCH_SRC}" ]; then
+    echo "Error: no se encontró el binario 'retroarch' en PATH; es obligatorio para empaquetar PC-98." >&2
+    exit 1
+fi
+cp "${RETROARCH_SRC}" "${APP_DIR}/usr/bin/retroarch"
+chmod +x "${APP_DIR}/usr/bin/retroarch"
+
+# Núcleo np2kai: PC98_CORE_SRC > runtime del usuario > rutas del sistema.
+NP2KAI_CORE_SRC=""
+if [ -n "${PC98_CORE_SRC:-}" ]; then
+    if [ ! -f "${PC98_CORE_SRC}" ]; then
+        echo "Error: PC98_CORE_SRC='${PC98_CORE_SRC}' no existe o no es un archivo." >&2
+        exit 1
+    fi
+    NP2KAI_CORE_SRC="${PC98_CORE_SRC}"
+elif [ -f "${HOME}/.local/share/touhou-launcher/runtime/pc98/cores/np2kai_libretro.so" ]; then
+    NP2KAI_CORE_SRC="${HOME}/.local/share/touhou-launcher/runtime/pc98/cores/np2kai_libretro.so"
+else
+    for core_dir in /usr/lib/libretro /usr/lib64/libretro; do
+        if [ -f "${core_dir}/np2kai_libretro.so" ]; then
+            NP2KAI_CORE_SRC="${core_dir}/np2kai_libretro.so"
+            break
+        fi
+    done
+fi
+
+if [ -z "${NP2KAI_CORE_SRC}" ]; then
+    echo "Error: no se encontró np2kai_libretro.so. Define PC98_CORE_SRC o instálalo en el runtime/~/.local o /usr/lib/libretro." >&2
+    exit 1
+fi
+
+NP2KAI_CORE_DEST="${APP_DIR}/usr/share/libretro/cores/np2kai_libretro.so"
+mkdir -p "$(dirname "${NP2KAI_CORE_DEST}")"
+cp "${NP2KAI_CORE_SRC}" "${NP2KAI_CORE_DEST}"
+
+# Metadatos del core (opcional). No se copian assets ni database.
+if [ -f "/usr/share/libretro/info/np2kai_libretro.info" ]; then
+    mkdir -p "${APP_DIR}/usr/share/libretro/info"
+    cp "/usr/share/libretro/info/np2kai_libretro.info" "${APP_DIR}/usr/share/libretro/info/"
+fi
+
 echo "=== [4/6] Agrupando Wine, Gamescope y capas DXVK/D8VK ==="
 # Bundling DXVK & D8VK
 if [ -f "${ROOT_DIR}/th12-launcher/assets/d3d8.dll" ]; then
