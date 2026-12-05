@@ -315,9 +315,9 @@ confirma que el launcher no lo pisa.
   hicieron nada visible, `A` hizo saltar (índice 3 ≈ arriba/salto) y las flechas murieron
   porque el bloque 1 era el teclado real de P1. PCGamingWiki documenta que las teclas de
   IaMP están fijas de fábrica (flechas + `Z/X/C`; `V` = botón D según Touhou Wiki).
-  `config.exe` es un ejecutable PE32 (i386) y **no se verificó su funcionamiento en
-  Wine**. Por eso no se sigue descifrando el formato: la coexistencia se resolverá por
-  traducción de entrada.
+  `config.exe` es un ejecutable PE32 (i386). En la primera prueba aún no se había
+  verificado su funcionamiento en Wine; la segunda parte documenta el formato real y el
+  QA cerrado con `config_e.exe`.
 - **th145 (ULiL):** el gameplay sí leyó el perfil parcheado (`WASD` + `J/K/L` funcionaron),
   pero menús y diálogos usan teclas **hardcodeadas** flechas/`Z/X/C`. Confirmado por los
   strings oficiales del juego (Touhou Patch Center):
@@ -329,6 +329,40 @@ confirma que el launcher no lo pisa.
 - **Bloque B = REQUISITO:** capa de traducción de entrada que deja los juegos vírgenes
   (modelo: proxy `d3d8.dll` y `retroarch-pc98.cfg`). Primer paso: evaluar/instalar
   `mingw-w64`; en esta máquina no está disponible.
+
+### QA en vivo 2026-12-04 (segunda parte)
+
+- **th075 — formato descifrado y QA CERRADO.** El usuario ejecutó el configurador
+  oficial (`wine config_e.exe`), asignó teclas y confirmó en juego que
+  **flechas + `Z/X/C/V` funcionan**. Su `config.ini` regenerado (90 B, SHA-256
+  `21ec5777d273df966cfbc894656d980937529857bb92ac22844abea233e57ff7`) define el layout
+  definitivo:
+  - Por jugador, bloque de 10 `u32` LE:
+    `[0]=0xFF (marca) · [1]=LEFT · [2]=RIGHT · [3]=UP · [4]=DOWN · [5]=A · [6]=B · [7]=C · [8]=D · [9]=Pause`.
+  - Dos bloques (1P y 2P) + 10 bytes de opciones (dificultad/pantalla/volúmenes).
+  - Ejemplo funcional verificado, bloques 1 y 2 idénticos:
+    `0xFF, 0xCB(←), 0xCD(→), 0xC8(↑), 0xD0(↓), 0x2C(Z), 0x2D(X), 0x2E(C), 0x2F(V), 0x01(Esc)`;
+    cola: `01 00 01 00 00 00 01 00 64 64`.
+  - El `config.ini` del repack (SHA-256 `b9d92897…`, idéntico al ZIP original) era un
+    remapeo **injugable**: con este layout decodifica
+    Left=`G`, Right=`J`, Up=`Y`, Down=`N`, A=`M`, B=`W`, C=`O`, D=`D`, Pause=`F12`.
+  - **Remedio documentado:** ejecutar una vez el `config_e.exe` del propio juego y asignar
+    las teclas; escribe un `config.ini` válido. El launcher ya no toca ese archivo.
+- **th175 / THCrap — el “congelado” anterior era falso.** El updater de arranque se
+  mostraba en cada inicio pese a `background_updates: false` (“Updates are enabled.
+  Initializing update UI… Looking for thcrap updates…”). En la primera corrida actualizó
+  el motor (2024-02-29 → 2026-10-21, 74 archivos de `bin/` reemplazados) y descargó 191
+  archivos de parches.
+  - **Congelado real:** neutralizar `thcrap_update.dll` (y `thcrap_update_64.dll`) según el
+    README del pack (“stay offline forever”); implementado como rename a `.off`,
+    reversible y re-enforzado en cada lanzamiento.
+  - El `games.js` correcto del pack apunta a `../game.exe`; el writer genérico anterior
+    apuntaba a `../th175.exe` (inexistente) y ahora es exe-aware.
+  - El log del pack dice literalmente `TouhouKeymap.dll: not used for this game`, por lo
+    que el launcher dejó de escribir `TouhouKeymap.ini`/`keymap.js` genéricos para th175.
+  - **Almacenamiento probable:** `system.dat`/`save.dat` creados vacíos al arrancar;
+    **a confirmar** cuando el juego no crashee.
+  - **Crash `C0000005`:** documentado como pendiente de investigación tras el congelado.
 
 ### Pendientes de QA (sin responder)
 
