@@ -18,6 +18,15 @@ contextBridge.exposeInMainWorld('danmakuAPI', {
   getDoctor: () => ipcRenderer.invoke('get-doctor'),
   getRepairPlan: () => ipcRenderer.invoke('get-repair-plan'),
   runRepair: () => ipcRenderer.invoke('run-repair'),
+  getUpdateInfo: () => ipcRenderer.invoke('get-update-info'),
+  installUpdate: () => ipcRenderer.invoke('install-update'),
+  restartApp: () => ipcRenderer.invoke('restart-app'),
+  onUpdateProgress: (callback) => {
+    if (typeof callback !== 'function') return () => {};
+    const listener = (_event, progress) => callback(progress);
+    ipcRenderer.on('update-progress', listener);
+    return () => ipcRenderer.removeListener('update-progress', listener);
+  },
   isFirstRun: process.env.TOUHOU_FIRST_RUN_EFFECTIVE === '1',
   completeFirstRun: () => ipcRenderer.invoke('first-run-complete'),
 });

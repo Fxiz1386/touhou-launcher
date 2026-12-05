@@ -2,7 +2,7 @@ const { app, BrowserWindow, ipcMain, dialog, shell, net } = require('electron');
 const path = require('path');
 const fs = require('fs');
 const os = require('os');
-const { execFile, exec } = require('child_process');
+const { execFile, exec, spawn } = require('child_process');
 const {
   shouldShowFirstRun,
   firstRunMarkerPath,
@@ -78,6 +78,12 @@ const {
   checkLatestVersion,
   RELEASES_PAGE_URL,
 } = require('./version.cjs');
+const {
+  DEFAULT_MANIFEST_URL,
+  normalizeManifest,
+  evaluateUpdate,
+  installUpdate,
+} = require('./updater.cjs');
 const {
   CACHE_FILE_NAME,
   readUpdateCache,
@@ -337,6 +343,119 @@ function summarizeCache(cache) {
   };
 }
 
+// --- Actualizador propio (manifiesto + descarga/reemplazo del AppImage) -----
+const UPDATE_INFO_TTL_MS = 5 * 60 * 1000;
+const UPDATE_MANIFEST_TIMEOUT_MS = 5000;
+const UPDATE_MANIFEST_URL =
+  process.env.TOUHOU_UPDATE_MANIFEST_URL || DEFAULT_MANIFEST_URL;
+
+let updateInfoCache = null; // { at: number, info: object }
+let updateInstallInFlight = false;
+
+function sendUpdateProgress(payload) {
+  if (mainWindow && !mainWindow.isDestroyed()) {
+    mainWindow.webContents.send('update-progress', payload);
+  }
+}
+
+/**
+ * Descarga y normaliza el manifiesto. Nunca lanza: devuelve `null` ante
+ * timeout, error de red, HTTP no-ok o manifiesto inválido.
+ */
+async function fetchUpdateManifest(
+  url = UPDATE_MANIFEST_URL,
+  timeoutMs = UPDATE_MANIFEST_TIMEOUT_MS
+) {
+  if (typeof fetch !== 'function') return null;
+
+  const controller = typeof AbortController !== 'undefined' ? new AbortController() : null;
+  let timer = null;
+
+  try {
+    if (controller) {
+      timer = setTimeout(() => {
+        try {
+          controller.abort();
+        } catch {
+          /* noop */
+        }
+      }, Math.max(1, timeoutMs));
+    }
+
+    const response = await fetch(url, {
+      signal: controller ? controller.signal : undefined,
+      headers: {
+        Accept: 'application/json',
+        'User-Agent': 'touhou-launcher',
+      },
+    });
+
+    if (
+      !response ||
+      response.ok === false ||
+      (typeof response.status === 'number' && response.status >= 400)
+    ) {
+      return null;
+    }
+
+    return normalizeManifest(await response.json());
+  } catch (error) {
+    console.error('No se pudo leer el manifiesto de actualización:', error);
+    return null;
+  } finally {
+    if (timer) clearTimeout(timer);
+  }
+}
+
+/**
+ * Resuelve el estado de actualización para la UI. Nunca lanza: cualquier
+ * fallo (offline, timeout, manifiesto inválido) se traduce en `unknown`.
+ * Cachea la última evaluación buena durante `UPDATE_INFO_TTL_MS`; `force`
+ * ignora la caché (lo usa `install-update`).
+ */
+async function resolveUpdateInfo({ force = false } = {}) {
+  const localVersion = app.getVersion();
+  const autoUpdate = Boolean(process.env.APPIMAGE);
+  const unknown = { status: 'unknown', localVersion, remoteVersion: null, autoUpdate };
+
+  if (!force && updateInfoCache && Date.now() - updateInfoCache.at < UPDATE_INFO_TTL_MS) {
+    return updateInfoCache.info;
+  }
+
+  // Offline explícito: no se intenta fetch ni se espera el timeout.
+  if (!isOnlineNow()) return unknown;
+
+  const manifest = await fetchUpdateManifest();
+  if (!manifest) return unknown;
+
+  const evaluation = evaluateUpdate(manifest, localVersion);
+  let info = unknown;
+
+  if (evaluation.status === 'update-available') {
+    info = {
+      status: 'update-available',
+      localVersion,
+      remoteVersion: manifest.version,
+      notes: manifest.notes || undefined,
+      sizeBytes: manifest.appimage.sizeBytes,
+      autoUpdate,
+    };
+  } else if (evaluation.status === 'up-to-date') {
+    info = {
+      status: 'up-to-date',
+      localVersion,
+      remoteVersion: manifest.version,
+      autoUpdate,
+    };
+  }
+
+  if (info.status !== 'unknown') {
+    updateInfoCache = { at: Date.now(), info };
+  }
+
+  return info;
+}
+
 async function checkVersionAndNotify() {
   const localVersion = app.getVersion();
   const disabled = process.env.TOUHOU_UPDATE_DISABLED === '1';
@@ -399,6 +518,132 @@ ipcMain.on('splash:continue', () => {
 ipcMain.on('splash:open-update', () => {
   shell.openExternal(RELEASES_PAGE_URL).catch((error) => {
     console.error('No se pudo abrir la página de releases:', error);
+  });
+});
+
+ipcMain.handle('get-update-info', () => resolveUpdateInfo({ force: false }));
+
+ipcMain.handle('install-update', async () => {
+  if (updateInstallInFlight) {
+    return { success: false, error: 'update-in-progress' };
+  }
+
+  const appImagePath = process.env.APPIMAGE;
+  if (!appImagePath) {
+    return { success: false, error: 'not-appimage' };
+  }
+
+  updateInstallInFlight = true;
+
+  try {
+    // Forzamos la lectura del manifiesto: la caché de la UI puede estar
+    // desactualizada o provenir de una comprobación anterior.
+    const manifest = await fetchUpdateManifest();
+    if (!manifest) {
+      sendUpdateProgress({ phase: 'error', error: 'manifest-unavailable' });
+      return { success: false, error: 'manifest-unavailable' };
+    }
+
+    const expectedBytes = manifest.appimage.sizeBytes;
+    let installingSent = false;
+
+    const markInstalling = () => {
+      if (installingSent) return;
+      installingSent = true;
+      sendUpdateProgress({ phase: 'installing' });
+    };
+
+    const onProgress = ({ received, total }) => {
+      const percent =
+        typeof total === 'number' && total > 0
+          ? Math.min(100, Math.round((received / total) * 100))
+          : null;
+
+      sendUpdateProgress({ phase: 'downloading', received, total, percent });
+
+      // El último chunk cierra la descarga; después `installUpdate` verifica
+      // tamaño/SHA-256 y reemplaza el AppImage.
+      if (
+        (typeof total === 'number' && total > 0 && received >= total) ||
+        received >= expectedBytes
+      ) {
+        markInstalling();
+      }
+    };
+
+    const result = await installUpdate({
+      manifest,
+      localVersion: app.getVersion(),
+      appImagePath,
+      onProgress,
+    });
+
+    const remoteVersion = manifest.version;
+
+    if (result.success) {
+      markInstalling();
+      sendUpdateProgress({ phase: 'done', remoteVersion });
+    } else {
+      sendUpdateProgress({ phase: 'error', error: result.error || 'install-failed' });
+    }
+
+    return { ...result, remoteVersion };
+  } catch (error) {
+    const message = String(error && error.message ? error.message : error);
+    sendUpdateProgress({ phase: 'error', error: message });
+    return { success: false, error: message };
+  } finally {
+    updateInstallInFlight = false;
+  }
+});
+
+ipcMain.handle('restart-app', () => {
+  const appImagePath = process.env.APPIMAGE;
+
+  // Sin AppImage no hay nada que relanzar: cerramos y listo.
+  if (!appImagePath) {
+    app.quit();
+    return { success: true };
+  }
+
+  return new Promise((resolve) => {
+    let settled = false;
+    let timeout = null;
+
+    const finish = (result) => {
+      if (settled) return;
+      settled = true;
+      if (timeout) clearTimeout(timeout);
+      resolve(result);
+    };
+
+    // El evento `spawn`/`error` llega enseguida; el timeout evita que una
+    // promesa IPC quede colgada para siempre si algo raro pasa.
+    timeout = setTimeout(() => {
+      finish({ success: false, error: 'spawn-timeout' });
+    }, 5000);
+
+    let child;
+    try {
+      child = spawn(appImagePath, [], { detached: true, stdio: 'ignore' });
+    } catch (error) {
+      finish({ success: false, error: String(error) });
+      return;
+    }
+
+    child.once('spawn', () => {
+      if (settled) return;
+      child.unref();
+      // Resolvemos ya y damos un instante para que el renderer reciba la
+      // respuesta antes de que `app.quit()` destruya la ventana.
+      finish({ success: true });
+      setTimeout(() => app.quit(), 50);
+    });
+
+    child.once('error', (error) => {
+      // No cerramos la app: el AppImage actual sigue funcionando.
+      finish({ success: false, error: String(error) });
+    });
   });
 });
 

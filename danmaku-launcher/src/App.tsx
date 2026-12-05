@@ -6,6 +6,7 @@
 import { useState, useEffect, useMemo, useCallback, useRef } from 'react';
 import { Download, ExternalLink } from 'lucide-react';
 import Navbar from './components/Navbar.tsx';
+import UpdateBanner from './components/UpdateBanner.tsx';
 import DanmakuCanvas, { type DanmakuMode } from './components/DanmakuCanvas.tsx';
 import LibraryToolbar from './components/LibraryToolbar.tsx';
 import GameGridView from './components/GameGridView.tsx';
@@ -484,6 +485,8 @@ export default function App() {
         onOpenThemeSelector={() => setIsThemeSelectorOpen(true)}
         onOpenSystemDoctor={() => setIsSystemDoctorOpen(true)}
       />
+
+      <UpdateBanner />
 
       {/* Onboarding Moriya Shrine Banner if no games installed */}
       {installedCount === 0 && (

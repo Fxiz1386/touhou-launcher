@@ -3,7 +3,7 @@
   "productName": "Touhou Project Launcher",
   "description": "Lanzador oficial y optimizado de Touhou Project para Linux",
   "private": true,
-  "version": "1.0.0",
+  "version": "1.1.0",
   "main": "electron/main.cjs",
   "scripts": {
     "dev": "vite --port=3000 --host=0.0.0.0",
@@ -12,7 +12,7 @@
     "start": "electron .",
     "clean": "rm -rf dist server.js",
     "lint": "tsc --noEmit",
-    "test:electron": "node --test electron/version.test.cjs electron/update-cache.test.cjs electron/first-run.test.cjs"
+    "test:electron": "node --test electron/version.test.cjs electron/update-cache.test.cjs electron/first-run.test.cjs electron/updater.test.cjs"
   },
   "dependencies": {
     "@tailwindcss/vite": "^4.3.3",

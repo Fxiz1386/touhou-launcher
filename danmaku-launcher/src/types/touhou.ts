@@ -203,6 +203,24 @@ export interface RepairResult {
   stderr?: string;
 }
 
+export interface UpdateInfo {
+  status: 'update-available' | 'up-to-date' | 'unknown';
+  localVersion: string;
+  remoteVersion: string | null;
+  notes?: string;
+  sizeBytes?: number;
+  autoUpdate: boolean;
+}
+
+export interface UpdateProgress {
+  phase: 'downloading' | 'installing' | 'done' | 'error';
+  received?: number;
+  total?: number | null;
+  percent?: number | null;
+  remoteVersion?: string;
+  error?: string;
+}
+
 export interface DanmakuAPI {
   getGamesStatus: () => Promise<BackendGameStatus[]>;
   launchGame: (payload: { gameId: string; displayMode?: string; language?: string }) => Promise<{ success: boolean; output?: string; error?: string }>;
@@ -236,6 +254,16 @@ export interface DanmakuAPI {
   getDoctor: () => Promise<DoctorReport>;
   getRepairPlan: () => Promise<RepairPlan>;
   runRepair: () => Promise<RepairResult>;
+  getUpdateInfo: () => Promise<UpdateInfo>;
+  installUpdate: () => Promise<{
+    success: boolean;
+    remoteVersion?: string;
+    installedPath?: string;
+    backupPath?: string;
+    error?: string;
+  }>;
+  restartApp: () => Promise<{ success: boolean; error?: string }>;
+  onUpdateProgress: (callback: (progress: UpdateProgress) => void) => () => void;
   /** La ejecución actual es la primera (AppImage sin marca o override). */
   isFirstRun: boolean;
   /** Persiste la marca `.first-run-done` para no volver a abrir el doctor. */
