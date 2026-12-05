@@ -641,9 +641,11 @@ fn patch_th075_config_ini(path: &Path) -> Result<bool, String> {
     if data.len() != TH075_CFG_SIZE && data.len() != TH075_CFG_SIZE_REAL {
         return Ok(false);
     }
-    // 40-byte legacy path: kept for completeness, but no real th075 install
-    // ships this size. It retains the historical marker-only behavior.
     if data.len() == TH075_CFG_SIZE_REAL {
+        // Formato real pendiente — QA 2026-12-04: el layout de 90 B no se
+        // descifra más. La coexistencia se resolverá por traducción de
+        // entrada (Bloque B). Solo restauramos el mapa que escribió el
+        // launcher; fábrica o custom se dejan intactos.
         let mut block = [0u32; 10];
         for (index, slot) in block.iter_mut().enumerate() {
             let offset = index * 4;
@@ -654,16 +656,19 @@ fn patch_th075_config_ini(path: &Path) -> Result<bool, String> {
                 data[offset + 3],
             ]);
         }
-        if block == TH075_MODERN_P1 {
+        if block != TH075_MODERN_P1 {
             return Ok(false);
         }
-        if block != TH075_FACTORY_P1 {
-            // Any other P1 content is a user map: never rewrite it.
-            return Ok(false);
+        for (index, value) in TH075_FACTORY_P1.iter().enumerate() {
+            let offset = index * 4;
+            data[offset..offset + 4].copy_from_slice(&value.to_le_bytes());
         }
+        fs::write(path, data)
+            .map_err(|e| format!("Error guardando {}: {}", path.display(), e))?;
+        return Ok(true);
     }
-    // Check the P1 block marker. If it is not the native marker, this is not a
-    // launcher-owned config and must be left untouched.
+    // 40-byte legacy path: kept for completeness, but no real th075 install
+    // ships this size. It retains the historical forward behavior.
     let marker = u32::from_le_bytes([data[0], data[1], data[2], data[3]]);
     if marker != TH075_MARKER {
         return Ok(false);
@@ -689,7 +694,7 @@ fn patch_th075_config_ini(path: &Path) -> Result<bool, String> {
     Ok(changed)
 }
 
-/// Rewrites th075's config.ini with modern WASD/JKL DIK codes.
+/// Restores th075's launcher-written modern map back to factory keys.
 pub fn apply_th075_keyboard(game_dir: &Path) -> Result<(), String> {
     let path = game_dir.join("config.ini");
     if path.exists() {
@@ -732,8 +737,31 @@ const TH123_MODERN_KEYS: [u32; 12] = [
     DIK_SHIFT as u32,
 ];
 
+/// TH10.5 factory profile, measured from the real `Profile1P.dat` before the
+/// Bloque A patch: arrows + Z/X/C + A/S/D + Shift.
+const TH105_FACTORY_KEYS: [u32; 12] = [
+    0xff, 0xc8, 0xd0, 0xcb, 0xcd, 0x2c, 0x2d, 0x2e, 0x1e, 0x1f, 0x20, 0x10,
+];
+
+/// TH15.5 factory `input/key@` values, measured from the original 7z
+/// (`Official Games/Touhou 15.5 - Antinomy of Common Flowers.7z`): arrows +
+/// Z/X/C + A/S. t0/t1/t2 and b10 are preserved separately.
+const TH155_FACTORY_KEYS: [(&[u8], i32); 9] = [
+    (b"right", 0xcd),
+    (b"down", 0xd0),
+    (b"left", 0xcb),
+    (b"up", 0xc8),
+    (b"b0", 0x2c),
+    (b"b1", 0x2d),
+    (b"b2", 0x2e),
+    (b"b3", 0x1e),
+    (b"b4", 0x1f),
+];
+
 /// Ready-to-write `system.dat` seed for TH13.5 (which ships without one): a
 /// zlib-compressed TH13.5/TH15.5 `input` section with the modern DIK keys.
+/// Dormant since QA 2026-12-04.
+#[allow(dead_code)]
 const TH135_INPUT_SEED: [u8; 196] = [
     0x78, 0x9c, 0xe5, 0x92, 0xcb, 0x0a, 0xc2, 0x30, 0x10, 0x45, 0x4f, 0x5a, 0x0b, 0xc5, 0x95, 0x6e,
     0x74, 0xa7, 0x5d, 0xa8, 0x6b, 0x5f, 0x1f, 0xe0, 0xaf, 0x28, 0xad, 0x0f, 0x14, 0x2d, 0x12, 0x11,
@@ -749,6 +777,7 @@ const TH135_INPUT_SEED: [u8; 196] = [
     0x20, 0x66, 0xd8, 0x44, 0x8c, 0x09, 0xc4, 0xcc, 0x9a, 0x7c, 0x8d, 0x56, 0x18, 0x70, 0xeb, 0x03,
     0xf9, 0x1f, 0x6f, 0x70,
 ];
+#[allow(dead_code)]
 const TH135_INPUT_SEED_RAW_LEN: u32 = 1099;
 
 fn find_bytes(hay: &[u8], needle: &[u8], start: usize, end: usize) -> Option<usize> {
@@ -762,17 +791,60 @@ fn find_bytes(hay: &[u8], needle: &[u8], start: usize, end: usize) -> Option<usi
 }
 
 /// Rewrites every `input/key@` element in a decompressed Tasofro
-/// `system.dat`. Returns true when at least one scancode changed.
+/// `system.dat` with the modern TASOFRO_KEYS. Dormant since QA 2026-12-04;
+/// kept for the future coexistence layer.
+#[allow(dead_code)]
 fn patch_tasofro_key_region(raw: &mut [u8]) -> bool {
+    patch_tasofro_key_region_with(raw, &TASOFRO_KEYS)
+}
+
+fn tasofro_key_region(raw: &[u8]) -> Option<(usize, usize)> {
     let marker = b"\x03\x00\x00\x00key\x40\x00\x00\x08";
-    let Some(section) = find_bytes(raw, marker, 0, raw.len()) else {
-        return false;
-    };
+    let section = find_bytes(raw, marker, 0, raw.len())?;
     // The key@ array contains two maps (P1/P2) and is followed by the next
     // top-level section; this window comfortably covers both.
     let end = (section + 0x260).min(raw.len());
+    Some((section, end))
+}
+
+/// True only when every occurrence of every key in the `key@` region matches
+/// the expected value. A single custom slot makes the whole region "user".
+fn tasofro_key_region_matches(raw: &[u8], keys: &[(&[u8], i32)]) -> bool {
+    let Some((section, end)) = tasofro_key_region(raw) else {
+        return false;
+    };
+    for (name, dik) in keys {
+        let mut pos = section;
+        let mut seen = false;
+        while let Some(found) = find_bytes(raw, name, pos, end) {
+            seen = true;
+            let after = found + name.len();
+            if after + 8 <= raw.len() && &raw[after..after + 4] == b"\x02\x00\x00\x05" {
+                let current = i32::from_le_bytes([
+                    raw[after + 4],
+                    raw[after + 5],
+                    raw[after + 6],
+                    raw[after + 7],
+                ]);
+                if current != *dik {
+                    return false;
+                }
+            }
+            pos = after;
+        }
+        if !seen {
+            return false;
+        }
+    }
+    true
+}
+
+fn patch_tasofro_key_region_with(raw: &mut [u8], keys: &[(&[u8], i32)]) -> bool {
+    let Some((section, end)) = tasofro_key_region(raw) else {
+        return false;
+    };
     let mut changed = false;
-    for (name, dik) in TASOFRO_KEYS {
+    for (name, dik) in keys {
         let mut pos = section;
         while let Some(found) = find_bytes(raw, name, pos, end) {
             let after = found + name.len();
@@ -783,7 +855,7 @@ fn patch_tasofro_key_region(raw: &mut [u8]) -> bool {
                     raw[after + 6],
                     raw[after + 7],
                 ]);
-                if current != dik {
+                if current != *dik {
                     raw[after + 4..after + 8].copy_from_slice(&dik.to_le_bytes());
                     changed = true;
                 }
@@ -794,6 +866,8 @@ fn patch_tasofro_key_region(raw: &mut [u8]) -> bool {
     changed
 }
 
+/// Forward writer, dormant since QA 2026-12-04.
+#[allow(dead_code)]
 fn patch_tasofro_system_dat(path: &Path) -> Result<bool, String> {
     let data = fs::read(path).map_err(|e| format!("Error leyendo {}: {}", path.display(), e))?;
     if data.len() < 5 {
@@ -821,13 +895,72 @@ fn patch_tasofro_system_dat(path: &Path) -> Result<bool, String> {
     Ok(true)
 }
 
-/// Rewrites the base-zero `key_assign@` table of a decompressed th145
-/// `Default.prf`. Indices 0–9 are:
-/// `0=W, 1=S, 2=A, 3=D, 4=J, 5=K, 6=L, 7=U, 8=I, 9=O`.
+/// Restores a TH15.5 `system.dat` whose `key@` region is exactly the modern
+/// launcher map. Any other content (factory or user) is left untouched.
+fn restore_tasofro_system_dat(
+    path: &Path,
+    factory: &[(&[u8], i32)],
+) -> Result<bool, String> {
+    let data = fs::read(path).map_err(|e| format!("Error leyendo {}: {}", path.display(), e))?;
+    if data.len() < 5 {
+        return Ok(false);
+    }
+    use std::io::{Read, Write};
+    let mut decoder = flate2::read::ZlibDecoder::new(&data[4..]);
+    let mut raw = Vec::new();
+    decoder
+        .read_to_end(&mut raw)
+        .map_err(|e| format!("system.dat corrupto: {}", e))?;
+    if !tasofro_key_region_matches(&raw, &TASOFRO_KEYS) {
+        return Ok(false);
+    }
+    if !patch_tasofro_key_region_with(&mut raw, factory) {
+        return Ok(false);
+    }
+    let mut encoder = flate2::write::ZlibEncoder::new(Vec::new(), flate2::Compression::default());
+    encoder
+        .write_all(&raw)
+        .map_err(|e| format!("Error comprimiendo system.dat: {}", e))?;
+    let compressed = encoder
+        .finish()
+        .map_err(|e| format!("Error comprimiendo system.dat: {}", e))?;
+    let mut out = (raw.len() as u32).to_le_bytes().to_vec();
+    out.extend_from_slice(&compressed);
+    fs::write(path, out).map_err(|e| format!("Error guardando {}: {}", path.display(), e))?;
+    Ok(true)
+}
+
+/// Restores a TH10.5 profile whose 12-i32 table is exactly the modern map
+/// written by the launcher. Factory or user profiles are left untouched.
+fn restore_th105_profile(path: &Path) -> Result<bool, String> {
+    let mut data =
+        fs::read(path).map_err(|e| format!("Error leyendo {}: {}", path.display(), e))?;
+    if data.len() < 0x30 {
+        return Ok(false);
+    }
+    let read = |data: &[u8], i: usize| {
+        u32::from_le_bytes([data[i], data[i + 1], data[i + 2], data[i + 3]])
+    };
+    for (index, value) in TH123_MODERN_KEYS.iter().enumerate() {
+        if read(&data, index * 4) != *value {
+            return Ok(false);
+        }
+    }
+    for (index, value) in TH105_FACTORY_KEYS.iter().enumerate() {
+        let offset = index * 4;
+        data[offset..offset + 4].copy_from_slice(&value.to_le_bytes());
+    }
+    fs::write(path, data).map_err(|e| format!("Error guardando {}: {}", path.display(), e))?;
+    Ok(true)
+}
+
+/// Restores the launcher-written modern `key_assign@` table of a decompressed
+/// th145 `Default.prf` back to factory. Indices 0–9 are:
+/// `0=Up, 1=Down, 2=Left, 3=Right, 4=Z, 5=X, 6=C, 7=A, 8=S, 9=D`.
 /// Entries 10+ and every other section are preserved byte for byte.
 ///
-/// Only the exact factory table or the exact modern table is accepted. Any
-/// other combination in indices 0–9 is treated as a user map and left alone.
+/// Forward patching is dormant (QA 2026-12-04): only the exact modern table is
+/// restored. Factory or any user combination is left alone.
 fn patch_th145_key_assign(raw: &mut [u8]) -> Result<bool, String> {
     const NAME: &[u8] = b"key_assign@";
     const FACTORY: [i32; 10] = [
@@ -895,15 +1028,15 @@ fn patch_th145_key_assign(raw: &mut [u8]) -> Result<bool, String> {
             raw[offset + 15],
         ]);
     }
-    if current == MODERN {
+    if current == FACTORY {
         return Ok(false);
     }
-    if current != FACTORY {
-        // User map: do not write anything.
+    if current != MODERN {
+        // User map (or already factory): do not write anything.
         return Ok(false);
     }
     let mut changed = false;
-    for (index, dik) in MODERN.iter().enumerate() {
+    for (index, dik) in FACTORY.iter().enumerate() {
         let offset = entries + index * 16 + 12;
         if raw[offset..offset + 4] != dik.to_le_bytes() {
             raw[offset..offset + 4].copy_from_slice(&dik.to_le_bytes());
@@ -984,6 +1117,8 @@ enum HeaderMode {
     Raw,
 }
 
+/// Forward writer for TH12.3/TH10.5 profiles, dormant since QA 2026-12-04.
+#[allow(dead_code)]
 fn patch_th123_profile(path: &Path) -> Result<bool, String> {
     let mut data =
         fs::read(path).map_err(|e| format!("Error leyendo {}: {}", path.display(), e))?;
@@ -1013,29 +1148,32 @@ fn patch_th123_profile(path: &Path) -> Result<bool, String> {
     Ok(changed)
 }
 
-/// Applies the modern WASD/JKL bindings to the native Tasofro input files.
+/// Applies factory restores to the native Tasofro input files. Forward
+/// patching is dormant since QA 2026-12-04: the fighting games must ship with
+/// their original keys until the Bloque B input-translation layer exists.
 pub fn apply_tasofro_keyboard(game_dir: &Path, game_id: &str) -> Result<(), String> {
     match game_id {
-        "th105" | "th123" => {
+        "th105" => {
             for name in ["profile1p.pf", "profile2p.pf", "Profile1P.dat", "Profile2P.dat"] {
                 let path = game_dir.join("profile").join(name);
                 if path.exists() {
-                    let _ = patch_th123_profile(&path)?;
+                    let _ = restore_th105_profile(&path)?;
                 }
             }
         }
-        "th135" | "th155" => {
+        "th123" => {
+            // Pending factory bytes: Oficial Games/Touhou 12.3 ships without
+            // profile1p.pf, so there is nothing verified to restore. Leave the
+            // current file untouched until QA provides the original profile.
+        }
+        "th135" => {
+            // Pending factory bytes: the official 13.5 zip has no system.dat.
+            // Leave the current file untouched instead of inventing a map.
+        }
+        "th155" => {
             let path = game_dir.join("system.dat");
             if path.exists() {
-                let _ = patch_tasofro_system_dat(&path)?;
-            } else if game_id == "th135" {
-                // The Manbow engine creates system.dat only after the player
-                // saves settings; seed the input section so the modern keys
-                // are active from the first launch.
-                let mut out = TH135_INPUT_SEED_RAW_LEN.to_le_bytes().to_vec();
-                out.extend_from_slice(&TH135_INPUT_SEED);
-                fs::write(&path, out)
-                    .map_err(|e| format!("Error guardando {}: {}", path.display(), e))?;
+                let _ = restore_tasofro_system_dat(&path, &TH155_FACTORY_KEYS)?;
             }
         }
         "th145" => {
@@ -1715,6 +1853,17 @@ Shot = 90, 74\nBomb = 88, 75\nFocus = 16, 76\n";
         data
     }
 
+    fn th075_modern_config() -> Vec<u8> {
+        let p2 = [0xffu32, 0xcb, 0xcd, 0xc8, 0xd0, 0x19, 0x91, 0x1a, 0x1b, 0x58];
+        let mut data = Vec::with_capacity(TH075_CFG_SIZE_REAL);
+        for value in TH075_MODERN_P1.iter().chain(p2.iter()) {
+            data.extend_from_slice(&value.to_le_bytes());
+        }
+        data.extend_from_slice(&[0x01, 0x01, 0x01, 0x00, 0x00, 0x00, 0x01, 0x00, 0x64, 0x64]);
+        assert_eq!(data.len(), TH075_CFG_SIZE_REAL);
+        data
+    }
+
     fn th145_test_raw() -> Vec<u8> {
         let mut raw = b"BEFORE-SECTION\x00\x01\x02\x03".to_vec();
         raw.extend_from_slice(
@@ -1731,6 +1880,35 @@ Shot = 90, 74\nBomb = 88, 75\nFocus = 16, 76\n";
         }
         raw.extend_from_slice(b"AFTER-SECTION");
         raw.resize(raw.len() + 32, 0xaa);
+        raw
+    }
+
+    fn th145_modern_raw() -> Vec<u8> {
+        let mut raw = th145_test_raw();
+        for (index, value) in [
+            DIK_W, DIK_S, DIK_A, DIK_D, DIK_J, DIK_K, DIK_L, DIK_U, DIK_I, DIK_O,
+        ]
+        .iter()
+        .enumerate()
+        {
+            th145_set_value(&mut raw, index, *value);
+        }
+        raw
+    }
+
+    /// Modern (launcher-written) key@ map, used to exercise the self-heal.
+    fn tasofro_modern_raw() -> Vec<u8> {
+        let mut raw = tasofro_test_raw();
+        for (name, dik) in TASOFRO_KEYS {
+            let mut pos = 0;
+            while let Some(found) = find_bytes(&raw, name, pos, raw.len()) {
+                let after = found + name.len();
+                if raw[after..after + 4] == [0x02, 0x00, 0x00, 0x05] {
+                    raw[after + 4..after + 8].copy_from_slice(&dik.to_le_bytes());
+                }
+                pos = after;
+            }
+        }
         raw
     }
 
@@ -1760,92 +1938,67 @@ Shot = 90, 74\nBomb = 88, 75\nFocus = 16, 76\n";
     }
 
     #[test]
-    fn test_th123_profile_gets_modern_dik_keys() {
-        let dir = temp_game_dir("th123_modern");
+    fn test_th123_profile_is_untouched_pending_factory_bytes() {
+        let dir = temp_game_dir("th123_pending");
         std::fs::create_dir_all(dir.join("profile")).unwrap();
         let mut pf = vec![0u8; 0x30];
-        let legacy: [u32; 12] = [
-            0xff, 0xc8, 0xd0, 0xcb, 0xcd, 0x2c, 0x2d, 0x2e, 0x1e, 0x1f, 0x20, 0x10,
-        ];
-        for (i, v) in legacy.iter().enumerate() {
+        for (i, v) in TH123_MODERN_KEYS.iter().enumerate() {
             pf[i * 4..i * 4 + 4].copy_from_slice(&v.to_le_bytes());
         }
         std::fs::write(dir.join("profile/profile1p.pf"), &pf).unwrap();
+        std::fs::write(dir.join("profile/profile2p.pf"), &pf).unwrap();
 
         apply_tasofro_keyboard(&dir, "th123").unwrap();
 
-        let patched = std::fs::read(dir.join("profile/profile1p.pf")).unwrap();
-        let read = |i: usize| {
-            u32::from_le_bytes(patched[i * 4..i * 4 + 4].try_into().unwrap())
-        };
-        assert_eq!(read(0), 0xff);
-        assert_eq!(read(1), DIK_W as u32, "up = W");
-        assert_eq!(read(2), DIK_S as u32, "down = S");
-        assert_eq!(read(3), DIK_A as u32, "left = A");
-        assert_eq!(read(4), DIK_D as u32, "right = D");
-        assert_eq!(read(5), DIK_J as u32, "shot = J");
-        assert_eq!(read(6), DIK_K as u32, "bomb = K");
-        assert_eq!(read(7), DIK_L as u32, "special = L");
+        assert_eq!(std::fs::read(dir.join("profile/profile1p.pf")).unwrap(), pf);
+        assert_eq!(std::fs::read(dir.join("profile/profile2p.pf")).unwrap(), pf);
         let _ = std::fs::remove_dir_all(&dir);
     }
 
     #[test]
-    fn test_th135_seeds_system_dat_with_modern_keys() {
-        let dir = temp_game_dir("th135_seed");
+    fn test_th135_is_untouched_pending_factory_bytes() {
+        let dir = temp_game_dir("th135_pending");
         apply_tasofro_keyboard(&dir, "th135").unwrap();
-        let raw = read_system_dat(&dir.join("system.dat"));
-        assert_eq!(raw.len(), TH135_INPUT_SEED_RAW_LEN as usize);
-        // Both P1 and P2 key@ elements must carry the modern scancodes.
-        for (name, expected) in [
-            ("right", DIK_D),
-            ("down", DIK_S),
-            ("left", DIK_A),
-            ("up", DIK_W),
-            ("b0", DIK_J),
-            ("b1", DIK_K),
-            ("b2", DIK_L),
-        ] {
-            // Skip the pad@ table, which legitimately keeps gamepad codes.
-            let key_section = find_bytes(&raw, b"\x03\x00\x00\x00key", 0, raw.len()).unwrap();
-            let end = (key_section + 0x260).min(raw.len());
-            let mut pos = key_section;
-            let mut seen = 0;
-            while let Some(found) = find_bytes(&raw, name.as_bytes(), pos, end) {
-                let after = found + name.len();
-                if raw[after..after + 4] == [0x02, 0x00, 0x00, 0x05] {
-                    let value = i32::from_le_bytes(raw[after + 4..after + 8].try_into().unwrap());
-                    assert_eq!(value, expected, "{}", name);
-                    seen += 1;
-                }
-                pos = after;
-            }
-            assert_eq!(seen, 2, "{} must be patched for P1 and P2", name);
-        }
+        assert!(
+            !dir.join("system.dat").exists(),
+            "th135 must not seed a system.dat while factory bytes are pending"
+        );
+
+        let raw = tasofro_modern_raw();
+        write_system_dat(&dir.join("system.dat"), &raw);
+        apply_tasofro_keyboard(&dir, "th135").unwrap();
+        assert_eq!(read_system_dat(&dir.join("system.dat")), raw);
         let _ = std::fs::remove_dir_all(&dir);
     }
 
     #[test]
-    fn test_th155_existing_system_dat_is_patched_not_truncated() {
-        let dir = temp_game_dir("th155_patch");
-        let raw = tasofro_test_raw();
+    fn test_th155_modern_system_dat_is_restored_to_factory() {
+        let dir = temp_game_dir("th155_restore");
+        let raw = tasofro_modern_raw();
         write_system_dat(&dir.join("system.dat"), &raw);
 
         apply_tasofro_keyboard(&dir, "th155").unwrap();
 
         let patched = read_system_dat(&dir.join("system.dat"));
         assert_eq!(patched.len(), raw.len(), "system.dat must keep its size");
-        for (name, expected) in [
-            ("right", DIK_D),
-            ("up", DIK_W),
-            ("b0", DIK_J),
-            ("b1", DIK_K),
-            ("b2", DIK_L),
-        ] {
-            let found = find_bytes(&patched, name.as_bytes(), 0, patched.len()).unwrap();
+        for (name, expected) in TH155_FACTORY_KEYS {
+            let found = find_bytes(&patched, name, 0, patched.len()).unwrap();
             let after = found + name.len();
             let value = i32::from_le_bytes(patched[after + 4..after + 8].try_into().unwrap());
-            assert_eq!(value, expected, "{}", name);
+            assert_eq!(value, expected, "{}", String::from_utf8_lossy(name));
         }
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn test_th155_factory_system_dat_is_noop() {
+        let dir = temp_game_dir("th155_factory_noop");
+        let raw = tasofro_test_raw();
+        write_system_dat(&dir.join("system.dat"), &raw);
+
+        apply_tasofro_keyboard(&dir, "th155").unwrap();
+
+        assert_eq!(read_system_dat(&dir.join("system.dat")), raw);
         let _ = std::fs::remove_dir_all(&dir);
     }
 
@@ -1878,14 +2031,11 @@ Shot = 90, 74\nBomb = 88, 75\nFocus = 16, 76\nCharge = 67, 85\n";
     }
 
     #[test]
-    fn test_th105_profile_gets_modern_dik_keys() {
-        let dir = temp_game_dir("th105_modern");
+    fn test_th105_modern_profile_is_restored_to_factory() {
+        let dir = temp_game_dir("th105_restore");
         std::fs::create_dir_all(dir.join("profile")).unwrap();
-        let mut pf = vec![0u8; 0x30];
-        let legacy: [u32; 12] = [
-            0xff, 0xc8, 0xd0, 0xcb, 0xcd, 0x2c, 0x2d, 0x2e, 0x1e, 0x1f, 0x20, 0x10,
-        ];
-        for (i, v) in legacy.iter().enumerate() {
+        let mut pf = vec![0xa5u8; 0x30];
+        for (i, v) in TH123_MODERN_KEYS.iter().enumerate() {
             pf[i * 4..i * 4 + 4].copy_from_slice(&v.to_le_bytes());
         }
         std::fs::write(dir.join("profile/Profile1P.dat"), &pf).unwrap();
@@ -1896,14 +2046,26 @@ Shot = 90, 74\nBomb = 88, 75\nFocus = 16, 76\nCharge = 67, 85\n";
         let read = |i: usize| {
             u32::from_le_bytes(patched[i * 4..i * 4 + 4].try_into().unwrap())
         };
-        assert_eq!(read(0), 0xff);
-        assert_eq!(read(1), DIK_W as u32, "up = W");
-        assert_eq!(read(2), DIK_S as u32, "down = S");
-        assert_eq!(read(3), DIK_A as u32, "left = A");
-        assert_eq!(read(4), DIK_D as u32, "right = D");
-        assert_eq!(read(5), DIK_J as u32, "shot = J");
-        assert_eq!(read(6), DIK_K as u32, "bomb = K");
-        assert_eq!(read(7), DIK_L as u32, "special = L");
+        for (index, expected) in TH105_FACTORY_KEYS.iter().enumerate() {
+            assert_eq!(read(index), *expected, "factory slot {}", index);
+        }
+        assert_eq!(&patched[48..], &pf[48..], "bytes after the 12-i32 table stay");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn test_th105_factory_profile_is_noop() {
+        let dir = temp_game_dir("th105_factory_noop");
+        std::fs::create_dir_all(dir.join("profile")).unwrap();
+        let mut pf = vec![0u8; 0x30];
+        for (i, v) in TH105_FACTORY_KEYS.iter().enumerate() {
+            pf[i * 4..i * 4 + 4].copy_from_slice(&v.to_le_bytes());
+        }
+        std::fs::write(dir.join("profile/Profile1P.dat"), &pf).unwrap();
+
+        apply_tasofro_keyboard(&dir, "th105").unwrap();
+
+        assert_eq!(std::fs::read(dir.join("profile/Profile1P.dat")).unwrap(), pf);
         let _ = std::fs::remove_dir_all(&dir);
     }
 
@@ -1970,45 +2132,28 @@ Shot = 90, 74\nBomb = 88, 75\nFocus = 16, 76\nCharge = 67, 85\n";
     }
 
     #[test]
-    fn test_th075_real_90_byte_config_patches_p1_only() {
-        let dir = temp_game_dir("th075_real_90");
+    fn test_th075_real_90_byte_factory_is_noop() {
+        let dir = temp_game_dir("th075_real_factory");
         let original = th075_real_config();
         std::fs::write(dir.join("config.ini"), &original).unwrap();
 
-        apply_th075_keyboard(&dir).unwrap();
+        let changed = patch_th075_config_ini(&dir.join("config.ini")).unwrap();
 
-        let patched = std::fs::read(dir.join("config.ini")).unwrap();
-        assert_eq!(patched.len(), TH075_CFG_SIZE_REAL);
-        let read = |i: usize| {
-            u32::from_le_bytes(patched[i * 4..i * 4 + 4].try_into().unwrap())
-        };
-        let expected_p1 = [
-            TH075_MARKER,
-            DIK_W as u32,
-            DIK_S as u32,
-            DIK_A as u32,
-            DIK_D as u32,
-            DIK_J as u32,
-            DIK_K as u32,
-            DIK_L as u32,
-            DIK_PAUSE as u32,
-            0x57,
-        ];
-        for (index, expected) in expected_p1.iter().enumerate() {
-            assert_eq!(read(index), *expected, "P1 slot {}", index);
-        }
-        assert_eq!(&patched[40..80], &original[40..80], "P2 block must be intact");
-        assert_eq!(&patched[80..90], &original[80..90], "options must be intact");
+        assert!(!changed, "factory 90-byte config must not be touched");
+        assert_eq!(std::fs::read(dir.join("config.ini")).unwrap(), original);
         let _ = std::fs::remove_dir_all(&dir);
     }
 
     #[test]
-    fn test_th075_real_90_byte_config_is_idempotent() {
-        let dir = temp_game_dir("th075_real_idempotent");
-        std::fs::write(dir.join("config.ini"), th075_real_config()).unwrap();
+    fn test_th075_real_90_byte_modern_is_restored_and_idempotent() {
+        let dir = temp_game_dir("th075_real_restore");
+        let factory = th075_real_config();
+        std::fs::write(dir.join("config.ini"), th075_modern_config()).unwrap();
 
         apply_th075_keyboard(&dir).unwrap();
         let first = std::fs::read(dir.join("config.ini")).unwrap();
+        assert_eq!(first, factory, "modern P1 must be restored to factory");
+
         let changed_again = patch_th075_config_ini(&dir.join("config.ini")).unwrap();
         let second = std::fs::read(dir.join("config.ini")).unwrap();
 
@@ -2048,43 +2193,30 @@ Shot = 90, 74\nBomb = 88, 75\nFocus = 16, 76\nCharge = 67, 85\n";
     }
 
     #[test]
-    fn test_th145_profile_patches_key_assign_base_zero() {
-        let dir = temp_game_dir("th145_profile");
+    fn test_th145_profile_factory_is_noop() {
+        let dir = temp_game_dir("th145_profile_factory");
         std::fs::create_dir_all(dir.join("profile")).unwrap();
         let original = th145_test_raw();
         write_system_dat(&dir.join("profile/Default.prf"), &original);
 
         apply_tasofro_keyboard(&dir, "th145").unwrap();
 
+        assert_eq!(read_system_dat(&dir.join("profile/Default.prf")), original);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn test_th145_profile_modern_is_restored_to_factory() {
+        let dir = temp_game_dir("th145_profile_restore");
+        std::fs::create_dir_all(dir.join("profile")).unwrap();
+        let factory = th145_test_raw();
+        let modern = th145_modern_raw();
+        write_system_dat(&dir.join("profile/Default.prf"), &modern);
+
+        apply_tasofro_keyboard(&dir, "th145").unwrap();
+
         let patched = read_system_dat(&dir.join("profile/Default.prf"));
-        assert_eq!(patched.len(), original.len());
-        let expected = [
-            DIK_W, DIK_S, DIK_A, DIK_D, DIK_J, DIK_K, DIK_L, DIK_U, DIK_I, DIK_O,
-        ];
-        for (index, value) in expected.iter().enumerate() {
-            assert_eq!(
-                th145_key_assign_value(&patched, index),
-                *value,
-                "key_assign@ index {}",
-                index
-            );
-        }
-        for (index, value) in [1, -1, -1, -1, -1].iter().enumerate() {
-            assert_eq!(
-                th145_key_assign_value(&patched, 10 + index),
-                *value,
-                "key_assign@ slot {} must be preserved",
-                10 + index
-            );
-        }
-        let name = find_bytes(&patched, b"key_assign@", 0, patched.len()).unwrap();
-        let entries = name + b"key_assign@".len() + 7;
-        assert_eq!(&patched[..entries], &original[..entries], "prefix must be intact");
-        assert_eq!(
-            &patched[entries + 160..],
-            &original[entries + 160..],
-            "suffix and slots 10+ must be intact"
-        );
+        assert_eq!(patched, factory, "modern key_assign@ must be restored");
         let _ = std::fs::remove_dir_all(&dir);
     }
 
@@ -2113,7 +2245,7 @@ Shot = 90, 74\nBomb = 88, 75\nFocus = 16, 76\nCharge = 67, 85\n";
         let dir = temp_game_dir("th145_profile_compressed_header");
         std::fs::create_dir_all(dir.join("profile")).unwrap();
         let path = dir.join("profile/Default.prf");
-        let raw = th145_test_raw();
+        let raw = th145_modern_raw();
         let mut encoder =
             flate2::write::ZlibEncoder::new(Vec::new(), flate2::Compression::default());
         encoder.write_all(&raw).unwrap();
@@ -2133,7 +2265,7 @@ Shot = 90, 74\nBomb = 88, 75\nFocus = 16, 76\nCharge = 67, 85\n";
         );
         let patched_raw = read_system_dat(&path);
         for (index, value) in [
-            DIK_W, DIK_S, DIK_A, DIK_D, DIK_J, DIK_K, DIK_L, DIK_U, DIK_I, DIK_O,
+            0xc8, 0xd0, 0xcb, 0xcd, 0x2c, 0x2d, 0x2e, 0x1e, 0x1f, 0x20,
         ]
         .iter()
         .enumerate()
@@ -2148,7 +2280,7 @@ Shot = 90, 74\nBomb = 88, 75\nFocus = 16, 76\nCharge = 67, 85\n";
         let dir = temp_game_dir("th145_profile_raw_header");
         std::fs::create_dir_all(dir.join("profile")).unwrap();
         let path = dir.join("profile/Default.prf");
-        let raw = th145_test_raw();
+        let raw = th145_modern_raw();
         write_system_dat(&path, &raw);
 
         apply_tasofro_keyboard(&dir, "th145").unwrap();
@@ -2161,7 +2293,7 @@ Shot = 90, 74\nBomb = 88, 75\nFocus = 16, 76\nCharge = 67, 85\n";
             "raw-length header convention must be preserved"
         );
         let patched_raw = read_system_dat(&path);
-        assert_eq!(th145_key_assign_value(&patched_raw, 0), DIK_W);
+        assert_eq!(th145_key_assign_value(&patched_raw, 0), 0xc8);
         let _ = std::fs::remove_dir_all(&dir);
     }
 
@@ -2213,7 +2345,7 @@ Shot = 90, 74\nBomb = 88, 75\nFocus = 16, 76\nCharge = 67, 85\n";
         let dir = temp_game_dir("th145_profile_idempotent");
         std::fs::create_dir_all(dir.join("profile")).unwrap();
         let path = dir.join("profile/Default.prf");
-        write_system_dat(&path, &th145_test_raw());
+        write_system_dat(&path, &th145_modern_raw());
 
         apply_tasofro_keyboard(&dir, "th145").unwrap();
         let first = std::fs::read(&path).unwrap();

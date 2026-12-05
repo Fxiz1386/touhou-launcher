@@ -76,30 +76,50 @@ const TH19_ACTIONS: &[(&str, &str)] = &[
     ("Foco", "Shift"),
 ];
 
-/// TH07.5 native config.ini: WASD + J/K/L, Pause for the menu. P2 keeps its
-/// factory arrow layout.
+/// Every fighting row carries the same pending note until Bloque B provides
+/// real coexistence between modern and factory keys.
+const FIGHTING_NOTE: (&str, &str) = (
+    "Nota",
+    "Controles modernos pendientes de la capa de coexistencia (Bloque B)",
+);
+
+/// TH07.5 IaMP: factory keyboard is fixed (arrows + Z/X/C/V). The readme does
+/// not document friendly labels, so only the raw keys are shown.
 const TH075_ACTIONS: &[(&str, &str)] = &[
-    ("Disparo", "J"),
-    ("Bomba", "K"),
-    ("Especial", "L"),
-    ("Menú", "tecla Pausa"),
-    ("Nota", "P2 conserva flechas nativas"),
+    ("Teclas de fábrica", "Z / X / C / V"),
+    FIGHTING_NOTE,
 ];
 
-/// TH10.5 / TH12.3 native profile (12 i32): WASD, J/K/L, U/I/O, focus Shift.
+/// TH10.5 / TH12.3 factory profile: arrows + Z/X/C/A/S/D. The staging readme
+/// is a changelog without control labels, so only the raw keys are shown.
 const TH105_ACTIONS: &[(&str, &str)] = &[
-    ("Disparo", "J"),
-    ("Bomba", "K"),
-    ("Carga/Especial", "L"),
-    ("Extras", "U / I / O"),
-    ("Foco", "Shift"),
+    ("Teclas de fábrica", "Z / X / C / A / S / D"),
+    FIGHTING_NOTE,
 ];
 
-/// TH13.5 / TH15.5 `input/key@`: WASD + b0..b4 on J/K/L/U/I.
-const TH135_ACTIONS: &[(&str, &str)] = &[("Ataques", "J / K / L / U / I")];
+/// TH13.5 currently keeps the modern map because no verified factory
+/// `system.dat` was found in the official distribution.
+const TH135_ACTIONS: &[(&str, &str)] = &[
+    ("Ataques", "J / K / L / U / I"),
+    FIGHTING_NOTE,
+];
 
-/// TH14.5 `Default.prf::key_assign@`: WASD + J/K/L/U/I/O.
-const TH145_ACTIONS: &[(&str, &str)] = &[("Ataques", "J / K / L / U / I / O")];
+/// TH14.5 factory gameplay keys (menus stay hardcoded on arrows/Z/X/C).
+const TH145_ACTIONS: &[(&str, &str)] = &[
+    ("Golpe", "Z"),
+    ("Disparo", "X"),
+    ("Especial", "C"),
+    ("Carta", "A"),
+    ("Dash/Vuelo", "S"),
+    ("Pausa", "Esc"),
+    FIGHTING_NOTE,
+];
+
+/// TH15.5 factory `key@` values measured from the original 7z.
+const TH155_ACTIONS: &[(&str, &str)] = &[
+    ("Teclas de fábrica", "Z / X / C / A / S"),
+    FIGHTING_NOTE,
+];
 
 /// TH17.5 has no effective patch yet: show the native keyboard layout.
 const TH175_ACTIONS: &[(&str, &str)] = &[
@@ -141,12 +161,12 @@ static TABLE: &[(&str, GameControls)] = &[
     ("th165", GameControls { movement: STANDARD_MOVEMENT, actions: TH165_ACTIONS }),
     ("th185", GameControls { movement: STANDARD_MOVEMENT, actions: TH185_ACTIONS }),
     // Fighting / action (Tasofro)
-    ("th075", GameControls { movement: "W/A/S/D", actions: TH075_ACTIONS }),
-    ("th105", GameControls { movement: "W/A/S/D", actions: TH105_ACTIONS }),
-    ("th123", GameControls { movement: "W/A/S/D", actions: TH105_ACTIONS }),
+    ("th075", GameControls { movement: "Flechas", actions: TH075_ACTIONS }),
+    ("th105", GameControls { movement: "Flechas", actions: TH105_ACTIONS }),
+    ("th123", GameControls { movement: "Flechas", actions: TH105_ACTIONS }),
     ("th135", GameControls { movement: "W/A/S/D", actions: TH135_ACTIONS }),
-    ("th145", GameControls { movement: "W/A/S/D", actions: TH145_ACTIONS }),
-    ("th155", GameControls { movement: "W/A/S/D", actions: TH135_ACTIONS }),
+    ("th145", GameControls { movement: "Flechas", actions: TH145_ACTIONS }),
+    ("th155", GameControls { movement: "Flechas", actions: TH155_ACTIONS }),
     ("th175", GameControls { movement: "Flechas", actions: TH175_ACTIONS }),
 ];
 
@@ -173,6 +193,33 @@ mod tests {
             );
         }
         assert_eq!(GAMES.len(), 33, "el catálogo debe tener 33 entregas");
+    }
+
+    #[test]
+    fn fighting_rows_reflect_factory_or_pending_state() {
+        let expected = [
+            ("th075", "Flechas", "Teclas de fábrica", "Z / X / C / V"),
+            ("th105", "Flechas", "Teclas de fábrica", "Z / X / C / A / S / D"),
+            ("th123", "Flechas", "Teclas de fábrica", "Z / X / C / A / S / D"),
+            ("th135", "W/A/S/D", "Ataques", "J / K / L / U / I"),
+            ("th145", "Flechas", "Golpe", "Z"),
+            ("th155", "Flechas", "Teclas de fábrica", "Z / X / C / A / S"),
+        ];
+        for (id, movement, action, keys) in expected {
+            let controls = controls_for(id).expect("fila de lucha");
+            assert_eq!(controls.movement, movement, "{id} movement");
+            assert!(
+                controls.actions.iter().any(|(name, value)| *name == action && *value == keys),
+                "{id} no muestra {action} = {keys}: {:?}",
+                controls.actions
+            );
+            assert!(
+                controls.actions.iter().any(|(name, value)| *name == "Nota"
+                    && *value == FIGHTING_NOTE.1),
+                "{id} no tiene la nota de coexistencia"
+            );
+        }
+        assert_eq!(TH175_ACTIONS.last().copied(), Some(("Nota", "Mapeo moderno pendiente de QA")));
     }
 
     #[test]
