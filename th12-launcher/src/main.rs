@@ -2,6 +2,7 @@ slint::include_modules!();
 
 mod bundle;
 mod config;
+mod controls;
 mod core;
 mod installer;
 mod models;
@@ -162,7 +163,7 @@ fn run_cli(args: &[String]) -> Result<(), slint::PlatformError> {
                     }
                 }
 
-                list.push(serde_json::json!({
+                let mut entry = serde_json::json!({
                     "id": def.id,
                     "title": def.title,
                     "subtitle": def.subtitle,
@@ -183,7 +184,28 @@ fn run_cli(args: &[String]) -> Result<(), slint::PlatformError> {
                     "play_time_minutes": stats.play_time_seconds / 60,
                     "high_score": stats.high_score,
                     "last_played": stats.last_played,
-                }));
+                });
+                // Additive field: older GUI builds simply ignore it. If a title
+                // ever lacks a controls entry, the key is omitted entirely.
+                if let (Some(controls), Some(obj)) =
+                    (controls::controls_for(def.id), entry.as_object_mut())
+                {
+                    obj.insert(
+                        "controls".to_string(),
+                        serde_json::json!({
+                            "movement": controls.movement,
+                            "actions": controls
+                                .actions
+                                .iter()
+                                .map(|(name, keys)| serde_json::json!({
+                                    "name": name,
+                                    "keys": keys,
+                                }))
+                                .collect::<Vec<_>>(),
+                        }),
+                    );
+                }
+                list.push(entry);
             }
             if settings_dirty {
                 let _ = settings.save(&settings_path);
