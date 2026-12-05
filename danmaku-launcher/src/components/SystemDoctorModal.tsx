@@ -55,6 +55,8 @@ export default function SystemDoctorModal({
   const [confirming, setConfirming] = useState(false);
   const [repairing, setRepairing] = useState(false);
   const repairingRef = useRef(false);
+  // Evita preparar el plan más de una vez por apertura en primera ejecución.
+  const autoPreparedRef = useRef(false);
   const [repairResult, setRepairResult] = useState<RepairResult | null>(null);
   const [repairError, setRepairError] = useState<string | null>(null);
 
@@ -82,28 +84,9 @@ export default function SystemDoctorModal({
     }
   }, []);
 
-  // Al abrir, pedimos un diagnóstico fresco y limpiamos el estado de reparación.
-  useEffect(() => {
-    if (!isOpen) return;
-    setRepairPlan(null);
-    setPlanError(null);
-    setRepairResult(null);
-    setRepairError(null);
-    setConfirming(false);
-    loadDoctor();
-  }, [isOpen, loadDoctor]);
-
-  // Cierre accesible con Escape.
-  useEffect(() => {
-    if (!isOpen) return;
-    const handleKeyDown = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') onClose();
-    };
-    window.addEventListener('keydown', handleKeyDown);
-    return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [isOpen, onClose]);
-
-  const prepareRepair = async () => {
+  // Solo consulta `cli repair` y muestra las acciones previstas: no instala
+  // nada por sí mismo. Se reutiliza al pulsar el botón y en primera ejecución.
+  const prepareRepair = useCallback(async () => {
     setPlanLoading(true);
     setPlanError(null);
     setRepairResult(null);
@@ -127,7 +110,37 @@ export default function SystemDoctorModal({
     } finally {
       setPlanLoading(false);
     }
-  };
+  }, []);
+
+  // Al abrir, pedimos un diagnóstico fresco y limpiamos el estado de reparación.
+  // En la primera ejecución preparamos el plan automáticamente una sola vez por
+  // apertura, para que el usuario vea el botón de instalación sin pasos extra.
+  useEffect(() => {
+    if (!isOpen) {
+      autoPreparedRef.current = false;
+      return;
+    }
+    setRepairPlan(null);
+    setPlanError(null);
+    setRepairResult(null);
+    setRepairError(null);
+    setConfirming(false);
+    loadDoctor();
+    if (firstRun && !autoPreparedRef.current) {
+      autoPreparedRef.current = true;
+      void prepareRepair();
+    }
+  }, [isOpen, firstRun, loadDoctor, prepareRepair]);
+
+  // Cierre accesible con Escape.
+  useEffect(() => {
+    if (!isOpen) return;
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') onClose();
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [isOpen, onClose]);
 
   const executeRepair = async () => {
     // Guard síncrono: `setRepairing` no aplica hasta el siguiente render, así
@@ -220,7 +233,7 @@ export default function SystemDoctorModal({
                 <p className="mt-1 text-[11px] leading-relaxed text-neutral-300">
                   Este diagnóstico solo comprueba dependencias, Wine y D3DX11; no instala
                   nada automáticamente. Se pedirá permiso de administrador únicamente si
-                  pulsás «Preparar reparación» y luego confirmás «Sí, reparar ahora».
+                  pulsás «Instalar todo lo necesario» y luego confirmás «Sí, reparar ahora».
                 </p>
               </div>
             </div>
@@ -242,6 +255,18 @@ export default function SystemDoctorModal({
               <p className="mt-1 break-all font-mono text-[11px] text-rose-200/90">
                 {doctorError}
               </p>
+            </div>
+          )}
+
+          {/* Independiente del diagnóstico: si `cli doctor` y `cli repair` fallan
+              a la vez, el error del plan también debe quedar visible. */}
+          {planError && (
+            <div className="rounded-xl border border-rose-500/40 bg-rose-950/30 p-4 text-rose-200">
+              <div className="flex items-center gap-2 font-semibold text-rose-300">
+                <AlertCircle className="h-4 w-4" />
+                <span>No se pudo preparar el plan</span>
+              </div>
+              <p className="mt-1 break-all font-mono text-[11px]">{planError}</p>
             </div>
           )}
 
@@ -382,20 +407,15 @@ export default function SystemDoctorModal({
                   muestra las acciones previstas. No modifica el sistema.
                 </p>
 
-                {planError && (
-                  <div className="rounded-xl border border-rose-500/40 bg-rose-950/30 p-3.5 text-rose-200">
-                    <div className="flex items-center gap-2 font-semibold text-rose-300">
-                      <AlertCircle className="h-4 w-4" />
-                      <span>No se pudo preparar el plan</span>
-                    </div>
-                    <p className="mt-1 break-all font-mono text-[11px]">{planError}</p>
-                  </div>
-                )}
-
                 {repairPlan && !hasActions && (
-                  <div className="flex items-center gap-2 rounded-xl border border-emerald-500/40 bg-emerald-950/20 p-3.5 text-emerald-200">
-                    <CheckCircle2 className="h-4 w-4 text-emerald-400" />
-                    <span>No hay acciones de reparación pendientes.</span>
+                  <div className="flex items-start gap-2 rounded-xl border border-emerald-500/40 bg-emerald-950/20 p-3.5 text-emerald-200">
+                    <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-emerald-400" />
+                    <div>
+                      <p className="font-semibold">Todo listo para jugar</p>
+                      <p className="text-[11px] text-emerald-200/80">
+                        No hay acciones de reparación pendientes.
+                      </p>
+                    </div>
                   </div>
                 )}
 
@@ -589,11 +609,13 @@ export default function SystemDoctorModal({
             {repairPlan && hasActions && availableActions.length > 0 && !confirming && !repairing && (
               <button
                 onClick={() => setConfirming(true)}
-                aria-label="Preparar y ejecutar la reparación del sistema"
-                className="flex items-center gap-1.5 rounded-lg bg-rose-600 px-4 py-2 text-xs font-semibold text-white shadow transition-all hover:bg-rose-500"
+                aria-label={firstRun ? 'Instalar todo lo necesario' : 'Reparar ahora'}
+                className={`flex items-center gap-1.5 rounded-lg bg-rose-600 font-semibold text-white shadow transition-all hover:bg-rose-500 ${
+                  firstRun ? 'px-5 py-3 text-sm' : 'px-4 py-2 text-xs'
+                }`}
               >
-                <Play className="h-3.5 w-3.5 fill-current" />
-                <span>Reparar ahora</span>
+                <Play className={firstRun ? 'h-4 w-4 fill-current' : 'h-3.5 w-3.5 fill-current'} />
+                <span>{firstRun ? 'Instalar todo lo necesario' : 'Reparar ahora'}</span>
               </button>
             )}
             {repairPlan && hasActions && availableActions.length === 0 && (
