@@ -270,6 +270,42 @@ test('mergeBackendStatus lets backend installed status win over localStorage', (
   assert.equal(merged[1].playTimeMinutes, 12);
 });
 
+test('mergeBackendStatus propagates controls from the backend', () => {
+  const controls = {
+    movement: 'Flechas o W/A/S/D',
+    actions: [
+      { name: 'Disparo', keys: 'Z o J' },
+      { name: 'Bomba', keys: 'X o K' },
+      { name: 'Foco', keys: 'Shift o L' },
+    ],
+  };
+  const backend: BackendGameStatus[] = [
+    {
+      id: 'th06',
+      title: 'TH06',
+      subtitle: '',
+      era: 'DirectX 8 (2002)',
+      installed: true,
+      path: '/tmp/games/th06',
+      has_spanish: false,
+      has_english: true,
+      has_japanese: true,
+      display_mode: 'fullscreen_fsr',
+      language: 'en',
+      color_32bit: true,
+      fps_60: true,
+      bgm_volume: 100,
+      se_volume: 100,
+      pad_deadzone: 600,
+      controls,
+    },
+  ];
+  const cached: TouhouGame[] = [{ ...mockGames[0], id: 'th06', controls: undefined }];
+
+  const merged = mergeBackendStatus(cached, backend);
+  assert.deepEqual(merged[0].controls, controls);
+});
+
 test('filterGames matches spinoff era under fighting & spin-offs filter', () => {
   const spinoffGame: TouhouGame = {
     ...mockGames[0],

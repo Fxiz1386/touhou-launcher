@@ -52,6 +52,11 @@ export interface GameConfig {
   padDeadzone?: number;
 }
 
+export interface GameControlsInfo {
+  movement: string;
+  actions: { name: string; keys: string }[];
+}
+
 export interface TouhouGame {
   id: string;
   code: string; // e.g. "TH06", "TH07"
@@ -79,6 +84,8 @@ export interface TouhouGame {
   replays: GameReplay[];
   config: GameConfig;
   isFavorite: boolean;
+  /** Mapa de controles efectivo, provisto por el backend. */
+  controls?: GameControlsInfo;
 }
 
 export interface RustIpcLog {
@@ -111,6 +118,7 @@ export interface BackendGameStatus {
   play_time_seconds?: number;
   high_score?: number;
   last_played?: string | null;
+  controls?: GameControlsInfo;
 }
 
 export interface BackendDetectedZip {

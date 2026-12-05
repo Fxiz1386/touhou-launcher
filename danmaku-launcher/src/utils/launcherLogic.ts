@@ -126,6 +126,7 @@ export function mergeBackendStatus(
       playTimeMinutes: found.play_time_minutes ?? game.playTimeMinutes,
       highScore: found.high_score ?? game.highScore,
       lastPlayed: found.last_played ?? game.lastPlayed,
+      controls: found.controls ?? game.controls,
       config: {
         ...game.config,
         displayMode: found.display_mode,
