@@ -314,9 +314,10 @@ confirma que el launcher no lo pisa.
   parcial: `J/K/L` sí ejecutaron los tres ataques (índices 5–7 confirmados), `W/S/D` no
   hicieron nada visible, `A` hizo saltar (índice 3 ≈ arriba/salto) y las flechas murieron
   porque el bloque 1 era el teclado real de P1. PCGamingWiki documenta que las teclas de
-  IaMP están fijas de fábrica (flechas + `Z/X/C`; `V` = botón D según Touhou Wiki) y su
-  `config.exe` es una aplicación de 16 bits que falla en Wine. **No vale la pena
-  descifrar el formato**: la coexistencia se resolverá por traducción de entrada.
+  IaMP están fijas de fábrica (flechas + `Z/X/C`; `V` = botón D según Touhou Wiki).
+  `config.exe` es un ejecutable PE32 (i386) y **no se verificó su funcionamiento en
+  Wine**. Por eso no se sigue descifrando el formato: la coexistencia se resolverá por
+  traducción de entrada.
 - **th145 (ULiL):** el gameplay sí leyó el perfil parcheado (`WASD` + `J/K/L` funcionaron),
   pero menús y diálogos usan teclas **hardcodeadas** flechas/`Z/X/C`. Confirmado por los
   strings oficiales del juego (Touhou Patch Center):
