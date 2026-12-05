@@ -345,7 +345,8 @@ confirma que el launcher no lo pisa.
     cola: `01 00 01 00 00 00 01 00 64 64`.
   - El `config.ini` del repack (SHA-256 `b9d92897…`, idéntico al ZIP original) era un
     remapeo **injugable**: con este layout decodifica
-    Left=`G`, Right=`J`, Up=`Y`, Down=`N`, A=`M`, B=`W`, C=`O`, D=`D`, Pause=`F12`.
+    Left=`G`, Right=`J`, Up=`Y`, Down=`N`, A=`M`, B=`W`, C=`O`, D=`D`, Pause=`F11`
+    (`0x57 = F11`; `F12` es `0x58` y aparece en P2).
   - **Remedio documentado:** ejecutar una vez el `config_e.exe` del propio juego y asignar
     las teclas; escribe un `config.ini` válido. El launcher ya no toca ese archivo.
 - **th175 / THCrap — el “congelado” anterior era falso.** El updater de arranque se
