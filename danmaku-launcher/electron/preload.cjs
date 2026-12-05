@@ -7,6 +7,8 @@ contextBridge.exposeInMainWorld('danmakuAPI', {
   openFolder: (gameId) => ipcRenderer.invoke('open-folder', gameId),
   installZip: (zipPath, password) => ipcRenderer.invoke('install-zip', zipPath, password),
   pickZipFile: () => ipcRenderer.invoke('pick-zip-file'),
+  pickBundleFile: () => ipcRenderer.invoke('pick-bundle-file'),
+  importBundle: (payload) => ipcRenderer.invoke('import-bundle', payload),
   scanDownloads: () => ipcRenderer.invoke('scan-downloads'),
   uninstallGame: (payload) => ipcRenderer.invoke('uninstall-game', payload),
   updatePatches: (gameId) => ipcRenderer.invoke('update-patches', gameId),

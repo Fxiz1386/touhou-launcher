@@ -13,6 +13,7 @@ import GameGridView from './components/GameGridView.tsx';
 import GameListView from './components/GameListView.tsx';
 import GameDetailView from './components/GameDetailView.tsx';
 import ZipInstallerModal from './components/ZipInstallerModal.tsx';
+import BundleImportModal from './components/BundleImportModal.tsx';
 import UninstallModal from './components/UninstallModal.tsx';
 import RustBridgeModal from './components/RustBridgeModal.tsx';
 import GamepadHelpModal from './components/GamepadHelpModal.tsx';
@@ -93,6 +94,8 @@ export default function App() {
 
   // Modals state
   const [isZipInstallerOpen, setIsZipInstallerOpen] = useState(false);
+  const [isBundleImportOpen, setIsBundleImportOpen] = useState(false);
+  const [bundleImportBusy, setBundleImportBusy] = useState(false);
   const [isRustBridgeOpen, setIsRustBridgeOpen] = useState(false);
   const [isGamepadHelpOpen, setIsGamepadHelpOpen] = useState(false);
   const [isThemeSelectorOpen, setIsThemeSelectorOpen] = useState(false);
@@ -267,6 +270,7 @@ export default function App() {
     },
     onBack: () => {
       setIsZipInstallerOpen(false);
+      if (!bundleImportBusy) setIsBundleImportOpen(false);
       setIsRustBridgeOpen(false);
       setIsGamepadHelpOpen(false);
       setIsThemeSelectorOpen(false);
@@ -290,6 +294,7 @@ export default function App() {
         handleGamepadNavigatePrev();
       } else if (e.key === 'Escape') {
         setIsZipInstallerOpen(false);
+        if (!bundleImportBusy) setIsBundleImportOpen(false);
         setIsRustBridgeOpen(false);
         setIsGamepadHelpOpen(false);
         setIsThemeSelectorOpen(false);
@@ -300,7 +305,7 @@ export default function App() {
 
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [handleGamepadNavigateNext, handleGamepadNavigatePrev, handleCloseSystemDoctor]);
+  }, [handleGamepadNavigateNext, handleGamepadNavigatePrev, handleCloseSystemDoctor, bundleImportBusy]);
 
   // Action: Launch game (Real Wine + Gamescope + THCrap Execution)
   const handleLaunchGame = async (game: TouhouGame, characterId: string, difficulty: GameDifficulty) => {
@@ -469,6 +474,7 @@ export default function App() {
           }
         }}
         onOpenZipInstaller={() => setIsZipInstallerOpen(true)}
+        onOpenBundleImport={() => setIsBundleImportOpen(true)}
         onOpenGamepadHelp={() => setIsGamepadHelpOpen(true)}
         gamepadConnected={gamepadConnected}
         danmakuMode={danmakuMode}
@@ -523,6 +529,12 @@ export default function App() {
               className="flex items-center gap-1.5 rounded-lg border border-neutral-700 bg-neutral-800 hover:bg-neutral-700 text-neutral-200 px-3 py-2 text-xs font-semibold transition-colors cursor-pointer"
             >
               <span>Instalar Archivo Local</span>
+            </button>
+            <button
+              onClick={() => setIsBundleImportOpen(true)}
+              className="flex items-center gap-1.5 rounded-lg border border-neutral-700 bg-neutral-800 hover:bg-neutral-700 text-neutral-200 px-3 py-2 text-xs font-semibold transition-colors cursor-pointer"
+            >
+              <span>Importar juegos</span>
             </button>
           </div>
         </div>
@@ -624,6 +636,13 @@ export default function App() {
         availableGames={games}
         onAddLog={addIpcLog}
         onUpdateLog={updateIpcLog}
+      />
+
+      <BundleImportModal
+        isOpen={isBundleImportOpen}
+        onClose={() => setIsBundleImportOpen(false)}
+        onImported={refreshGamesStatus}
+        onBusyChange={setBundleImportBusy}
       />
 
       <UninstallModal

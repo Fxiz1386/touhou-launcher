@@ -798,6 +798,119 @@ ipcMain.handle('install-zip', async (_event, zipPath, password) => {
   }
 });
 
+ipcMain.handle('pick-bundle-file', async () => {
+  const result = await dialog.showOpenDialog(mainWindow, {
+    title: 'Seleccionar bundle de juegos de Touhou (.tar.zst)',
+    properties: ['openFile'],
+    filters: [
+      { name: 'Bundle de juegos (*.tar.zst, *.zst)', extensions: ['tar.zst', 'zst'] },
+      { name: 'Todos los archivos', extensions: ['*'] },
+    ],
+  });
+
+  if (!result.canceled && result.filePaths.length > 0) {
+    return result.filePaths[0];
+  }
+  return null;
+});
+
+// Importar un bundle `.tar.zst` puede tardar mucho (≈13 GB), así que usamos un
+// timeout amplio y un guard de módulo para impedir importaciones simultáneas.
+// El backend imprime el JSON en stdout incluso cuando sale con código 1, por
+// eso se parsea stdout antes de decidir que hubo un fallo sin JSON.
+const BUNDLE_IMPORT_TIMEOUT_MS = 2 * 60 * 60 * 1000;
+let bundleImportInFlight = false;
+
+ipcMain.handle('import-bundle', async (_event, payload) => {
+  if (bundleImportInFlight) {
+    return {
+      success: false,
+      error: 'Ya hay una importación de bundle en curso. Esperá a que termine.',
+    };
+  }
+
+  const { bundlePath, force } = payload || {};
+
+  if (typeof bundlePath !== 'string' || bundlePath.trim().length === 0) {
+    return { success: false, error: 'Ruta de bundle inválida.' };
+  }
+
+  if (!bundlePath.endsWith('.tar.zst') && !bundlePath.endsWith('.zst')) {
+    return { success: false, error: 'El archivo debe terminar en .tar.zst o .zst.' };
+  }
+
+  let stat;
+  try {
+    stat = fs.statSync(bundlePath);
+  } catch (error) {
+    return {
+      success: false,
+      error: `No se pudo acceder al bundle: ${error && error.message ? error.message : error}`,
+    };
+  }
+
+  if (!stat.isFile()) {
+    return { success: false, error: 'La ruta del bundle no es un archivo.' };
+  }
+
+  bundleImportInFlight = true;
+
+  return new Promise((resolve) => {
+    const finish = (result) => {
+      bundleImportInFlight = false;
+      resolve(result);
+    };
+
+    const args = ['cli', 'import-bundle', bundlePath];
+    if (force) args.push('--force');
+
+    try {
+      execFile(
+        LAUNCHER_BIN,
+        args,
+        {
+          cwd: PROJECT_DIR,
+          maxBuffer: 10 * 1024 * 1024,
+          timeout: BUNDLE_IMPORT_TIMEOUT_MS,
+          killSignal: 'SIGTERM',
+        },
+        (error, stdout, stderr) => {
+          const out = String(stdout || '').trim();
+          const err = String(stderr || '').trim();
+
+          // Un timeout de execFile marca `killed` y `signal: SIGTERM`.
+          if (error && error.killed && error.signal === 'SIGTERM') {
+            return finish({
+              success: false,
+              error:
+                'La importación del bundle tardó más de 2 horas y se canceló. ' +
+                'Verificá el espacio libre en disco e intentá de nuevo.',
+            });
+          }
+
+          if (out) {
+            try {
+              return finish(JSON.parse(out));
+            } catch (parseError) {
+              console.error('import-bundle JSON parse error:', parseError);
+            }
+          }
+
+          finish({
+            success: false,
+            error:
+              err ||
+              (error && error.message) ||
+              'La importación no devolvió datos del backend.',
+          });
+        }
+      );
+    } catch (exception) {
+      finish({ success: false, error: String(exception) });
+    }
+  });
+});
+
 ipcMain.handle('scan-downloads', async () => {
   try {
     const { stdout } = await runCli(['scan']);

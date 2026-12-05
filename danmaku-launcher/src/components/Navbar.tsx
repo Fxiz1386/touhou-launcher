@@ -1,4 +1,4 @@
-import { Gamepad2, Sparkles, Terminal, FolderArchive, Play, Flame, Palette, Sun, Moon, Clock, Wrench } from 'lucide-react';
+import { Gamepad2, Sparkles, Terminal, FolderArchive, Archive, Play, Flame, Palette, Sun, Moon, Clock, Wrench } from 'lucide-react';
 import type { DanmakuMode } from './DanmakuCanvas.tsx';
 import type { ThemeMode, EffectiveTheme } from '../utils/themeLogic.ts';
 
@@ -6,6 +6,7 @@ interface NavbarProps {
   currentTab: 'library' | 'rust_bridge';
   onSelectTab: (tab: 'library' | 'rust_bridge') => void;
   onOpenZipInstaller: () => void;
+  onOpenBundleImport: () => void;
   onOpenGamepadHelp: () => void;
   gamepadConnected: boolean;
   danmakuMode: DanmakuMode;
@@ -25,6 +26,7 @@ export default function Navbar({
   currentTab,
   onSelectTab,
   onOpenZipInstaller,
+  onOpenBundleImport,
   onOpenGamepadHelp,
   gamepadConnected,
   danmakuMode,
@@ -78,6 +80,14 @@ export default function Navbar({
         >
           <FolderArchive className="h-4 w-4" />
           <span>Instalar ZIP</span>
+        </button>
+
+        <button
+          onClick={onOpenBundleImport}
+          className="flex items-center gap-1.5 text-neutral-300 hover:text-white transition-colors whitespace-nowrap py-1"
+        >
+          <Archive className="h-4 w-4" />
+          <span>Importar juegos</span>
         </button>
 
         <button

@@ -128,6 +128,30 @@ export interface BackendDetectedZip {
   gameTitle: string | null;
 }
 
+export interface BundleGameImport {
+  id: string;
+  filename: string;
+  status: string;
+  files_extracted: number;
+}
+
+export interface BundleFailedPackage {
+  id?: string | null;
+  filename?: string | null;
+  reason: string;
+}
+
+export interface BundleImportResult {
+  success: boolean;
+  bundle?: string;
+  bundle_sha256?: string;
+  installed?: number;
+  skipped?: number;
+  games?: BundleGameImport[];
+  error?: string;
+  failed?: BundleFailedPackage[];
+}
+
 export interface DoctorCheck {
   id: string;
   label: string;
@@ -237,6 +261,8 @@ export interface DanmakuAPI {
   openFolder: (gameId: string) => Promise<{ success: boolean }>;
   installZip: (zipPath: string, password?: string) => Promise<{ success: boolean; game_id?: string; game_name?: string; files_extracted?: number; error?: string }>;
   pickZipFile: () => Promise<string | null>;
+  pickBundleFile: () => Promise<string | null>;
+  importBundle: (payload: { bundlePath: string; force?: boolean }) => Promise<BundleImportResult>;
   scanDownloads: () => Promise<BackendDetectedZip[]>;
   uninstallGame: (payload: { gameId: string; keepSaves?: boolean }) => Promise<{ success: boolean; error?: string }>;
   updatePatches: (gameId: string) => Promise<{ success: boolean; message?: string; error?: string }>;
