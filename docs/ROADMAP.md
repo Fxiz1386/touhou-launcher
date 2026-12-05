@@ -10,6 +10,7 @@
 - [x] Crear `CHANGELOG.md`, `docs/ROADMAP.md`, `docs/QA_MATRIX.md` y `.antigravity/rules.md`.
 - [x] Congelar/aislar el fallback en Slint en `backup_slint_launcher/` para enfocar la reconstrucción visual en `danmaku-launcher/`.
 - [ ] Unificar rutas persistentes en `$XDG_DATA_HOME/touhou-launcher/` (`config.json`, `manifests/`, `runtime/`, `games/`, `assets/`, `saves_backup/`).
+- [x] Comando de diagnóstico `cli doctor`: distro/gestor, `wine`, `gamescope`, `winetricks`, `cabextract`, RetroArch, core `np2kai` y D3DX11, con `th175_ready`; redacta rutas privadas (`~/...`/`pfx/...`).
 
 ## Fase 12 — Motor de Catálogo Remoto y Paquetes `.tar.zst`
 - [ ] Implementar `th12-launcher/src/catalog/`: lectura de `manifest.json` remoto, caché offline (`catalog.cache.json`) y soporte para URL de manifiesto personalizable (BYOS).
@@ -31,12 +32,18 @@
 - [ ] Bloque 5: Lucha / Twilight Frontier (TH07.5–TH17.5) — 0/7 certificados (7 extraídos en `staging/`, pendientes de QA).
 
 ## Fase 15 — Reconstrucción Visual (Experiencia Consola)
+- [x] Splash de arranque solo-versión: consulta únicamente la versión del launcher en GitHub (timeout 4 s, apertura garantizada en ≤6 s), modo offline (`TOUHOU_UPDATE_OFFLINE=1`) y caché local (`update-check.json`, 7 días); lista blanca de enlaces externos.
+- [x] Barra superior con «Jugar» que sigue al juego seleccionado, se deshabilita con aviso si no está instalado y se oculta cuando no hay selección.
+- [x] Reparación asistida `cli repair`: plan JSON sin ejecutar (`install_packages`, `d3dx11` y `retroarch`/`np2kai` manuales) y `--apply` con `pkexec` para paquetes y `winetricks -q d3dx11_43` con `WINEPREFIX`; comandos como arrays (sin shell), acciones manuales omitidas y aviso de `apt-get update` en Debian/Ubuntu.
+- [x] Botón «Sistema» y modal de diagnóstico/reparación: `cli doctor`, «Preparar reparación» (`cli repair`) y «Reparar ahora» (`cli repair --apply`) con confirmación, resultados `ok`/`skipped`/`failed`, guard contra reparaciones simultáneas y refresco posterior.
 - [ ] Rediseñar biblioteca principal con vista unificada (Instalados / Disponibles en catálogo) y navegación completa con teclado y gamepad.
 - [ ] Integrar gestor de descargas en vivo (velocidad, progreso, verificación de hash, cancelación).
 - [ ] Integrar selector de idioma global (EN / ES) y URL de manifiesto en Ajustes.
 - [ ] Refinar Music Room (`danmaku-media://`) y panel de telemetría (`telemetry.db`).
 
 ## Fase 16 — Empaquetado Final v2.0
-- [ ] Compilar y validar AppImage v2.0 limpio desde cero.
+- [x] Primer arranque AppImage: detección por `APPDIR` + `TOUHOU_FIRST_RUN` (override) que abre `SystemDoctorModal` con banner de primera ejecución y escribe `.first-run-done` al cerrar; no se repite en la segunda ejecución ni en `npm start` (tests Electron **36/36**, segunda ejecución verificada en vivo). Falta el AppImage real (ver validación abajo).
+- [x] Robustez de `install.sh`, `update.sh` y `packaging/appimage/build-appimage.sh` ante fallo de `npm`: backend primero, respaldo/restauración de `dist`, build válido solo con `index.html`, AppImage anterior intacto y sin pérdida de datos (sandbox **50/50 + 56/56 + 66/66**, `bash -n` OK).
+- [ ] Compilar y validar AppImage v2.0 limpio desde cero (incluye el flujo de primer arranque ya implementado y su validación real).
 - [ ] Compilar y validar Flatpak v2.0 limpio desde cero.
 - [ ] Prueba de punta a punta en entorno virgen: abrir → descargar 1 juego por bloque → jugar en EN → cambiar a ES → jugar sin ventanas emergentes.

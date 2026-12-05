@@ -10,6 +10,41 @@ BUILD_DIR="${ROOT_DIR}/build/appimage"
 APP_DIR="${BUILD_DIR}/TouhouLauncher.AppDir"
 OUTPUT_DIR="${ROOT_DIR}/dist"
 
+FRONTEND_DIR="${ROOT_DIR}/danmaku-launcher"
+DIST_DIR="${FRONTEND_DIR}/dist"
+DIST_BACKUP="${FRONTEND_DIR}/.dist-backup"
+BACKUP_READY=0
+
+# Restaura el dist previo (o elimina el parcial si no había respaldo) sin
+# borrar la copia válida si algo falla a mitad de camino.
+restore_dist() {
+    if [ "${BACKUP_READY}" -eq 1 ] && [ -d "${DIST_BACKUP}" ]; then
+        local broken_dir="${FRONTEND_DIR}/dist.broken.$$"
+        rm -rf "${broken_dir}"
+        if [ -d "${DIST_DIR}" ] && ! mv "${DIST_DIR}" "${broken_dir}"; then
+            echo "Aviso: no se pudo apartar el dist parcial; se conserva el respaldo en: ${DIST_BACKUP}" >&2
+            return 0
+        fi
+        if mv "${DIST_BACKUP}" "${DIST_DIR}"; then
+            rm -rf "${broken_dir}"
+        else
+            # La restauración falló: si el dist quedó ausente, recuperar el broken
+            # para no dejar la interfaz sin carpeta. Nunca se borra el respaldo.
+            if [ ! -d "${DIST_DIR}" ] && [ -d "${broken_dir}" ]; then
+                if mv "${broken_dir}" "${DIST_DIR}"; then
+                    echo "Aviso: se devolvió el dist previo a '${DIST_DIR}' para no dejar la interfaz ausente." >&2
+                else
+                    echo "Aviso: el dist previo quedó en '${broken_dir}'." >&2
+                fi
+            fi
+            echo "Aviso: no se pudo restaurar ${DIST_BACKUP} en ${DIST_DIR}." >&2
+            echo "La copia válida queda intacta en: ${DIST_BACKUP}" >&2
+        fi
+    else
+        rm -rf "${DIST_DIR}"
+    fi
+}
+
 echo "=== [1/6] Preparando entorno de construcción AppImage ==="
 rm -rf "${APP_DIR}"
 mkdir -p "${APP_DIR}/usr/bin" \
@@ -27,7 +62,55 @@ chmod +x "${APP_DIR}/usr/bin/touhou-launcher"
 
 echo "=== [3/6] Compilando frontend Electron (Danmaku Launcher) ==="
 cd "${ROOT_DIR}/danmaku-launcher"
-npm run build
+
+# Respaldo hermano en el mismo filesystem ANTES de npm install/build.
+# Solo se respalda un dist con interfaz válida (index.html). Si el dist
+# actual está parcial, nunca se pisa un respaldo válido ya existente.
+if [ -d "${DIST_DIR}" ]; then
+    if [ -f "${DIST_DIR}/index.html" ]; then
+        rm -rf "${DIST_BACKUP}"
+        if cp -a "${DIST_DIR}" "${DIST_BACKUP}"; then
+            BACKUP_READY=1
+        else
+            echo "Error: no se pudo respaldar danmaku-launcher/dist; se aborta sin tocar el AppImage anterior." >&2
+            rm -rf "${DIST_BACKUP}"
+            exit 1
+        fi
+    elif [ -d "${DIST_BACKUP}" ]; then
+        BACKUP_READY=1
+        echo "Aviso: el dist actual está incompleto (sin index.html); se conserva el respaldo válido existente en: ${DIST_BACKUP}" >&2
+    else
+        BACKUP_READY=0
+        echo "Aviso: el dist actual está incompleto (sin index.html) y no hay respaldo; si el build falla se eliminará el dist parcial." >&2
+    fi
+fi
+
+if [ ! -d node_modules ]; then
+    echo "Instalando dependencias de la interfaz (npm install)..."
+    if ! npm install; then
+        if ! npm install --legacy-peer-deps; then
+            restore_dist
+            echo "Error: 'npm install' falló; se aborta sin generar un AppImage." >&2
+            exit 1
+        fi
+    fi
+fi
+
+if ! npm run build; then
+    restore_dist
+    echo "Error: 'npm run build' falló; se aborta sin generar un AppImage." >&2
+    exit 1
+fi
+
+if [ ! -f "${DIST_DIR}/index.html" ]; then
+    restore_dist
+    echo "Error: no se encontró danmaku-launcher/dist/index.html; se aborta sin empaquetar." >&2
+    exit 1
+fi
+
+# Build válido: descartar respaldo y restos de intentos fallidos.
+rm -rf "${DIST_BACKUP}"
+rm -rf "${FRONTEND_DIR}"/dist.broken.*
 
 echo "Instalando archivos de Electron en el bundle..."
 # Copiar el runtime completo de Electron
@@ -107,18 +190,38 @@ if [ ! -f "${APPIMAGETOOL}" ]; then
 fi
 
 TARGET_APPIMAGE="${OUTPUT_DIR}/TouhouLauncher-x86_64.AppImage"
+TMP_APPIMAGE="${OUTPUT_DIR}/.TouhouLauncher-x86_64.AppImage.tmp.$$"
 
+cleanup_tmp_appimage() {
+    rm -f "${TMP_APPIMAGE}"
+}
+trap cleanup_tmp_appimage EXIT
+rm -f "${TMP_APPIMAGE}"
+
+PACKAGE_OK=0
 if [ -x "${APPIMAGETOOL}" ]; then
     echo "Generando paquete AppImage..."
-    ARCH=x86_64 "${APPIMAGETOOL}" --appimage-extract-and-run --no-appstream "${APP_DIR}" "${TARGET_APPIMAGE}" 2>/dev/null || \
-    ARCH=x86_64 "${APPIMAGETOOL}" --no-appstream "${APP_DIR}" "${TARGET_APPIMAGE}" 2>/dev/null || true
+    if ARCH=x86_64 "${APPIMAGETOOL}" --appimage-extract-and-run --no-appstream "${APP_DIR}" "${TMP_APPIMAGE}" 2>/dev/null; then
+        PACKAGE_OK=1
+    elif ARCH=x86_64 "${APPIMAGETOOL}" --no-appstream "${APP_DIR}" "${TMP_APPIMAGE}" 2>/dev/null; then
+        PACKAGE_OK=1
+    fi
 fi
 
-if [ -f "${TARGET_APPIMAGE}" ]; then
-    chmod +x "${TARGET_APPIMAGE}"
+if [ "${PACKAGE_OK}" -eq 1 ] && [ -f "${TMP_APPIMAGE}" ]; then
+    chmod +x "${TMP_APPIMAGE}"
+    mv -f "${TMP_APPIMAGE}" "${TARGET_APPIMAGE}"
+    trap - EXIT
     echo "✓ AppImage generado con éxito en: ${TARGET_APPIMAGE}"
+elif [ -x "${APPIMAGETOOL}" ]; then
+    rm -f "${TMP_APPIMAGE}"
+    trap - EXIT
+    echo "Error: falló el empaquetado del AppImage; se elimina el archivo temporal y se conserva cualquier AppImage anterior." >&2
+    exit 1
 else
-    echo "Nota: appimagetool requirió extracción o FUSE no estaba disponible en este entorno."
+    rm -f "${TMP_APPIMAGE}"
+    trap - EXIT
+    echo "Nota: appimagetool no está disponible o FUSE no estaba disponible en este entorno."
     echo "El árbol AppDir autocontenido y funcional está listo en: ${APP_DIR}"
     echo "Puedes ejecutarlo directamente con: ${APP_DIR}/AppRun"
 fi

@@ -1,0 +1,337 @@
+<!doctype html>
+<html lang="es">
+  <head>
+    <meta charset="utf-8" />
+    <meta
+      http-equiv="Content-Security-Policy"
+      content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; img-src data:"
+    />
+    <title>Touhou Project Launcher</title>
+    <style>
+      :root {
+        color-scheme: dark;
+        --bg: #0a0a0a;
+        --bg-soft: #141414;
+        --border: #2a2a2a;
+        --text: #f3f3f3;
+        --muted: #9a9a9a;
+        --accent: #e24b6b;
+        --accent-soft: rgba(226, 75, 107, 0.16);
+      }
+
+      * {
+        box-sizing: border-box;
+      }
+
+      html,
+      body {
+        width: 100%;
+        height: 100%;
+        margin: 0;
+        overflow: hidden;
+      }
+
+      body {
+        background:
+          radial-gradient(circle at 18% 0%, rgba(226, 75, 107, 0.18), transparent 46%),
+          radial-gradient(circle at 100% 100%, rgba(76, 113, 196, 0.12), transparent 52%),
+          var(--bg);
+        color: var(--text);
+        font-family: 'Segoe UI', system-ui, -apple-system, sans-serif;
+        -webkit-user-select: none;
+        user-select: none;
+      }
+
+      .frame {
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+        height: 100%;
+        padding: 28px 32px 22px;
+        border: 1px solid var(--border);
+        border-radius: 0;
+        text-align: center;
+        -webkit-app-region: drag;
+      }
+
+      .brand {
+        margin: 0 0 2px;
+        font-size: 11px;
+        letter-spacing: 0.22em;
+        text-transform: uppercase;
+        color: var(--muted);
+      }
+
+      .title {
+        margin: 0 0 22px;
+        font-size: 18px;
+        font-weight: 700;
+        letter-spacing: 0.02em;
+      }
+
+      .title span {
+        color: var(--accent);
+      }
+
+      .spinner {
+        width: 30px;
+        height: 30px;
+        border: 3px solid rgba(255, 255, 255, 0.12);
+        border-top-color: var(--accent);
+        border-radius: 50%;
+        animation: spin 0.8s linear infinite;
+        transition: opacity 180ms ease;
+      }
+
+      .spinner.done {
+        opacity: 0;
+        animation: none;
+      }
+
+      @keyframes spin {
+        to {
+          transform: rotate(360deg);
+        }
+      }
+
+      .status-slot {
+        min-height: 44px;
+        margin-top: 16px;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+      }
+
+      .message {
+        margin: 0;
+        max-width: 420px;
+        font-size: 14px;
+        line-height: 1.45;
+        color: var(--text);
+      }
+
+      .detail {
+        margin: 0;
+        max-width: 420px;
+        font-size: 12px;
+        line-height: 1.4;
+        color: var(--muted);
+      }
+
+      .actions {
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        gap: 10px;
+        margin-top: 22px;
+        -webkit-app-region: no-drag;
+      }
+
+      .btn {
+        min-height: 34px;
+        padding: 0 16px;
+        border-radius: 8px;
+        border: 1px solid transparent;
+        font-family: inherit;
+        font-size: 12px;
+        font-weight: 600;
+        letter-spacing: 0.01em;
+        cursor: pointer;
+        transition:
+          background-color 140ms ease,
+          border-color 140ms ease,
+          transform 120ms ease;
+      }
+
+      .btn:active {
+        transform: translateY(1px);
+      }
+
+      .btn:focus-visible {
+        outline: 2px solid var(--accent);
+        outline-offset: 2px;
+      }
+
+      .btn-primary {
+        background: var(--accent);
+        color: #fff;
+      }
+
+      .btn-primary:hover {
+        background: #ef5f7d;
+      }
+
+      .btn-secondary {
+        background: var(--accent-soft);
+        border-color: rgba(226, 75, 107, 0.45);
+        color: #ffd7df;
+      }
+
+      .btn-secondary:hover {
+        background: rgba(226, 75, 107, 0.26);
+      }
+
+      .btn[hidden] {
+        display: none;
+      }
+
+      .hint {
+        margin: 14px 0 0;
+        min-height: 14px;
+        font-size: 10px;
+        letter-spacing: 0.04em;
+        color: #6f6f6f;
+      }
+    </style>
+  </head>
+  <body>
+    <main class="frame">
+      <p class="brand">Touhou Project · Linux</p>
+      <h1 class="title">Danmaku <span>Launcher</span></h1>
+
+      <div class="spinner" id="spinner" aria-hidden="true"></div>
+
+      <div class="status-slot">
+        <div>
+          <p class="message" id="message">Comprobando la última versión…</p>
+          <p class="detail" id="detail"></p>
+        </div>
+      </div>
+
+      <div class="actions">
+        <button type="button" class="btn btn-secondary" id="update-btn" hidden>
+          Abrir página de descarga
+        </button>
+        <button type="button" class="btn btn-primary" id="continue-btn">Continuar</button>
+      </div>
+
+      <p class="hint" id="hint"></p>
+    </main>
+
+    <script>
+      (function () {
+        var messageEl = document.getElementById('message');
+        var detailEl = document.getElementById('detail');
+        var hintEl = document.getElementById('hint');
+        var spinnerEl = document.getElementById('spinner');
+        var updateBtn = document.getElementById('update-btn');
+        var continueBtn = document.getElementById('continue-btn');
+
+        var autoTimer = null;
+
+        function withV(version) {
+          if (!version) return '';
+          var value = String(version);
+          return /^v/i.test(value) ? value : 'v' + value;
+        }
+
+        function clearAutoTimer() {
+          if (autoTimer) {
+            clearTimeout(autoTimer);
+            autoTimer = null;
+          }
+        }
+
+        function scheduleContinue(delayMs) {
+          clearAutoTimer();
+          autoTimer = setTimeout(function () {
+            if (window.splashAPI) window.splashAPI.continueToApp();
+          }, delayMs);
+        }
+
+        function renderStatus(status) {
+          if (!status || typeof status !== 'object') status = { status: 'unknown' };
+
+          clearAutoTimer();
+          spinnerEl.classList.add('done');
+          updateBtn.hidden = true;
+          detailEl.textContent = '';
+          hintEl.textContent = '';
+
+          var local = withV(status.localVersion) || 'desconocida';
+
+          if (status.status === 'up-to-date') {
+            messageEl.textContent = 'Estás al día (' + local + ')';
+            scheduleContinue(1200);
+            return;
+          }
+
+          if (status.status === 'update-available') {
+            messageEl.textContent =
+              'Hay una versión nueva: ' +
+              withV(status.remoteVersion) +
+              ' (tenés ' +
+              local +
+              ')';
+            detailEl.textContent = 'Podés descargarla cuando quieras. No se instala nada automáticamente.';
+            updateBtn.hidden = false;
+            return;
+          }
+
+          if (status.offline || status.error === 'offline' || status.cache) {
+            var cache = status.cache || null;
+            messageEl.textContent = 'Sin conexión: se usa la versión local';
+
+            if (cache) {
+              var ageDays = typeof cache.ageDays === 'number' ? cache.ageDays : null;
+              var ageText =
+                ageDays === null
+                  ? ''
+                  : ageDays <= 0
+                    ? 'hoy'
+                    : 'hace ' + ageDays + (ageDays === 1 ? ' día' : ' días');
+
+              if (cache.remoteVersion) {
+                messageEl.textContent =
+                  'Sin conexión. Última comprobación: ' +
+                  withV(cache.remoteVersion) +
+                  (ageText ? ' (' + ageText + ')' : '');
+              }
+
+              if (cache.status === 'update-available') {
+                detailEl.textContent =
+                  'Hay una actualización disponible, pero no hay conexión para descargarla.';
+              } else {
+                detailEl.textContent = 'Se usa la versión local (' + local + ').';
+              }
+            } else {
+              detailEl.textContent = 'Se usa la versión local (' + local + ').';
+            }
+
+            // La actualización pendiente no se auto-cierra: deja leer/decidir.
+            if (!cache || cache.status !== 'update-available') {
+              scheduleContinue(1200);
+            }
+            return;
+          }
+
+          if (status.error === 'disabled') {
+            messageEl.textContent = 'Comprobación de versión desactivada';
+          } else {
+            messageEl.textContent = 'No se pudo comprobar la versión';
+          }
+          detailEl.textContent = 'Podés continuar y revisar las descargas más tarde.';
+          scheduleContinue(1200);
+        }
+
+        continueBtn.addEventListener('click', function () {
+          clearAutoTimer();
+          if (window.splashAPI) window.splashAPI.continueToApp();
+        });
+
+        updateBtn.addEventListener('click', function () {
+          if (window.splashAPI) window.splashAPI.openUpdatePage();
+        });
+
+        if (window.splashAPI) {
+          window.splashAPI.onStatus(renderStatus);
+        } else {
+          messageEl.textContent = 'No se pudo comprobar la versión';
+          spinnerEl.classList.add('done');
+          scheduleContinue(1200);
+        }
+      })();
+    </script>
+  </body>
+</html>

@@ -128,6 +128,81 @@ export interface BackendDetectedZip {
   gameTitle: string | null;
 }
 
+export interface DoctorCheck {
+  id: string;
+  label: string;
+  required: boolean;
+  status: 'ok' | 'missing';
+  detail: string;
+  fix: string;
+}
+
+export interface DoctorDistro {
+  id: string;
+  name: string;
+  package_manager: string;
+}
+
+export interface DoctorD3dx11 {
+  status: 'ok' | 'missing';
+  path: string | null;
+  prefix: string;
+  required_for: string[];
+}
+
+export interface DoctorReport {
+  success: boolean;
+  distro: DoctorDistro;
+  checks: DoctorCheck[];
+  d3dx11: DoctorD3dx11;
+  th175_ready: boolean;
+  missing_required: string[];
+  missing_optional: string[];
+  all_required_ok: boolean;
+  error?: string;
+}
+
+export type RepairActionKind = 'packages' | 'winetricks' | 'manual';
+
+export interface RepairAction {
+  id: string;
+  label: string;
+  kind: RepairActionKind;
+  needed: boolean;
+  available: boolean;
+  requires_root: boolean;
+  needs_network: boolean;
+  packages?: string[];
+  command: string[];
+  note?: string;
+}
+
+export interface RepairPlan {
+  success: boolean;
+  distro: DoctorDistro;
+  actions: RepairAction[];
+  error?: string;
+}
+
+export type RepairActionResultStatus = 'ok' | 'skipped' | 'failed';
+
+export interface RepairActionResult {
+  id: string;
+  status: RepairActionResultStatus;
+  output: string;
+  error: string;
+}
+
+export interface RepairResult {
+  success: boolean;
+  results: RepairActionResult[];
+  plan: RepairPlan;
+  code?: number;
+  error?: string;
+  stdout?: string;
+  stderr?: string;
+}
+
 export interface DanmakuAPI {
   getGamesStatus: () => Promise<BackendGameStatus[]>;
   launchGame: (payload: { gameId: string; displayMode?: string; language?: string }) => Promise<{ success: boolean; output?: string; error?: string }>;
@@ -158,6 +233,13 @@ export interface DanmakuAPI {
   }) => Promise<{ success: boolean; session?: TelemetrySessionRecord; stats?: GameTelemetryStats; error?: string }>;
   getTelemetryStats: (gameId?: string) => Promise<{ success: boolean; game_id?: string; stats?: GameTelemetryStats; overview?: GlobalTelemetryOverview; error?: string }>;
   getTelemetryRecent: (payload?: { gameId?: string; limit?: number }) => Promise<{ success: boolean; sessions?: TelemetrySessionRecord[]; error?: string }>;
+  getDoctor: () => Promise<DoctorReport>;
+  getRepairPlan: () => Promise<RepairPlan>;
+  runRepair: () => Promise<RepairResult>;
+  /** La ejecución actual es la primera (AppImage sin marca o override). */
+  isFirstRun: boolean;
+  /** Persiste la marca `.first-run-done` para no volver a abrir el doctor. */
+  completeFirstRun: () => Promise<{ success: boolean; error?: string; skipped?: boolean }>;
 }
 
 export interface TelemetrySessionRecord {

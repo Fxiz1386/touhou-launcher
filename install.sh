@@ -3,6 +3,125 @@ set -e
 
 DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 
+SKIP_FRONTEND=false
+if [[ "$*" == *"--skip-frontend"* ]]; then
+    SKIP_FRONTEND=true
+fi
+
+# Actualiza la interfaz Electron sin destruir una versión funcional.
+# force_build=1 recompila siempre; force_build=0 solo si falta dist/index.html
+# o si npm install falló (para intentar el build con node_modules existente).
+update_frontend() {
+    local force_build="${1:-0}"
+    local launcher_dir="$DIR/danmaku-launcher"
+    local dist_dir="$launcher_dir/dist"
+    local backup_dir="$launcher_dir/.dist-backup"
+    local install_ok=0
+    local backup_ready=0
+    local need_build=0
+
+    if [ ! -d "$launcher_dir" ]; then
+        echo "Aviso: no se encontró danmaku-launcher; se omite la interfaz."
+        return 0
+    fi
+
+    if ! command -v npm >/dev/null 2>&1; then
+        echo "Aviso: npm no encontrado. Se conserva la interfaz actual."
+        return 0
+    fi
+
+    echo "Instalando/verificando paquetes de Electron y React (npm install)..."
+    if (cd "$launcher_dir" && npm install); then
+        install_ok=1
+    elif (cd "$launcher_dir" && npm install --legacy-peer-deps); then
+        echo "npm install completado con --legacy-peer-deps."
+        install_ok=1
+    else
+        echo "Aviso: 'npm install' falló (normal y --legacy-peer-deps)."
+    fi
+
+    if [ "$install_ok" -eq 0 ] && [ ! -d "$launcher_dir/node_modules" ]; then
+        echo "La interfaz no se pudo actualizar; se conserva la versión anterior. El motor Rust sí se actualizó."
+        return 0
+    fi
+
+    if [ "$force_build" -eq 1 ] || [ ! -f "$dist_dir/index.html" ] || [ "$install_ok" -eq 0 ]; then
+        need_build=1
+    fi
+
+    if [ "$need_build" -eq 0 ]; then
+        echo "La interfaz ya está compilada; no se recompila."
+        return 0
+    fi
+
+    # Respaldo hermano en el mismo filesystem antes de tocar dist.
+    # Solo se respalda un dist con interfaz válida (index.html). Si el dist
+    # actual está parcial, nunca se pisa un respaldo válido ya existente.
+    if [ -d "$dist_dir" ]; then
+        if [ -f "$dist_dir/index.html" ]; then
+            rm -rf "$backup_dir"
+            if cp -a "$dist_dir" "$backup_dir"; then
+                backup_ready=1
+            else
+                echo "Aviso: no se pudo respaldar la interfaz actual; se omite la compilación para conservarla."
+                rm -rf "$backup_dir"
+                return 0
+            fi
+        elif [ -d "$backup_dir" ]; then
+            backup_ready=1
+            echo "Aviso: el dist actual está incompleto (sin index.html); se conserva el respaldo válido existente en: $backup_dir"
+        else
+            backup_ready=0
+            echo "Aviso: el dist actual está incompleto (sin index.html) y no hay respaldo; si el build falla se eliminará el dist parcial."
+        fi
+    fi
+
+    echo "Compilando interfaz web (npm run build)..."
+    local build_ok=0
+    if (cd "$launcher_dir" && npm run build); then
+        if [ -f "$dist_dir/index.html" ]; then
+            build_ok=1
+        else
+            echo "Aviso: 'npm run build' terminó con código 0 pero no generó dist/index.html."
+        fi
+    fi
+
+    if [ "$build_ok" -eq 1 ]; then
+        rm -rf "$backup_dir"
+        rm -rf "$launcher_dir"/dist.broken.*
+        return 0
+    fi
+
+    echo "La interfaz no se pudo actualizar; se conserva la versión anterior. El motor Rust sí se actualizó."
+    if [ "$backup_ready" -eq 1 ] && [ -d "$backup_dir" ]; then
+        local broken_dir="$launcher_dir/dist.broken.$$"
+        rm -rf "$broken_dir"
+        if [ -d "$dist_dir" ] && ! mv "$dist_dir" "$broken_dir"; then
+            echo "Aviso: no se pudo apartar el dist parcial; se conserva el respaldo en: $backup_dir"
+            return 0
+        fi
+        if mv "$backup_dir" "$dist_dir"; then
+            rm -rf "$broken_dir"
+        else
+            # La restauración falló: si el dist quedó ausente, recuperar el broken
+            # para no dejar la interfaz sin carpeta. Nunca se borra el respaldo.
+            if [ ! -d "$dist_dir" ] && [ -d "$broken_dir" ]; then
+                if mv "$broken_dir" "$dist_dir"; then
+                    echo "Aviso: se devolvió el dist previo a '$dist_dir' para no dejar la interfaz ausente."
+                else
+                    echo "Aviso: el dist previo quedó en '$broken_dir'."
+                fi
+            fi
+            echo "Aviso: no se pudo restaurar '$backup_dir' en '$dist_dir'."
+            echo "La copia válida queda intacta en: $backup_dir"
+        fi
+    else
+        # Sin respaldo: eliminar el dist parcial para que el launcher use el backend nativo.
+        rm -rf "$dist_dir"
+    fi
+    return 0
+}
+
 echo "=== Configurando Touhou Project Launcher ==="
 
 install_system_packages() {
@@ -34,7 +153,7 @@ install_system_packages() {
 }
 
 if [[ "$*" != *"--skip-deps"* ]]; then
-    echo "[1/5] Comprobando dependencias del sistema..."
+    echo "[1/6] Comprobando dependencias del sistema..."
     missing_pkgs=()
 
     if ! command -v wine >/dev/null 2>&1; then
@@ -65,26 +184,11 @@ if [[ "$*" != *"--skip-deps"* ]]; then
         install_system_packages "${missing_pkgs[@]}"
     fi
 else
-    echo "[1/5] Omitiendo comprobación de paquetes del sistema (--skip-deps)."
+    echo "[1/6] Omitiendo comprobación de paquetes del sistema (--skip-deps)."
 fi
 
-# 2. Dependencias de la interfaz y compilación
-echo "[2/5] Comprobando dependencias de la interfaz..."
-if [ ! -d "$DIR/danmaku-launcher/node_modules" ]; then
-    if command -v npm >/dev/null 2>&1; then
-        echo "Instalando paquetes de Electron y React (npm install)..."
-        (cd "$DIR/danmaku-launcher" && (npm install || npm install --legacy-peer-deps))
-    else
-        echo "Aviso: npm no encontrado. Se usará el lanzador nativo ligero como respaldo."
-    fi
-fi
-
-if [ ! -f "$DIR/danmaku-launcher/dist/index.html" ] && [ -d "$DIR/danmaku-launcher/node_modules" ]; then
-    echo "Compilando interfaz web (npm run build)..."
-    (cd "$DIR/danmaku-launcher" && npm run build)
-fi
-
-# Rebuild native backend if binary missing or source is newer
+# 2. Backend nativo primero: si npm falla, el motor ya quedó actualizado.
+echo "[2/6] Verificando/compilando backend nativo..."
 REBUILD=false
 if [ ! -f "$DIR/touhou-launcher" ]; then
     REBUILD=true
@@ -102,23 +206,31 @@ if [ "$REBUILD" = true ]; then
     fi
 fi
 
-# 3. Permisos de ejecutables
-echo "[3/5] Asignando permisos..."
+# 3. Dependencias de la interfaz y compilación (con respaldo/restauración de dist)
+echo "[3/6] Actualizando interfaz de usuario..."
+if [ "$SKIP_FRONTEND" = true ]; then
+    echo "Omitiendo interfaz (--skip-frontend)."
+else
+    update_frontend 0
+fi
+
+# 4. Permisos de ejecutables
+echo "[4/6] Asignando permisos..."
 chmod +x "$DIR/launch.sh"
 [ -f "$DIR/update.sh" ] && chmod +x "$DIR/update.sh"
 [ -f "$DIR/uninstall.sh" ] && chmod +x "$DIR/uninstall.sh"
 chmod +x "$DIR/touhou-launcher"
 [ -f "$DIR/th12-launcher-bin" ] && chmod +x "$DIR/th12-launcher-bin"
 
-# 4. Directorios de trabajo
-echo "[4/5] Creando carpetas de datos..."
+# 5. Directorios de trabajo
+echo "[5/6] Creando carpetas de datos..."
 mkdir -p "$DIR/games"
 mkdir -p "$DIR/pfx"
 mkdir -p "$DIR/backups"
 mkdir -p "$DIR/music"
 
-# 5. Acceso directo de escritorio
-echo "[5/5] Instalando acceso directo de escritorio..."
+# 6. Acceso directo de escritorio
+echo "[6/6] Instalando acceso directo de escritorio..."
 ICON_SRC="$DIR/danmaku-launcher/public/launcher_icon.png"
 ICON_DEST_DIR="$HOME/.local/share/icons/hicolor/512x512/apps"
 mkdir -p "$ICON_DEST_DIR"

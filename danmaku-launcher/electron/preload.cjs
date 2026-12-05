@@ -15,4 +15,9 @@ contextBridge.exposeInMainWorld('danmakuAPI', {
   recordTelemetrySession: (payload) => ipcRenderer.invoke('record-telemetry-session', payload),
   getTelemetryStats: (gameId) => ipcRenderer.invoke('get-telemetry-stats', gameId),
   getTelemetryRecent: (payload) => ipcRenderer.invoke('get-telemetry-recent', payload),
+  getDoctor: () => ipcRenderer.invoke('get-doctor'),
+  getRepairPlan: () => ipcRenderer.invoke('get-repair-plan'),
+  runRepair: () => ipcRenderer.invoke('run-repair'),
+  isFirstRun: process.env.TOUHOU_FIRST_RUN_EFFECTIVE === '1',
+  completeFirstRun: () => ipcRenderer.invoke('first-run-complete'),
 });

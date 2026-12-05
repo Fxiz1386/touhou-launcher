@@ -1,0 +1,967 @@
+//! Reparación asistida de dependencias del sistema y de D3DX11.
+//!
+//! `cli repair` construye un plan determinista (sin ejecutar nada) a partir del
+//! estado que ya calcula [`crate::doctor`]. `cli repair --apply` ejecuta ese
+//! plan usando arrays de argumentos (nunca `sh -c`) y JSON como salida.
+//!
+//! Uso:
+//! - `touhou-launcher cli repair`         → plan JSON, no modifica el sistema.
+//! - `touhou-launcher cli repair --apply` → ejecuta el plan y reporta resultados.
+//!
+//! El ejecutor recibe un runner inyectable para que los tests no lancen
+//! procesos reales.
+
+use std::env;
+use std::fs;
+use std::path::{Path, PathBuf};
+use std::process::Command;
+
+use serde_json::{json, Value};
+
+use crate::doctor::{self, Check, DistroInfo};
+
+/// Herramientas obligatorias para el launcher (mismo orden que `doctor`).
+const REQUIRED_TOOLS: &[(&str, &str)] = &[
+    ("wine", "Wine"),
+    ("winetricks", "Winetricks"),
+    ("cabextract", "cabextract"),
+];
+
+/// Lista estática de pares (gestor, id de herramienta, nombre de paquete).
+///
+/// Cualquier nombre de paquete que no esté aquí se rechaza: no se construyen
+/// comandos a partir de texto libre.
+const PACKAGE_MAP: &[(&str, &str, &str)] = &[
+    ("dnf", "wine", "wine"),
+    ("dnf", "winetricks", "winetricks"),
+    ("dnf", "cabextract", "cabextract"),
+    ("dnf", "retroarch", "retroarch"),
+    ("dnf", "np2kai_core", "libretro-np2kai"),
+    ("zypper", "wine", "wine"),
+    ("zypper", "winetricks", "winetricks"),
+    ("zypper", "cabextract", "cabextract"),
+    ("zypper", "retroarch", "retroarch"),
+    ("zypper", "np2kai_core", "libretro-np2kai"),
+    ("apt-get", "wine", "wine"),
+    ("apt-get", "winetricks", "winetricks"),
+    ("apt-get", "cabextract", "cabextract"),
+    ("apt-get", "retroarch", "retroarch"),
+    ("apt-get", "np2kai_core", "libretro-np2kai"),
+    ("pacman", "wine", "wine"),
+    ("pacman", "winetricks", "winetricks"),
+    ("pacman", "cabextract", "cabextract"),
+    ("pacman", "retroarch", "retroarch"),
+    ("pacman", "np2kai_core", "libretro-np2kai"),
+];
+
+/// Tipo de acción del plan.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ActionKind {
+    Packages,
+    Winetricks,
+    Manual,
+}
+
+impl ActionKind {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            ActionKind::Packages => "packages",
+            ActionKind::Winetricks => "winetricks",
+            ActionKind::Manual => "manual",
+        }
+    }
+}
+
+/// Una acción del plan de reparación.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct RepairAction {
+    pub id: String,
+    pub label: String,
+    pub kind: ActionKind,
+    pub needed: bool,
+    pub available: bool,
+    pub requires_root: bool,
+    pub needs_network: bool,
+    pub packages: Vec<String>,
+    pub command: Vec<String>,
+    pub note: Option<String>,
+}
+
+impl RepairAction {
+    fn to_json(&self) -> Value {
+        let mut object = serde_json::Map::new();
+        object.insert("id".to_string(), json!(self.id));
+        object.insert("label".to_string(), json!(self.label));
+        object.insert("kind".to_string(), json!(self.kind.as_str()));
+        object.insert("needed".to_string(), json!(self.needed));
+        object.insert("available".to_string(), json!(self.available));
+        object.insert("requires_root".to_string(), json!(self.requires_root));
+        object.insert("needs_network".to_string(), json!(self.needs_network));
+        if self.kind == ActionKind::Packages {
+            object.insert("packages".to_string(), json!(self.packages));
+        }
+        object.insert("command".to_string(), json!(self.command));
+        if let Some(note) = &self.note {
+            object.insert("note".to_string(), json!(note));
+        }
+        Value::Object(object)
+    }
+}
+
+/// Plan completo de reparación.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct RepairPlan {
+    pub distro: DistroInfo,
+    pub actions: Vec<RepairAction>,
+}
+
+impl RepairPlan {
+    pub fn to_json(&self) -> Value {
+        json!({
+            "success": true,
+            "distro": {
+                "id": self.distro.id,
+                "name": self.distro.name,
+                "package_manager": self.distro.package_manager,
+            },
+            "actions": self.actions.iter().map(RepairAction::to_json).collect::<Vec<_>>(),
+        })
+    }
+}
+
+/// Resultado de un comando ejecutado por el runner inyectable.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct CommandOutcome {
+    pub success: bool,
+    pub code: Option<i32>,
+    pub stdout: String,
+    pub stderr: String,
+}
+
+fn package_for(manager: &str, tool_id: &str) -> Option<&'static str> {
+    PACKAGE_MAP
+        .iter()
+        .find(|(m, tool, _)| *m == manager && *tool == tool_id)
+        .map(|(_, _, package)| *package)
+}
+
+fn is_allowed_package(manager: &str, package: &str) -> bool {
+    PACKAGE_MAP
+        .iter()
+        .any(|(m, _, p)| *m == manager && *p == package)
+}
+
+/// Construye el array de argumentos para instalar `packages` con `manager`.
+///
+/// Devuelve `None` si el gestor no está reconocido o si algún nombre no está
+/// en la lista estática. Nunca usa `sh -c`.
+fn install_args(manager: &str, packages: &[String]) -> Option<Vec<String>> {
+    let base: &[&str] = match manager {
+        "dnf" | "zypper" => &["pkexec", manager, "install", "-y"],
+        "apt-get" => &["pkexec", "apt-get", "install", "-y"],
+        "pacman" => &["pkexec", "pacman", "-S", "--needed", "--noconfirm"],
+        _ => return None,
+    };
+
+    if packages.is_empty() || packages.iter().any(|p| !is_allowed_package(manager, p)) {
+        return None;
+    }
+
+    let mut command: Vec<String> = base.iter().map(|arg| (*arg).to_string()).collect();
+    command.extend(packages.iter().cloned());
+    Some(command)
+}
+
+fn check_present(checks: &[Check], id: &str) -> bool {
+    checks
+        .iter()
+        .find(|check| check.id == id)
+        .map(|check| check.present)
+        .unwrap_or(false)
+}
+
+fn manual_action(manager: &str, tool_id: &str, id: &str, label: &str, note: &str) -> RepairAction {
+    let package = package_for(manager, tool_id);
+    let command = package
+        .and_then(|pkg| install_args(manager, &[pkg.to_string()]))
+        .unwrap_or_default();
+    RepairAction {
+        id: id.to_string(),
+        label: label.to_string(),
+        kind: ActionKind::Manual,
+        needed: true,
+        available: false,
+        requires_root: true,
+        needs_network: true,
+        packages: package.map(|pkg| vec![pkg.to_string()]).unwrap_or_default(),
+        command,
+        note: Some(note.to_string()),
+    }
+}
+
+/// Construye el plan de reparación de forma pura (sin tocar el sistema).
+///
+/// `d3dx11_present` indica si la DLL ya existe en el prefijo; `pkexec_present`
+/// e `is_root` controlan la disponibilidad de las acciones que requieren root.
+pub fn build_plan(
+    distro: &DistroInfo,
+    checks: &[Check],
+    d3dx11_present: bool,
+    pkexec_present: bool,
+    is_root: bool,
+) -> RepairPlan {
+    let manager = distro.package_manager.as_str();
+    let can_root = pkexec_present || is_root;
+    let winetricks_present = check_present(checks, "winetricks");
+    let mut actions = Vec::new();
+
+    let missing_tools: Vec<&str> = REQUIRED_TOOLS
+        .iter()
+        .filter(|(tool_id, _)| !check_present(checks, tool_id))
+        .map(|(tool_id, _)| *tool_id)
+        .collect();
+
+    if !missing_tools.is_empty() {
+        let packages: Vec<String> = missing_tools
+            .iter()
+            .filter_map(|tool_id| package_for(manager, tool_id).map(str::to_string))
+            .collect();
+        let complete = packages.len() == missing_tools.len();
+        let command = if complete {
+            install_args(manager, &packages).unwrap_or_default()
+        } else {
+            Vec::new()
+        };
+
+        let mut notes: Vec<String> = Vec::new();
+        if !pkexec_present && !is_root {
+            notes
+                .push("Se necesita pkexec/polkit para pedir permiso de administrador.".to_string());
+        } else if is_root && !pkexec_present {
+            notes.push("Se ejecutará directamente como root (sin pkexec).".to_string());
+        }
+        if manager == "apt-get" {
+            notes.push(
+                "Puede requerir `apt-get update` antes si el índice está desactualizado."
+                    .to_string(),
+            );
+        }
+        if manager == "unknown" {
+            notes.push(
+                "Gestor de paquetes no reconocido; instala manualmente los paquetes.".to_string(),
+            );
+        } else if !complete {
+            notes.push(
+                "Algún paquete no tiene un nombre confirmado para este gestor; revisa la instalación manual."
+                    .to_string(),
+            );
+        }
+
+        let available = can_root && complete && !command.is_empty();
+        actions.push(RepairAction {
+            id: "install_packages".to_string(),
+            label: format!(
+                "Instalar dependencias del sistema: {}",
+                missing_tools.join(", ")
+            ),
+            kind: ActionKind::Packages,
+            needed: true,
+            available,
+            requires_root: true,
+            needs_network: true,
+            packages,
+            command,
+            note: (!notes.is_empty()).then(|| notes.join(" ")),
+        });
+    }
+
+    if !d3dx11_present {
+        let winetricks_will_install = missing_tools.contains(&"winetricks");
+        let note = if winetricks_present {
+            None
+        } else if winetricks_will_install {
+            Some(
+                "Winetricks se instalará en el paso anterior; esta acción quedará disponible después."
+                    .to_string(),
+            )
+        } else {
+            Some(
+                "Winetricks no está instalado; instálalo antes de ejecutar esta acción."
+                    .to_string(),
+            )
+        };
+
+        actions.push(RepairAction {
+            id: "d3dx11".to_string(),
+            label: "Instalar D3DX11 (necesario para th175)".to_string(),
+            kind: ActionKind::Winetricks,
+            needed: true,
+            available: winetricks_present,
+            requires_root: false,
+            needs_network: true,
+            packages: Vec::new(),
+            command: vec![
+                "winetricks".to_string(),
+                "-q".to_string(),
+                "d3dx11_43".to_string(),
+            ],
+            note,
+        });
+    }
+
+    if !check_present(checks, "retroarch") {
+        actions.push(manual_action(
+            manager,
+            "retroarch",
+            "retroarch",
+            "Instalar RetroArch (solo PC-98)",
+            "El nombre del paquete puede variar según la distribución; instálalo manualmente si tu gestor no lo ofrece.",
+        ));
+    }
+
+    if !check_present(checks, "np2kai_core") {
+        actions.push(manual_action(
+            manager,
+            "np2kai_core",
+            "np2kai",
+            "Instalar core np2kai (solo PC-98)",
+            "El core no está garantizado como paquete del sistema; instálalo desde RetroArch (Online Updater) o con el paquete libretro-np2kai si existe en tu distribución.",
+        ));
+    }
+
+    RepairPlan {
+        distro: distro.clone(),
+        actions,
+    }
+}
+
+fn read_os_release() -> (String, String) {
+    match fs::read_to_string("/etc/os-release") {
+        Ok(content) => doctor::parse_os_release(&content),
+        Err(_) => (
+            "unknown".to_string(),
+            "Distribución desconocida".to_string(),
+        ),
+    }
+}
+
+#[cfg(unix)]
+fn is_executable(path: &Path) -> bool {
+    use std::os::unix::fs::PermissionsExt;
+    path.metadata()
+        .map(|meta| meta.is_file() && meta.permissions().mode() & 0o111 != 0)
+        .unwrap_or(false)
+}
+
+#[cfg(not(unix))]
+fn is_executable(path: &Path) -> bool {
+    path.is_file()
+}
+
+/// Busca un ejecutable en `PATH` sin lanzar procesos.
+fn tool_in_path(name: &str) -> bool {
+    let Some(path) = env::var_os("PATH") else {
+        return false;
+    };
+    env::split_paths(&path).any(|dir| is_executable(&dir.join(name)))
+}
+
+fn running_as_root() -> bool {
+    if let Ok(status) = fs::read_to_string("/proc/self/status") {
+        for line in status.lines() {
+            if let Some(rest) = line.strip_prefix("Uid:") {
+                return rest.split_whitespace().next() == Some("0");
+            }
+        }
+    }
+    false
+}
+
+struct Snapshot {
+    distro: DistroInfo,
+    checks: Vec<Check>,
+    d3dx11_present: bool,
+    pkexec_present: bool,
+    is_root: bool,
+    prefix: PathBuf,
+}
+
+fn snapshot(project_root: &Path) -> Snapshot {
+    let (id, name) = read_os_release();
+    let package_manager = doctor::detect_package_manager();
+    let distro = DistroInfo {
+        id,
+        name,
+        package_manager: package_manager.clone(),
+    };
+    let checks = doctor::build_checks(&package_manager);
+    let effective_root = env::var("TOUHOU_PROJECT_DIR")
+        .map(PathBuf::from)
+        .unwrap_or_else(|_| project_root.to_path_buf());
+    let prefix = doctor::resolve_prefix(&effective_root);
+    let d3dx11_present = doctor::find_d3dx11_dll(&prefix).is_some();
+
+    Snapshot {
+        distro,
+        checks,
+        d3dx11_present,
+        pkexec_present: tool_in_path("pkexec"),
+        is_root: running_as_root(),
+        prefix,
+    }
+}
+
+/// Punto de entrada de `cli repair` (solo plan, sin ejecutar).
+pub fn plan(project_root: &Path) -> Result<Value, String> {
+    let snapshot = snapshot(project_root);
+    let plan = build_plan(
+        &snapshot.distro,
+        &snapshot.checks,
+        snapshot.d3dx11_present,
+        snapshot.pkexec_present,
+        snapshot.is_root,
+    );
+    Ok(plan.to_json())
+}
+
+fn output_text(outcome: &CommandOutcome) -> String {
+    outcome.stdout.trim().to_string()
+}
+
+fn failure_text(outcome: &CommandOutcome) -> String {
+    let stderr = outcome.stderr.trim();
+    if !stderr.is_empty() {
+        stderr.to_string()
+    } else if let Some(code) = outcome.code {
+        format!("El comando terminó con código {}", code)
+    } else {
+        "El comando falló".to_string()
+    }
+}
+
+fn result_json(id: &str, status: &str, output: String, error: String) -> Value {
+    json!({
+        "id": id,
+        "status": status,
+        "output": output,
+        "error": error,
+    })
+}
+
+/// Ejecuta un plan con un runner inyectable.
+///
+/// `runner` recibe el comando como array y las variables de entorno. No hay
+/// shell ni concatenación de argumentos. Las acciones `manual` siempre se
+/// saltan.
+pub fn execute_with<F>(
+    plan: &RepairPlan,
+    prefix: &Path,
+    pkexec_present: bool,
+    is_root: bool,
+    mut runner: F,
+) -> Value
+where
+    F: FnMut(&[String], &[(String, String)]) -> Result<CommandOutcome, String>,
+{
+    let mut results = Vec::new();
+    let mut any_failed = false;
+    let mut winetricks_available = plan
+        .actions
+        .iter()
+        .find(|action| action.kind == ActionKind::Winetricks)
+        .map(|action| action.available)
+        .unwrap_or(false);
+
+    for action in &plan.actions {
+        let (status, output, error) = match action.kind {
+            ActionKind::Manual => {
+                let note = action
+                    .note
+                    .clone()
+                    .unwrap_or_else(|| "Acción manual; no se ejecuta automáticamente.".to_string());
+                ("skipped", note, String::new())
+            }
+            ActionKind::Packages => {
+                if !(pkexec_present || is_root) {
+                    (
+                        "failed",
+                        String::new(),
+                        "Se necesita pkexec/polkit para pedir permiso de administrador."
+                            .to_string(),
+                    )
+                } else if action.command.is_empty() {
+                    (
+                        "failed",
+                        String::new(),
+                        "No hay un comando de instalación válido para este gestor.".to_string(),
+                    )
+                } else {
+                    let mut command = action.command.clone();
+                    if is_root {
+                        while command.first().map(|arg| arg == "pkexec").unwrap_or(false) {
+                            command.remove(0);
+                        }
+                    }
+
+                    if command.first().map(|arg| arg == "pkexec").unwrap_or(false)
+                        && !pkexec_present
+                    {
+                        (
+                            "failed",
+                            String::new(),
+                            "Se necesita pkexec/polkit para pedir permiso de administrador."
+                                .to_string(),
+                        )
+                    } else {
+                        match runner(&command, &[]) {
+                            Ok(outcome) if outcome.success => {
+                                ("ok", output_text(&outcome), String::new())
+                            }
+                            Ok(outcome) => {
+                                ("failed", output_text(&outcome), failure_text(&outcome))
+                            }
+                            Err(e) => ("failed", String::new(), e),
+                        }
+                    }
+                }
+            }
+            ActionKind::Winetricks => {
+                if !winetricks_available {
+                    (
+                        "skipped",
+                        String::new(),
+                        "Winetricks no está disponible; se omite la instalación de D3DX11."
+                            .to_string(),
+                    )
+                } else if action.command.is_empty() {
+                    (
+                        "failed",
+                        String::new(),
+                        "No hay un comando válido para instalar D3DX11.".to_string(),
+                    )
+                } else {
+                    let envs = vec![
+                        (
+                            "WINEPREFIX".to_string(),
+                            prefix.to_string_lossy().to_string(),
+                        ),
+                        ("WINEDEBUG".to_string(), "-all".to_string()),
+                    ];
+                    match runner(&action.command, &envs) {
+                        Ok(outcome) if outcome.success => {
+                            ("ok", output_text(&outcome), String::new())
+                        }
+                        Ok(outcome) => ("failed", output_text(&outcome), failure_text(&outcome)),
+                        Err(e) => ("failed", String::new(), e),
+                    }
+                }
+            }
+        };
+
+        if status == "ok"
+            && action.kind == ActionKind::Packages
+            && action.packages.iter().any(|pkg| pkg == "winetricks")
+        {
+            winetricks_available = true;
+        }
+
+        if status == "failed" {
+            any_failed = true;
+        }
+
+        results.push(result_json(&action.id, status, output, error));
+    }
+
+    json!({
+        "success": !any_failed,
+        "results": results,
+        "plan": plan.to_json(),
+    })
+}
+
+fn system_runner(command: &[String], envs: &[(String, String)]) -> Result<CommandOutcome, String> {
+    let Some(program) = command.first() else {
+        return Err("Comando vacío".to_string());
+    };
+    let mut process = Command::new(program);
+    process.args(&command[1..]);
+    for (key, value) in envs {
+        process.env(key, value);
+    }
+    let output = process
+        .output()
+        .map_err(|e| format!("No se pudo ejecutar {}: {}", program, e))?;
+    Ok(CommandOutcome {
+        success: output.status.success(),
+        code: output.status.code(),
+        stdout: String::from_utf8_lossy(&output.stdout).to_string(),
+        stderr: String::from_utf8_lossy(&output.stderr).to_string(),
+    })
+}
+
+/// Punto de entrada de `cli repair --apply`.
+pub fn apply(project_root: &Path) -> Result<Value, String> {
+    let snapshot = snapshot(project_root);
+    let plan = build_plan(
+        &snapshot.distro,
+        &snapshot.checks,
+        snapshot.d3dx11_present,
+        snapshot.pkexec_present,
+        snapshot.is_root,
+    );
+    Ok(execute_with(
+        &plan,
+        &snapshot.prefix,
+        snapshot.pkexec_present,
+        snapshot.is_root,
+        system_runner,
+    ))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn distro(manager: &str) -> DistroInfo {
+        DistroInfo {
+            id: "test".to_string(),
+            name: "Test Linux".to_string(),
+            package_manager: manager.to_string(),
+        }
+    }
+
+    fn check(id: &str, present: bool) -> Check {
+        Check {
+            id: id.to_string(),
+            label: id.to_string(),
+            required: true,
+            present,
+            detail: String::new(),
+            fix: String::new(),
+        }
+    }
+
+    fn all_present() -> Vec<Check> {
+        vec![
+            check("wine", true),
+            check("winetricks", true),
+            check("cabextract", true),
+            check("retroarch", true),
+            check("np2kai_core", true),
+        ]
+    }
+
+    fn action<'a>(plan: &'a RepairPlan, id: &str) -> &'a RepairAction {
+        plan.actions
+            .iter()
+            .find(|action| action.id == id)
+            .unwrap_or_else(|| panic!("falta la acción {id}"))
+    }
+
+    fn fake_success(
+        command: &[String],
+        _envs: &[(String, String)],
+    ) -> Result<CommandOutcome, String> {
+        Ok(CommandOutcome {
+            success: true,
+            code: Some(0),
+            stdout: format!("ok {}", command.join(" ")),
+            stderr: String::new(),
+        })
+    }
+
+    #[test]
+    fn test_plan_sin_dependencias_faltantes_esta_vacio() {
+        let plan = build_plan(&distro("dnf"), &all_present(), true, true, false);
+        assert!(plan.actions.is_empty());
+    }
+
+    #[test]
+    fn test_plan_con_winetricks_y_cabextract_faltantes() {
+        let checks = vec![
+            check("wine", true),
+            check("winetricks", false),
+            check("cabextract", false),
+            check("retroarch", true),
+            check("np2kai_core", true),
+        ];
+        let plan = build_plan(&distro("dnf"), &checks, true, true, false);
+        let packages = action(&plan, "install_packages");
+
+        assert_eq!(packages.kind, ActionKind::Packages);
+        assert!(packages.needed);
+        assert!(packages.available);
+        assert!(packages.requires_root);
+        assert!(packages.needs_network);
+        assert_eq!(packages.packages, vec!["winetricks", "cabextract"]);
+        assert_eq!(
+            packages.command,
+            vec!["pkexec", "dnf", "install", "-y", "winetricks", "cabextract"]
+        );
+    }
+
+    #[test]
+    fn test_plan_con_d3dx11_faltante() {
+        let plan = build_plan(&distro("dnf"), &all_present(), false, true, false);
+        let d3dx11 = action(&plan, "d3dx11");
+
+        assert_eq!(d3dx11.kind, ActionKind::Winetricks);
+        assert!(d3dx11.needed);
+        assert!(d3dx11.available);
+        assert!(!d3dx11.requires_root);
+        assert!(d3dx11.needs_network);
+        assert_eq!(d3dx11.command, vec!["winetricks", "-q", "d3dx11_43"]);
+        assert!(d3dx11.note.is_none());
+    }
+
+    #[test]
+    fn test_plan_sin_pkexec_marca_paquetes_no_disponibles() {
+        let checks = vec![
+            check("wine", true),
+            check("winetricks", false),
+            check("cabextract", true),
+            check("retroarch", true),
+            check("np2kai_core", true),
+        ];
+        let plan = build_plan(&distro("apt-get"), &checks, true, false, false);
+        let packages = action(&plan, "install_packages");
+
+        assert!(!packages.available);
+        assert!(packages
+            .note
+            .as_deref()
+            .unwrap_or("")
+            .contains("pkexec/polkit"));
+        assert!(packages
+            .note
+            .as_deref()
+            .unwrap_or("")
+            .contains("apt-get update"));
+    }
+
+    #[test]
+    fn test_plan_d3dx11_avisa_que_winetricks_se_instalara_despues() {
+        let checks = vec![
+            check("wine", true),
+            check("winetricks", false),
+            check("cabextract", true),
+            check("retroarch", true),
+            check("np2kai_core", true),
+        ];
+        let plan = build_plan(&distro("pacman"), &checks, false, true, false);
+        let d3dx11 = action(&plan, "d3dx11");
+
+        assert!(!d3dx11.available);
+        assert!(d3dx11
+            .note
+            .as_deref()
+            .unwrap_or("")
+            .contains("se instalará"));
+    }
+
+    #[test]
+    fn test_comandos_sin_shell_ni_metacaracteres() {
+        let checks = vec![
+            check("wine", false),
+            check("winetricks", false),
+            check("cabextract", false),
+            check("retroarch", false),
+            check("np2kai_core", false),
+        ];
+        let plan = build_plan(&distro("dnf"), &checks, false, true, false);
+
+        assert!(!plan.actions.is_empty());
+        for action in &plan.actions {
+            assert!(!action.command.is_empty() || action.kind == ActionKind::Manual);
+            for arg in &action.command {
+                assert_ne!(arg, "sh");
+                assert_ne!(arg, "bash");
+                assert_ne!(arg, "sudo");
+                assert_ne!(arg, "-c");
+                assert!(
+                    !arg.contains(';')
+                        && !arg.contains('|')
+                        && !arg.contains('&')
+                        && !arg.contains('$')
+                        && !arg.contains('`')
+                        && !arg.contains('>')
+                        && !arg.contains('<'),
+                    "argumento con metacaracteres: {arg}"
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn test_ejecutor_fake_exito_recalcula_winetricks() {
+        let checks = vec![
+            check("wine", true),
+            check("winetricks", false),
+            check("cabextract", false),
+            check("retroarch", true),
+            check("np2kai_core", true),
+        ];
+        let plan = build_plan(&distro("dnf"), &checks, false, true, false);
+        let mut calls: Vec<(Vec<String>, Vec<(String, String)>)> = Vec::new();
+
+        let report = execute_with(
+            &plan,
+            Path::new("/tmp/pfx"),
+            true,
+            false,
+            |command, envs| {
+                calls.push((command.to_vec(), envs.to_vec()));
+                fake_success(command, envs)
+            },
+        );
+
+        assert_eq!(report["success"], true);
+        assert_eq!(report["results"][0]["id"], "install_packages");
+        assert_eq!(report["results"][0]["status"], "ok");
+        assert_eq!(report["results"][1]["id"], "d3dx11");
+        assert_eq!(report["results"][1]["status"], "ok");
+        assert_eq!(calls.len(), 2);
+        assert_eq!(
+            calls[1].1,
+            vec![
+                ("WINEPREFIX".to_string(), "/tmp/pfx".to_string()),
+                ("WINEDEBUG".to_string(), "-all".to_string())
+            ]
+        );
+        assert_eq!(
+            calls[1].0,
+            vec!["winetricks", "-q", "d3dx11_43"]
+                .into_iter()
+                .map(str::to_string)
+                .collect::<Vec<_>>()
+        );
+    }
+
+    #[test]
+    fn test_ejecutor_fake_fallo_paquetes_marca_failed() {
+        let checks = vec![
+            check("wine", true),
+            check("winetricks", false),
+            check("cabextract", true),
+            check("retroarch", true),
+            check("np2kai_core", true),
+        ];
+        let plan = build_plan(&distro("dnf"), &checks, false, true, false);
+
+        let report = execute_with(
+            &plan,
+            Path::new("/tmp/pfx"),
+            true,
+            false,
+            |_command, _envs| {
+                Ok(CommandOutcome {
+                    success: false,
+                    code: Some(1),
+                    stdout: String::new(),
+                    stderr: "boom".to_string(),
+                })
+            },
+        );
+
+        assert_eq!(report["success"], false);
+        assert_eq!(report["results"][0]["status"], "failed");
+        assert_eq!(report["results"][0]["error"], "boom");
+        assert_eq!(report["results"][1]["id"], "d3dx11");
+        assert_eq!(report["results"][1]["status"], "skipped");
+    }
+
+    #[test]
+    fn test_ejecutor_sin_pkexec_ni_root_no_lanza_procesos() {
+        let checks = vec![
+            check("wine", true),
+            check("winetricks", false),
+            check("cabextract", true),
+            check("retroarch", true),
+            check("np2kai_core", true),
+        ];
+        let plan = build_plan(&distro("dnf"), &checks, false, false, false);
+
+        let report = execute_with(
+            &plan,
+            Path::new("/tmp/pfx"),
+            false,
+            false,
+            |_command, _envs| panic!("no debe ejecutarse ningún proceso sin pkexec/root"),
+        );
+
+        assert_eq!(report["success"], false);
+        assert_eq!(report["results"][0]["status"], "failed");
+        assert!(report["results"][0]["error"]
+            .as_str()
+            .unwrap_or("")
+            .contains("pkexec/polkit"));
+        assert_eq!(report["results"][1]["status"], "skipped");
+    }
+
+    #[test]
+    fn test_apply_no_ejecuta_acciones_manuales() {
+        let checks = vec![
+            check("wine", true),
+            check("winetricks", true),
+            check("cabextract", true),
+            check("retroarch", false),
+            check("np2kai_core", false),
+        ];
+        let plan = build_plan(&distro("dnf"), &checks, true, true, false);
+        let mut calls = 0usize;
+
+        let report = execute_with(
+            &plan,
+            Path::new("/tmp/pfx"),
+            true,
+            false,
+            |command, envs| {
+                calls += 1;
+                fake_success(command, envs)
+            },
+        );
+
+        assert_eq!(report["success"], true);
+        assert_eq!(calls, 0);
+        for result in report["results"].as_array().unwrap() {
+            assert_eq!(result["status"], "skipped");
+        }
+        assert_eq!(report["results"][0]["id"], "retroarch");
+        assert_eq!(report["results"][1]["id"], "np2kai");
+    }
+
+    #[test]
+    fn test_ejecutor_root_omite_pkexec() {
+        let checks = vec![
+            check("wine", true),
+            check("winetricks", false),
+            check("cabextract", true),
+            check("retroarch", true),
+            check("np2kai_core", true),
+        ];
+        let plan = build_plan(&distro("dnf"), &checks, true, false, true);
+        let mut first_command: Option<Vec<String>> = None;
+
+        let report = execute_with(
+            &plan,
+            Path::new("/tmp/pfx"),
+            false,
+            true,
+            |command, envs| {
+                if first_command.is_none() {
+                    first_command = Some(command.to_vec());
+                }
+                fake_success(command, envs)
+            },
+        );
+
+        assert_eq!(report["success"], true);
+        assert_eq!(
+            first_command.unwrap(),
+            vec!["dnf", "install", "-y", "winetricks"]
+                .into_iter()
+                .map(str::to_string)
+                .collect::<Vec<_>>()
+        );
+    }
+}

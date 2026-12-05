@@ -9,6 +9,7 @@ import {
   getDifficultyZunFlavor,
   createRustLaunchPayload,
   mergeBackendStatus,
+  resolveQuickLaunchGame,
   DEFAULT_LAUNCH_DISPLAY_MODE,
   DEFAULT_LAUNCH_LANGUAGE,
 } from './launcherLogic.ts';
@@ -210,6 +211,48 @@ test('createRustLaunchPayload uses EN + fullscreen FSR by default', () => {
   assert.equal(payload.payload.language, 'en');
   assert.equal(payload.payload.thcrap_language, 'en_US');
   assert.equal(payload.payload.fullscreen, true);
+});
+
+test('resolveQuickLaunchGame targets the selected installed game', () => {
+  const result = resolveQuickLaunchGame(mockGames, 'th06');
+  assert.equal(result.game?.id, 'th06');
+  assert.equal(result.game?.code, 'TH06');
+  assert.equal(result.canLaunch, true);
+});
+
+test('resolveQuickLaunchGame disables quick launch when the selected game is not installed', () => {
+  const result = resolveQuickLaunchGame(mockGames, 'th07');
+  assert.equal(result.game?.id, 'th07');
+  assert.equal(result.game?.code, 'TH07');
+  assert.equal(result.canLaunch, false);
+});
+
+test('resolveQuickLaunchGame returns null game for an invalid or missing selection', () => {
+  for (const selection of [null, undefined, '', 'does-not-exist']) {
+    const result = resolveQuickLaunchGame(mockGames, selection);
+    assert.equal(result.game, null);
+    assert.equal(result.canLaunch, false);
+  }
+});
+
+test('resolveQuickLaunchGame does not fall back to the last played game', () => {
+  // TH15 is the most recently played installed game, but TH06 is selected.
+  const gamesWithRecentTh15 = mockGames.map((g) =>
+    g.id === 'th15' ? { ...g, lastPlayed: '2026-12-04' } : g
+  );
+  const lastPlayed = gamesWithRecentTh15.find((g) => g.id === 'th15');
+  const selected = gamesWithRecentTh15.find((g) => g.id === 'th06');
+  assert.ok(lastPlayed && selected);
+  assert.ok((lastPlayed.lastPlayed || '') > (selected.lastPlayed || ''));
+
+  const result = resolveQuickLaunchGame(gamesWithRecentTh15, 'th06');
+  assert.equal(result.game?.id, 'th06');
+  assert.notEqual(result.game?.id, 'th15');
+
+  // Selecting an uninstalled game must not redirect to the last played one either.
+  const uninstalledSelection = resolveQuickLaunchGame(gamesWithRecentTh15, 'th07');
+  assert.equal(uninstalledSelection.game?.id, 'th07');
+  assert.equal(uninstalledSelection.canLaunch, false);
 });
 
 test('mergeBackendStatus lets backend installed status win over localStorage', () => {

@@ -3,7 +3,7 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-import { useState, useEffect, useMemo, useCallback } from 'react';
+import { useState, useEffect, useMemo, useCallback, useRef } from 'react';
 import { Download, ExternalLink } from 'lucide-react';
 import Navbar from './components/Navbar.tsx';
 import DanmakuCanvas, { type DanmakuMode } from './components/DanmakuCanvas.tsx';
@@ -16,6 +16,7 @@ import UninstallModal from './components/UninstallModal.tsx';
 import RustBridgeModal from './components/RustBridgeModal.tsx';
 import GamepadHelpModal from './components/GamepadHelpModal.tsx';
 import ThemeSelectorModal from './components/ThemeSelectorModal.tsx';
+import SystemDoctorModal from './components/SystemDoctorModal.tsx';
 import { useGamepad } from './hooks/useGamepad.ts';
 import { INITIAL_TOUHOU_GAMES } from './data/touhouDatabase.ts';
 import type { TouhouGame, TouhouEra, GameDifficulty, RustIpcLog } from './types/touhou.ts';
@@ -25,6 +26,7 @@ import {
   type SortMode,
   createRustLaunchPayload,
   mergeBackendStatus,
+  resolveQuickLaunchGame,
   DEFAULT_LAUNCH_DISPLAY_MODE,
   DEFAULT_LAUNCH_LANGUAGE,
 } from './utils/launcherLogic.ts';
@@ -93,7 +95,25 @@ export default function App() {
   const [isRustBridgeOpen, setIsRustBridgeOpen] = useState(false);
   const [isGamepadHelpOpen, setIsGamepadHelpOpen] = useState(false);
   const [isThemeSelectorOpen, setIsThemeSelectorOpen] = useState(false);
+
+  // Primera ejecución (AppImage sin marca o TOUHOU_FIRST_RUN=1): el doctor se
+  // abre solo y, al cerrarlo, se escribe la marca para no repetirlo.
+  const [isFirstRun, setIsFirstRun] = useState(() => window.danmakuAPI?.isFirstRun ?? false);
+  const firstRunHandledRef = useRef(false);
+  const [isSystemDoctorOpen, setIsSystemDoctorOpen] = useState(
+    () => window.danmakuAPI?.isFirstRun ?? false
+  );
   const [gameToUninstall, setGameToUninstall] = useState<TouhouGame | null>(null);
+
+  const handleCloseSystemDoctor = useCallback(() => {
+    setIsSystemDoctorOpen(false);
+    if (!isFirstRun || firstRunHandledRef.current) return;
+    firstRunHandledRef.current = true;
+    window.danmakuAPI?.completeFirstRun?.().catch((err) => {
+      console.warn('No se pudo registrar el fin de la primera ejecución:', err);
+    });
+    setIsFirstRun(false);
+  }, [isFirstRun]);
 
   // Theme mode & Local time synchronization
   const [themeMode, setThemeMode] = useState<ThemeMode>(() => {
@@ -249,6 +269,7 @@ export default function App() {
       setIsRustBridgeOpen(false);
       setIsGamepadHelpOpen(false);
       setIsThemeSelectorOpen(false);
+      handleCloseSystemDoctor();
       setGameToUninstall(null);
     },
   });
@@ -271,13 +292,14 @@ export default function App() {
         setIsRustBridgeOpen(false);
         setIsGamepadHelpOpen(false);
         setIsThemeSelectorOpen(false);
+        handleCloseSystemDoctor();
         setGameToUninstall(null);
       }
     };
 
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [handleGamepadNavigateNext, handleGamepadNavigatePrev]);
+  }, [handleGamepadNavigateNext, handleGamepadNavigatePrev, handleCloseSystemDoctor]);
 
   // Action: Launch game (Real Wine + Gamescope + THCrap Execution)
   const handleLaunchGame = async (game: TouhouGame, characterId: string, difficulty: GameDifficulty) => {
@@ -424,12 +446,11 @@ export default function App() {
     setDanmakuMode(modes[nextIdx]);
   };
 
-  // Quick launch helper: último juego jugado entre los instalados.
-  const quickLaunchGame = useMemo(() => {
-    const installed = games.filter((g) => g.installed);
-    if (installed.length === 0) return games[0];
-    return [...installed].sort((a, b) => (b.lastPlayed || '').localeCompare(a.lastPlayed || ''))[0];
-  }, [games]);
+  // Quick launch helper: sigue al juego seleccionado, nunca al último jugado.
+  const quickLaunch = useMemo(
+    () => resolveQuickLaunchGame(games, selectedGameId),
+    [games, selectedGameId]
+  );
 
   return (
     <div className={`relative min-h-screen w-full bg-neutral-950 text-neutral-100 flex flex-col font-sans selection:bg-rose-600 selection:text-white theme-${effectiveTheme}`}>
@@ -452,15 +473,16 @@ export default function App() {
         danmakuMode={danmakuMode}
         onToggleDanmaku={handleCycleDanmaku}
         onQuickLaunch={() => {
-          if (quickLaunchGame) {
-            setSelectedGameId(quickLaunchGame.id);
-            handleLaunchGame(quickLaunchGame, quickLaunchGame.characters[0]?.id || 'reimu', 'Normal');
+          if (quickLaunch.game && quickLaunch.canLaunch) {
+            handleLaunchGame(quickLaunch.game, quickLaunch.game.characters[0]?.id || 'reimu', 'Normal');
           }
         }}
-        quickLaunchGameName={quickLaunchGame.code}
+        quickLaunchGameName={quickLaunch.game?.code ?? null}
+        quickLaunchEnabled={quickLaunch.canLaunch}
         themeMode={themeMode}
         effectiveTheme={effectiveTheme}
         onOpenThemeSelector={() => setIsThemeSelectorOpen(true)}
+        onOpenSystemDoctor={() => setIsSystemDoctorOpen(true)}
       />
 
       {/* Onboarding Moriya Shrine Banner if no games installed */}
@@ -628,6 +650,12 @@ export default function App() {
         currentMode={themeMode}
         effectiveTheme={effectiveTheme}
         onSelectMode={(mode) => setThemeMode(mode)}
+      />
+
+      <SystemDoctorModal
+        isOpen={isSystemDoctorOpen}
+        onClose={handleCloseSystemDoctor}
+        firstRun={isFirstRun}
       />
     </div>
   );

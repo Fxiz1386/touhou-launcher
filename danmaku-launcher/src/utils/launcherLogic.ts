@@ -151,6 +151,36 @@ export function mergeBackendStatus(
   });
 }
 
+export interface QuickLaunchResolution {
+  /** Selected game, or null when the selection is invalid. */
+  game: TouhouGame | null;
+  /** Whether the selected game can actually be launched right now. */
+  canLaunch: boolean;
+}
+
+/**
+ * Resolves the game targeted by the top-bar quick launch action. It follows the
+ * current library selection only (never the last played game). When the
+ * selection is invalid `game` is null so the caller can hide the button; when
+ * the selected game is not installed it is returned with `canLaunch: false`
+ * so the caller can show a disabled control.
+ */
+export function resolveQuickLaunchGame(
+  games: TouhouGame[],
+  selectedGameId: string | null | undefined
+): QuickLaunchResolution {
+  if (!selectedGameId) {
+    return { game: null, canLaunch: false };
+  }
+
+  const game = games.find((g) => g.id === selectedGameId) ?? null;
+  if (!game) {
+    return { game: null, canLaunch: false };
+  }
+
+  return { game, canLaunch: game.installed };
+}
+
 /**
  * Validates executable filename for Touhou game
  */

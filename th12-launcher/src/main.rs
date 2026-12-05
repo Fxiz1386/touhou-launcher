@@ -4,9 +4,11 @@ mod bundle;
 mod config;
 mod controls;
 mod core;
+mod doctor;
 mod installer;
 mod models;
 mod patcher;
+mod repair;
 mod runner;
 mod scanner;
 mod score;
@@ -211,6 +213,50 @@ fn run_cli(args: &[String]) -> Result<(), slint::PlatformError> {
                 let _ = settings.save(&settings_path);
             }
             println!("{}", serde_json::to_string_pretty(&list).unwrap_or_default());
+        }
+        "doctor" => {
+            match doctor::diagnose(&root) {
+                Ok(report) => {
+                    println!("{}", serde_json::to_string_pretty(&report).unwrap_or_default());
+                }
+                Err(e) => {
+                    println!("{}", serde_json::json!({
+                        "success": false,
+                        "error": format!("Error ejecutando diagnóstico: {}", e),
+                    }));
+                    std::process::exit(1);
+                }
+            }
+        }
+        "repair" => {
+            let apply = args.iter().skip(1).any(|arg| arg == "--apply");
+            let outcome = if apply {
+                repair::apply(&root)
+            } else {
+                repair::plan(&root)
+            };
+            match outcome {
+                Ok(report) => {
+                    let success = report
+                        .get("success")
+                        .and_then(|value| value.as_bool())
+                        .unwrap_or(false);
+                    println!(
+                        "{}",
+                        serde_json::to_string_pretty(&report).unwrap_or_default()
+                    );
+                    if apply && !success {
+                        std::process::exit(1);
+                    }
+                }
+                Err(e) => {
+                    println!("{}", serde_json::json!({
+                        "success": false,
+                        "error": format!("Error ejecutando reparación: {}", e),
+                    }));
+                    std::process::exit(1);
+                }
+            }
         }
         "launch" => {
             let game_id = args.get(1).map(|s| s.as_str()).unwrap_or("th12");
