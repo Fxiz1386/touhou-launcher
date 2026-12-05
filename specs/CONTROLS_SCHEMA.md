@@ -78,11 +78,11 @@ Criterio de estado:
 
 Conteo: **OK 20**, **parcial 10**, **faltante 3**.
 
-**Nota de layout decidido (2026-12-04):** en toda la lucha (`th075`, `th105`, `th123`,
-`th135`, `th145`, `th155`) y en la acción `th175`, los ataques van en `J/K/L` (disparo /
-bomba / especial) + `U/I/O` (extras), y el movimiento/dash en `W/A/S/D` + `Shift`. El
-Bloque A aplica ese layout como moderno puro; la coexistencia con flechas + Z/X/C se
-evalúa después del QA (ver Sección 6).
+**Nota de QA en vivo (2026-12-04):** la categoría de lucha (`th075`, `th105`, `th123`,
+`th135`, `th145`, `th155`) se **restauró a fábrica**. Las propuestas modernas de esta
+tabla quedan como objetivo del Bloque B, que ahora es un **requisito de capa de
+traducción de entrada** y no un simple shim opcional. Ver “QA en vivo 2026-12-04” en la
+Sección 6.
 
 ## 3. Brechas confirmadas
 
@@ -244,6 +244,9 @@ largo plazo.
 - th105: reparar el keymap sin `Charge` y dejar `L` = Charge (`67, 76`) con foco solo en
   Shift (`16`, sin `76`); eliminar la colisión actual.
 - **Alcance del Bloque A: solo teclado.** Gamepad y foco de PC-98 no entran en este bloque.
+- **Remediación posterior al QA (2026-12-04):** el forward de lucha queda dormante y los
+  perfiles que el launcher ya había escrito se auto-restauran a fábrica en el próximo
+  lanzamiento. Ver “QA en vivo 2026-12-04” en la Sección 6.
 
 Pruebas: unit tests con los fixtures reales de cada formato + QA humano lanzando cada
 juego y comprobando WASD, J/K/L, U/I/O, Shift y que las flechas + Z/X/C sigan activas.
@@ -251,12 +254,19 @@ Criterio de salida: los 4 juegos dejan de ser `faltante`/`parcial` por estas cau
 
 ### Bloque B — consolidación y robustez
 
+- **REQUISITO (decisión 2026-12-04): capa de traducción de entrada que deje los juegos
+  vírgenes.** No se vuelve a escribir el mapa moderno en los perfiles nativos de lucha;
+  la capa traduce las teclas modernas a las teclas de fábrica antes de que el juego las
+  lea. Modelos a seguir: el proxy `d3d8.dll` del launcher y el `retroarch-pc98.cfg` del
+  PC-98.
+- **Primer paso del Bloque B:** evaluar/instalar el toolchain `mingw-w64` para construir
+  un proxy/shim de entrada. En este entorno `command -v x86_64-w64-mingw32-gcc
+  i686-w64-mingw32-gcc` no encontró el toolchain.
 - Introducir `controls.rs` y migrar los writers existentes sin cambiar su salida byte a
   byte.
 - Unificar la detección de “mapa default vs mapa de usuario”.
-- Resolver la coexistencia en lucha (elegir shim o interceptor) **después del QA del
-  Bloque A**; el Bloque A deja moderno puro.
 - Decidir el ganador de th135 (`system.dat` vs `.prf`) y documentarlo.
+- Completar los bytes de fábrica de th123 y th135 si QA consigue perfiles originales.
 
 Pruebas: snapshot tests de los archivos generados, idempotencia, preservación de mapas
 custom, y QA de los 7 juegos de lucha (th075, th105, th123, th135, th145, th155, th175).
@@ -286,9 +296,10 @@ confirma que el launcher no lo pisa.
 1. **DECIDIDO (2026-12-04) — Lucha (`th075/th105/th123/th135/th145/th155/th175`):**
    ataques en `J/K/L` (disparo/bomba/especial) + `U/I/O` (extras); movimiento/dash en
    `W/A/S/D` + `Shift`.
-2. **DECIDIDO (2026-12-04) — Coexistencia en lucha por etapas:** el Bloque A parchea los
-   perfiles a moderno puro; la capa extra de coexistencia (shim de remapeo para mantener
-   también flechas + Z/X/C en lucha) se evalúa **después** del QA del Bloque A.
+2. **DECIDIDO (2026-12-04) — Coexistencia en lucha:** se abandona el moderno puro. Los
+   perfiles nativos se restauran a fábrica y el Bloque B pasa a ser un **requisito**:
+   una capa de traducción de entrada que mantenga los juegos vírgenes y agregue las
+   teclas modernas por fuera del perfil nativo.
 3. **DECIDIDO (2026-12-04) — `L` en mainline (`th06`–`th20`):** se mantiene como foco
    alternativo (`Focus = 16, 76`).
 4. **DECIDIDO (2026-12-04) — TH10.5 (`th105`):** `L` = Charge (`Charge = 67, 76`) y el foco
@@ -296,6 +307,27 @@ confirma que el launcher no lo pisa.
    TH19, eliminando la colisión actual.
 5. **DECIDIDO (2026-12-04) — Alcance de esta fase:** solo teclado; gamepad y foco de
    PC-98 quedan para bloques posteriores (Bloque C).
+
+### QA en vivo 2026-12-04
+
+- **th075 (IaMP):** el parche del Bloque A aplicó en el bloque correcto, pero con layout
+  parcial: `J/K/L` sí ejecutaron los tres ataques (índices 5–7 confirmados), `W/S/D` no
+  hicieron nada visible, `A` hizo saltar (índice 3 ≈ arriba/salto) y las flechas murieron
+  porque el bloque 1 era el teclado real de P1. PCGamingWiki documenta que las teclas de
+  IaMP están fijas de fábrica (flechas + `Z/X/C`; `V` = botón D según Touhou Wiki) y su
+  `config.exe` es una aplicación de 16 bits que falla en Wine. **No vale la pena
+  descifrar el formato**: la coexistencia se resolverá por traducción de entrada.
+- **th145 (ULiL):** el gameplay sí leyó el perfil parcheado (`WASD` + `J/K/L` funcionaron),
+  pero menús y diálogos usan teclas **hardcodeadas** flechas/`Z/X/C`. Confirmado por los
+  strings oficiales del juego (Touhou Patch Center):
+  `Ｐａｄ１·ＫｅｙＺ決定 Ｐａｄ２·ＫｅｙＸキャンセル Ｐａｄ３·ＫｅｙＣプロファイル ↑↓←→選択`.
+  Defaults oficiales: `Z` = golpe (melee), `X` = disparo (projectile), `C` = especial,
+  `A` = carta (spellcard), `S` = dash/vuelo, `Esc` = pausa, flechas = movimiento.
+- **DECISIÓN DEL USUARIO:** restaurar toda la categoría de lucha a su configuración de
+  fábrica hasta que exista la capa de coexistencia real.
+- **Bloque B = REQUISITO:** capa de traducción de entrada que deja los juegos vírgenes
+  (modelo: proxy `d3d8.dll` y `retroarch-pc98.cfg`). Primer paso: evaluar/instalar
+  `mingw-w64`; en esta máquina no está disponible.
 
 ### Pendientes de QA (sin responder)
 
