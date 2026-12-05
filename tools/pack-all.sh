@@ -11,18 +11,22 @@ PACK_GAME="$SCRIPT_DIR/pack-game.sh"
 
 VERSION="1.0.0"
 FORCE=0
+INCLUDE_SAVES=0
 
 usage() {
     cat <<'EOF'
 Uso: pack-all.sh [opciones]
 
 Empaqueta las 33 entregas de staging/ y construye el bundle único con
-manifest.json. Los paquetes ya existentes cuyo sha256 coincide con la entrada
-de packages/manifest.json se saltean (idempotencia); los paquetes existentes
-sin entrada en el manifest se registran y también se saltean.
+manifest.json. Por defecto excluye partidas y replays personales
+(score*.dat, save*.dat, *.rep, *.rpy y directorios replay/). Los paquetes ya
+existentes cuyo sha256 coincide con la entrada de packages/manifest.json se
+saltean (idempotencia); los paquetes existentes sin entrada en el manifest se
+registran y también se saltean.
 
 Opciones:
   --force          Reempaqueta las 33 entregas aunque ya existan.
+  --include-saves  Incluye partidas/replays personales (por defecto se excluyen).
   --version X      Versión de los paquetes (por defecto: 1.0.0).
   -h, --help       Muestra esta ayuda.
 
@@ -49,6 +53,10 @@ while [ "$#" -gt 0 ]; do
             FORCE=1
             shift
             ;;
+        --include-saves)
+            INCLUDE_SAVES=1
+            shift
+            ;;
         --version)
             [ "$#" -ge 2 ] || die "--version requiere un valor."
             VERSION="$2"
@@ -65,6 +73,13 @@ case "$VERSION" in
         die "versión inválida: '$VERSION'."
         ;;
 esac
+
+if [ "$INCLUDE_SAVES" -eq 1 ]; then
+    EXCLUDE_SAVES=0
+else
+    EXCLUDE_SAVES=1
+fi
+export EXCLUDE_SAVES
 
 for cmd in zstd sha256sum tar python3 df; do
     command -v "$cmd" >/dev/null 2>&1 || die "'$cmd' no está instalado en el sistema."
@@ -304,7 +319,10 @@ if [ "$NEED_BUNDLE" -eq 1 ]; then
     mv "$BUNDLE_TMP" "$BUNDLE"
 
     SIDECAR_TMP="$PACKAGES_DIR/.bundle.sha256.tmp.$$"
-    (cd "$PACKAGES_DIR" && sha256sum "$(basename "$BUNDLE")" > "$(basename "$SIDECAR_TMP")")
+    # Ruta relativa a la raíz para que `sha256sum -c packages/...sha256`
+    # funcione desde el directorio del proyecto (igual que build-release.sh).
+    BUNDLE_REL="${BUNDLE#"$ROOT_DIR"/}"
+    (cd "$ROOT_DIR" && sha256sum "$BUNDLE_REL" > "$SIDECAR_TMP")
     mv "$SIDECAR_TMP" "$BUNDLE_SIDECAR"
 else
     echo "==> Bundle y sidecar ya son consistentes; no se reescriben."

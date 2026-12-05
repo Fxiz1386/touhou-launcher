@@ -88,6 +88,31 @@ find "$PKG_ROOT/files" -type f \( \
     -iname "log.txt" \
 \) -delete
 
+# Datos personales: con EXCLUDE_SAVES=1 se eliminan partidas/replays de la
+# copia de empaquetado. Se conservan configs (*.cfg, *.ini, system.dat,
+# profile/, THCrap, touhou_input_shim.ini, TouhouKeymap.ini, etc.).
+if [ "${EXCLUDE_SAVES:-0}" = "1" ]; then
+    mapfile -d '' SAVE_FILES < <(find "$PKG_ROOT/files" -type f \( \
+        -iname "score*.dat" -o \
+        -iname "save*.dat" -o \
+        -iname "*.rep" -o \
+        -iname "*.rpy" \
+    \) -print0)
+    SAVE_FILE_COUNT="${#SAVE_FILES[@]}"
+    if [ "$SAVE_FILE_COUNT" -gt 0 ]; then
+        rm -f -- "${SAVE_FILES[@]}"
+    fi
+
+    # -depth borra primero los replay anidados y después el directorio padre.
+    mapfile -d '' REPLAY_DIRS < <(find "$PKG_ROOT/files" -depth -type d -iname "replay" -print0)
+    REPLAY_DIR_COUNT="${#REPLAY_DIRS[@]}"
+    if [ "$REPLAY_DIR_COUNT" -gt 0 ]; then
+        rm -rf -- "${REPLAY_DIRS[@]}"
+    fi
+
+    echo "Datos personales excluidos: $SAVE_FILE_COUNT archivo(s) (score*.dat/save*.dat/*.rep/*.rpy) y $REPLAY_DIR_COUNT directorio(s) 'replay'."
+fi
+
 if [ -d "$PKG_ROOT/files/thcrap/config" ]; then
     freeze_thcrap_config "$PKG_ROOT/files"
     echo "THCrap congelado en la copia de empaquetado (sin updates ni consola)."
