@@ -71,6 +71,11 @@ pub fn launch_game(
     if game.era.contains("DirectX 8") || needs_d3d8(&game.id) {
         crate::installer::ensure_dx8_compatibility(game_dir);
     }
+    let input_shim = if needs_input_shim(&game.id) {
+        crate::installer::ensure_input_shim_compatibility(game_dir, &game.id)
+    } else {
+        false
+    };
     crate::installer::ensure_thcrap_integrity(game_dir, game.id);
 
     // 2. Collect Wine execution arguments
@@ -215,7 +220,10 @@ pub fn launch_game(
     let has_dxvk = pfx_dir.join("drive_c/windows/syswow64/d3d9.dll").exists()
         || pfx_dir.join("drive_c/windows/system32/d3d9.dll").exists();
 
-    cmd.env("WINEDLLOVERRIDES", build_wine_dll_overrides(is_dx8, has_dxvk));
+    cmd.env(
+        "WINEDLLOVERRIDES",
+        build_wine_dll_overrides(is_dx8, has_dxvk, input_shim),
+    );
     if is_dx8 || has_dxvk {
         cmd.env("DXVK_FRAME_RATE", "60");
     }
@@ -396,13 +404,30 @@ pub fn needs_d3d8(game_id: &str) -> bool {
     matches!(game_id, "th06" | "th07" | "th075" | "th08" | "th09" | "th095")
 }
 
-pub fn build_wine_dll_overrides(is_dx8: bool, has_dxvk: bool) -> String {
+/// Títulos que necesitan el shim de entrada `dinput8.dll`. Son los juegos que
+/// importan `DirectInput8Create`: TH07.5, TH10.5, TH12.3, TH13.5, TH14.5 y
+/// TH15.5. TH17.5 no lo usa (solo `GetAsyncKeyState`) y queda fuera.
+pub fn needs_input_shim(game_id: &str) -> bool {
+    matches!(
+        game_id,
+        "th075" | "th105" | "th123" | "th135" | "th145" | "th155"
+    )
+}
+
+pub fn build_wine_dll_overrides(
+    is_dx8: bool,
+    has_dxvk: bool,
+    input_shim: bool,
+) -> String {
     let mut parts = vec!["mscoree,mshtml=".to_string()];
     if is_dx8 {
         parts.push("d3d8=n,b".to_string());
     }
     if has_dxvk {
         parts.push("d3d9=n,b".to_string());
+    }
+    if input_shim {
+        parts.push("dinput8=n,b".to_string());
     }
     parts.join(";")
 }
@@ -507,18 +532,36 @@ mod tests {
     }
 
     #[test]
+    fn test_input_shim_titles_are_scoped_to_dinput8_games() {
+        for game in ["th075", "th105", "th123", "th135", "th145", "th155"] {
+            assert!(needs_input_shim(game), "{game} must use the input shim");
+        }
+        for game in ["th175", "th06", "th12", "th185", "th19", "th20"] {
+            assert!(!needs_input_shim(game), "{game} must not use the input shim");
+        }
+    }
+
+    #[test]
     fn test_wine_dll_overrides_for_th06() {
         assert_eq!(
-            build_wine_dll_overrides(true, false),
+            build_wine_dll_overrides(true, false, false),
             "mscoree,mshtml=;d3d8=n,b"
         );
         assert_eq!(
-            build_wine_dll_overrides(true, true),
+            build_wine_dll_overrides(true, true, false),
             "mscoree,mshtml=;d3d8=n,b;d3d9=n,b"
         );
         assert_eq!(
-            build_wine_dll_overrides(false, true),
+            build_wine_dll_overrides(false, true, false),
             "mscoree,mshtml=;d3d9=n,b"
+        );
+        assert_eq!(
+            build_wine_dll_overrides(false, false, true),
+            "mscoree,mshtml=;dinput8=n,b"
+        );
+        assert_eq!(
+            build_wine_dll_overrides(true, true, true),
+            "mscoree,mshtml=;d3d8=n,b;d3d9=n,b;dinput8=n,b"
         );
     }
 }

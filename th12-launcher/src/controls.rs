@@ -101,11 +101,17 @@ const TH105_ACTIONS: &[(&str, &str)] = &[
     FIGHTING_NOTE,
 ];
 
-/// TH13.5 currently keeps the modern map because no verified factory
-/// `system.dat` was found in the official distribution.
+/// TH13.5 ships the Bloque B `dinput8` coexistence layer: the modern map and
+/// the factory keys both stay live (QA 2026-12-05).
 const TH135_ACTIONS: &[(&str, &str)] = &[
-    ("Ataques", "J / K / L / U / I"),
-    FIGHTING_NOTE,
+    ("Disparo", "Z o J"),
+    ("Bomba", "X o K"),
+    ("Especial", "C o L"),
+    ("Extras", "A / S / D o U / I / O"),
+    (
+        "Nota",
+        "Coexistencia activa: flechas + Z/X/C siguen funcionando (QA 2026-12-05)",
+    ),
 ];
 
 /// TH14.5 factory gameplay keys (menus stay hardcoded on arrows/Z/X/C).
@@ -168,7 +174,7 @@ static TABLE: &[(&str, GameControls)] = &[
     ("th075", GameControls { movement: "Flechas (internas del juego)", actions: TH075_ACTIONS }),
     ("th105", GameControls { movement: "Flechas", actions: TH105_ACTIONS }),
     ("th123", GameControls { movement: "Flechas", actions: TH105_ACTIONS }),
-    ("th135", GameControls { movement: "W/A/S/D", actions: TH135_ACTIONS }),
+    ("th135", GameControls { movement: "Flechas o W/A/S/D", actions: TH135_ACTIONS }),
     ("th145", GameControls { movement: "Flechas", actions: TH145_ACTIONS }),
     ("th155", GameControls { movement: "Flechas", actions: TH155_ACTIONS }),
     ("th175", GameControls { movement: "Flechas", actions: TH175_ACTIONS }),
@@ -204,7 +210,6 @@ mod tests {
         let expected = [
             ("th105", "Flechas", "Teclas de fábrica", "Z / X / C / A / S / D"),
             ("th123", "Flechas", "Teclas de fábrica", "Z / X / C / A / S / D"),
-            ("th135", "W/A/S/D", "Ataques", "J / K / L / U / I"),
             ("th145", "Flechas", "Golpe", "Z"),
             ("th155", "Flechas", "Teclas de fábrica", "Z / X / C / A / S"),
         ];
@@ -222,6 +227,26 @@ mod tests {
                 "{id} no tiene la nota de coexistencia"
             );
         }
+
+        let th135 = controls_for("th135").expect("fila th135");
+        assert_eq!(th135.movement, "Flechas o W/A/S/D");
+        for (name, value) in [
+            ("Disparo", "Z o J"),
+            ("Bomba", "X o K"),
+            ("Especial", "C o L"),
+            ("Extras", "A / S / D o U / I / O"),
+        ] {
+            assert!(
+                th135.actions.iter().any(|(n, v)| *n == name && *v == value),
+                "th135 no muestra {name} = {value}: {:?}",
+                th135.actions
+            );
+        }
+        assert!(
+            !th135.actions.iter().any(|row| *row == FIGHTING_NOTE),
+            "th135 no debe conservar la nota pendiente de Bloque B: {:?}",
+            th135.actions
+        );
         assert_eq!(TH175_ACTIONS.last().copied(), Some(("Nota", "Mapeo moderno pendiente de QA")));
 
         let th075 = controls_for("th075").expect("fila th075");
