@@ -56,3 +56,9 @@ Official Games/
 packages/
 staging/
 *.tar.zst
+
+# Documentación interna (solo local)
+/AGENTS.md
+/CHANGELOG.md
+/docs/
+/specs/
