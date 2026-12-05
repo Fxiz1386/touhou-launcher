@@ -602,14 +602,23 @@ const DIK_L: i32 = 0x26;
 //
 // The 90-byte layout is the one shipped by the real game; whether slot [7] is
 // a dedicated pause button or a special action is still a QA hypothesis.
+// QA 2026-12-04: the repack's config.ini is a dead map (identical to the ZIP
+// original), and removing it lets the arrows work but not Z/X/C. The launcher
+// must NEVER write this file again. The dormant constants/functions are kept
+// for reference and for the Bloque B input-translation work.
+#[allow(dead_code)]
 const TH075_CFG_SIZE: usize = 40;
+#[allow(dead_code)]
 const TH075_CFG_SIZE_REAL: usize = 90;
+#[allow(dead_code)]
 const TH075_MARKER: u32 = 0xFF;
 /// P1 block exactly as shipped by the real 90-byte config.ini.
+#[allow(dead_code)]
 const TH075_FACTORY_P1: [u32; 10] = [
     0xFF, 0x22, 0x24, 0x15, 0x31, 0x10, 0x11, 0x12, 0x20, 0x57,
 ];
-/// P1 block after the launcher rewrite. Slot 9 is intentionally untouched.
+/// P1 block after the historical launcher rewrite.
+#[allow(dead_code)]
 const TH075_MODERN_P1: [u32; 10] = [
     TH075_MARKER,
     DIK_W as u32,
@@ -622,8 +631,8 @@ const TH075_MODERN_P1: [u32; 10] = [
     DIK_PAUSE as u32,
     0x57,
 ];
-/// Modern DIK bindings for th075 config.ini:
-/// (index in array, DIK scancode). Only P1 (first block) is rewritten.
+/// Modern DIK bindings for the dormant th075 writer.
+#[allow(dead_code)]
 const TH075_MODERN_KEYS: [(usize, i32); 8] = [
     (1, DIK_W),
     (2, DIK_S),
@@ -635,71 +644,17 @@ const TH075_MODERN_KEYS: [(usize, i32); 8] = [
     (8, DIK_PAUSE),
 ];
 
+/// Dormant. QA 2026-12-04 proved that restoring the repack map is harmful:
+/// the file is a dead map and the launcher must not touch `config.ini`.
+#[allow(dead_code)]
 fn patch_th075_config_ini(path: &Path) -> Result<bool, String> {
-    let mut data =
-        fs::read(path).map_err(|e| format!("Error leyendo {}: {}", path.display(), e))?;
-    if data.len() != TH075_CFG_SIZE && data.len() != TH075_CFG_SIZE_REAL {
-        return Ok(false);
-    }
-    if data.len() == TH075_CFG_SIZE_REAL {
-        // Formato real pendiente — QA 2026-12-04: el layout de 90 B no se
-        // descifra más. La coexistencia se resolverá por traducción de
-        // entrada (Bloque B). Solo restauramos el mapa que escribió el
-        // launcher; fábrica o custom se dejan intactos.
-        let mut block = [0u32; 10];
-        for (index, slot) in block.iter_mut().enumerate() {
-            let offset = index * 4;
-            *slot = u32::from_le_bytes([
-                data[offset],
-                data[offset + 1],
-                data[offset + 2],
-                data[offset + 3],
-            ]);
-        }
-        if block != TH075_MODERN_P1 {
-            return Ok(false);
-        }
-        for (index, value) in TH075_FACTORY_P1.iter().enumerate() {
-            let offset = index * 4;
-            data[offset..offset + 4].copy_from_slice(&value.to_le_bytes());
-        }
-        fs::write(path, data)
-            .map_err(|e| format!("Error guardando {}: {}", path.display(), e))?;
-        return Ok(true);
-    }
-    // 40-byte legacy path: kept for completeness, but no real th075 install
-    // ships this size. It retains the historical forward behavior.
-    let marker = u32::from_le_bytes([data[0], data[1], data[2], data[3]]);
-    if marker != TH075_MARKER {
-        return Ok(false);
-    }
-    let mut changed = false;
-    for (idx, dik) in TH075_MODERN_KEYS {
-        let offset = idx * 4;
-        let current = i32::from_le_bytes([
-            data[offset],
-            data[offset + 1],
-            data[offset + 2],
-            data[offset + 3],
-        ]);
-        if current != dik {
-            data[offset..offset + 4].copy_from_slice(&dik.to_le_bytes());
-            changed = true;
-        }
-    }
-    if changed {
-        fs::write(path, data)
-            .map_err(|e| format!("Error guardando {}: {}", path.display(), e))?;
-    }
-    Ok(changed)
+    let _ = path;
+    Ok(false)
 }
 
-/// Restores th075's launcher-written modern map back to factory keys.
+/// Permanent no-op: th075's control map is owned by the game/config_e.exe.
 pub fn apply_th075_keyboard(game_dir: &Path) -> Result<(), String> {
-    let path = game_dir.join("config.ini");
-    if path.exists() {
-        let _ = patch_th075_config_ini(&path)?;
-    }
+    let _ = game_dir;
     Ok(())
 }
 
@@ -1306,11 +1261,96 @@ fn is_legacy_action_keymap(content: &str, game_id: &str) -> bool {
     }
 }
 
+/// Neutralizes thcrap's updater without deleting it. The README recommends
+/// removing `thcrap_update.dll` to "stay offline forever"; renaming to `.off`
+/// is reversible and is re-enforced on every launch.
+fn neutralize_thcrap_updater(bin_dir: &Path) {
+    for name in ["thcrap_update.dll", "thcrap_update_64.dll"] {
+        let dll = bin_dir.join(name);
+        if !dll.exists() {
+            continue;
+        }
+        let off = bin_dir.join(format!("{}.off", name));
+        // If thcrap restored the DLL while a previous .off exists, replace the
+        // old backup so the new updater is neutralized too.
+        let _ = fs::remove_file(&off);
+        let _ = fs::rename(&dll, &off);
+    }
+}
+
+const GENERIC_KEYMAP_JS: &str = "{\n  \"console\": false,\n  \"dat_dump\": false,\n  \"patches\": [\n    {\n      \"archive\": \"repos/nmlgc/base_tsa/\"\n    }\n  ]\n}\n";
+
+/// The thcrap keymap plugin is not used by every title. th175's own log says
+/// `TouhouKeymap.dll: not used for this game`; th075 does not even ship the
+/// plugin. Do not create a generic INI/keymap.js for them.
+fn should_write_touhou_keymap(game_id: &str) -> bool {
+    !matches!(game_id, "th175" | "th075")
+}
+
+fn choose_games_exe(game_dir: &Path, game_id: &str) -> Option<String> {
+    if game_id == "th06" {
+        for candidate in ["vpatch.exe", "東方紅魔郷.exe", "th06.exe"] {
+            if game_dir.join(candidate).exists() {
+                return Some(candidate.to_string());
+            }
+        }
+    }
+    if let Some(def) = GAMES.iter().find(|game| game.id == game_id) {
+        let mut candidates: Vec<String> = vec![format!("{}.exe", game_id), "game.exe".to_string()];
+        candidates.extend(def.main_exes.iter().map(|exe| exe.to_string()));
+        candidates.extend(def.signatures.iter().map(|exe| exe.to_string()));
+        for candidate in candidates {
+            if candidate.ends_with(".exe") && game_dir.join(&candidate).exists() {
+                return Some(candidate);
+            }
+        }
+    }
+    None
+}
+
+fn games_js_target_exists(config_dir: &Path, game_id: &str, content: &str) -> bool {
+    let Ok(serde_json::Value::Object(map)) = serde_json::from_str(content) else {
+        return false;
+    };
+    let Some(target) = map.get(game_id).and_then(|value| value.as_str()) else {
+        return false;
+    };
+    let base = config_dir.parent().unwrap_or(config_dir);
+    base.join(target).exists()
+}
+
+fn write_games_js_entry(
+    config_dir: &Path,
+    game_id: &str,
+    exe: &str,
+) -> Result<(), String> {
+    let games_js = config_dir.join("games.js");
+    let mut map = fs::read_to_string(&games_js)
+        .ok()
+        .and_then(|content| serde_json::from_str::<serde_json::Value>(&content).ok())
+        .and_then(|value| match value {
+            serde_json::Value::Object(map) => Some(map),
+            _ => None,
+        })
+        .unwrap_or_default();
+    map.insert(
+        game_id.to_string(),
+        serde_json::Value::String(format!("../{}", exe)),
+    );
+    let content = serde_json::to_string_pretty(&serde_json::Value::Object(map))
+        .map_err(|e| format!("Error serializando games.js: {}", e))?;
+    fs::write(games_js, format!("{}\n", content))
+        .map_err(|e| format!("Error guardando games.js: {}", e))?;
+    Ok(())
+}
+
 pub fn ensure_thcrap_integrity(game_dir: &Path, game_id: &str) {
     let thcrap_bin = game_dir.join("thcrap/bin");
     if thcrap_bin.exists() {
         let update_json = thcrap_bin.join("update.json");
         let _ = fs::write(&update_json, "[]");
+
+        neutralize_thcrap_updater(&thcrap_bin);
 
         let keymap_dll = thcrap_bin.join("TouhouKeymap.dll");
         if !keymap_dll.exists() {
@@ -1318,14 +1358,33 @@ pub fn ensure_thcrap_integrity(game_dir: &Path, game_id: &str) {
         }
     }
 
+    let config_dir = game_dir.join("thcrap/config");
     let keymap_ini = game_dir.join("TouhouKeymap.ini");
-    let rewrite_keymap = match fs::read_to_string(&keymap_ini) {
-        // TH09.5/TH16.5 use `Photo` and TH14.3 uses `Item`, but older launcher
-        // builds wrote `Bomb` for every non-TH09.5 title. Repair only that
-        // known default; leave user-customised maps untouched.
-        Ok(existing) => is_legacy_action_keymap(&existing, game_id),
-        Err(_) => !keymap_ini.exists(),
-    };
+
+    // Undo only our own previous generic writes for th175. Anything else is
+    // pack content or a user map and must be preserved.
+    if game_id == "th175" {
+        if let Ok(existing) = fs::read_to_string(&keymap_ini) {
+            if existing == default_keymap(game_id) {
+                let _ = fs::remove_file(&keymap_ini);
+            }
+        }
+        let keymap_js = config_dir.join("keymap.js");
+        if let Ok(existing) = fs::read_to_string(&keymap_js) {
+            if existing == GENERIC_KEYMAP_JS {
+                let _ = fs::remove_file(&keymap_js);
+            }
+        }
+    }
+
+    let rewrite_keymap = should_write_touhou_keymap(game_id)
+        && match fs::read_to_string(&keymap_ini) {
+            // TH09.5/TH16.5 use `Photo` and TH14.3 uses `Item`, but older
+            // launcher builds wrote `Bomb` for every non-TH09.5 title. Repair
+            // only that known default; leave user-customised maps untouched.
+            Ok(existing) => is_legacy_action_keymap(&existing, game_id),
+            Err(_) => !keymap_ini.exists(),
+        };
     if rewrite_keymap {
         let _ = fs::write(&keymap_ini, default_keymap(game_id));
     }
@@ -1345,44 +1404,26 @@ pub fn ensure_thcrap_integrity(game_dir: &Path, game_id: &str) {
         freeze_thcrap_config(&config_dir);
 
         let games_js = config_dir.join("games.js");
-        let needs_write = match fs::read_to_string(&games_js) {
-            Ok(content) => !content.contains(game_id),
-            Err(_) => true,
+        let existing = fs::read_to_string(&games_js).ok();
+        let needs_repair = match existing.as_deref() {
+            Some(content) => !games_js_target_exists(&config_dir, game_id, content),
+            None => true,
         };
-
-        if needs_write {
-            if game_id == "th06" {
-                let target_exe = if game_dir.join("vpatch.exe").exists() {
-                    "../vpatch.exe"
-                } else if game_dir.join("東方紅魔郷.exe").exists() {
-                    "../東方紅魔郷.exe"
-                } else {
-                    "../th06.exe"
-                };
-                let content = format!(
-                    "{{\n  \"th06\": \"{}\",\n  \"th06_custom\": \"../custom.exe\"\n}}\n",
-                    target_exe
-                );
-                let _ = fs::write(games_js, content);
-            } else {
-                let content = format!(
-                    "{{\n  \"{}\": \"../{}.exe\",\n  \"{}_custom\": \"../custom.exe\"\n}}\n",
-                    game_id, game_id, game_id
-                );
-                let _ = fs::write(games_js, content);
+        if needs_repair {
+            if let Some(exe) = choose_games_exe(game_dir, game_id) {
+                let _ = write_games_js_entry(&config_dir, game_id, &exe);
             }
         }
 
-        let keymap_js = config_dir.join("keymap.js");
-        let needs_keymap = match fs::read_to_string(&keymap_js) {
-            Ok(content) => !content.contains("base_tsa"),
-            Err(_) => true,
-        };
-        if needs_keymap {
-            let _ = fs::write(
-                &keymap_js,
-                "{\n  \"console\": false,\n  \"dat_dump\": false,\n  \"patches\": [\n    {\n      \"archive\": \"repos/nmlgc/base_tsa/\"\n    }\n  ]\n}\n",
-            );
+        if should_write_touhou_keymap(game_id) {
+            let keymap_js = config_dir.join("keymap.js");
+            let needs_keymap = match fs::read_to_string(&keymap_js) {
+                Ok(content) => !content.contains("base_tsa"),
+                Err(_) => true,
+            };
+            if needs_keymap {
+                let _ = fs::write(&keymap_js, GENERIC_KEYMAP_JS);
+            }
         }
     }
 }
@@ -1637,6 +1678,130 @@ mod tests {
         assert!(frozen_keymap.contains("\"console\": false"));
         assert!(frozen_keymap.contains("\"dat_dump\": false"));
 
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn test_thcrap_updater_is_neutralized_and_enforced() {
+        let dir = temp_game_dir("updater_freeze");
+        let bin = dir.join("thcrap/bin");
+        let dll = bin.join("thcrap_update.dll");
+        let off = bin.join("thcrap_update.dll.off");
+        std::fs::write(&dll, b"updater-v1").unwrap();
+
+        ensure_thcrap_integrity(&dir, "th06");
+        assert!(!dll.exists(), "updater dll must be renamed");
+        assert_eq!(std::fs::read(&off).unwrap(), b"updater-v1");
+
+        // Idempotent: no dll, the existing .off is left alone.
+        ensure_thcrap_integrity(&dir, "th06");
+        assert_eq!(std::fs::read(&off).unwrap(), b"updater-v1");
+
+        // Reappearance: thcrap recreated it, enforce again.
+        std::fs::write(&dll, b"updater-v2").unwrap();
+        ensure_thcrap_integrity(&dir, "th06");
+        assert!(!dll.exists());
+        assert_eq!(std::fs::read(&off).unwrap(), b"updater-v2");
+
+        let dll64 = bin.join("thcrap_update_64.dll");
+        let off64 = bin.join("thcrap_update_64.dll.off");
+        std::fs::write(&dll64, b"updater-64").unwrap();
+        ensure_thcrap_integrity(&dir, "th06");
+        assert!(!dll64.exists());
+        assert_eq!(std::fs::read(&off64).unwrap(), b"updater-64");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn test_th175_generic_writes_are_removed_and_not_recreated() {
+        let dir = temp_game_dir("th175_clean");
+        std::fs::write(dir.join("game.exe"), b"game").unwrap();
+        let config = dir.join("thcrap/config");
+        let keymap_ini = dir.join("TouhouKeymap.ini");
+        let keymap_js = config.join("keymap.js");
+        let games_js = config.join("games.js");
+        let pack_profile = config.join("thpatch_en.js");
+        let pack_games = "{\n  \"th175\": \"../game.exe\",\n  \"th175_custom\": \"../custom.exe\"\n}";
+        let pack_profile_content = "{\n  \"console\": false,\n  \"patches\": [\n    { \"archive\": \"repos/thpatch/lang_en/\" }\n  ]\n}\n";
+        std::fs::write(&keymap_ini, default_keymap("th175")).unwrap();
+        std::fs::write(&keymap_js, GENERIC_KEYMAP_JS).unwrap();
+        std::fs::write(&games_js, pack_games).unwrap();
+        std::fs::write(&pack_profile, pack_profile_content).unwrap();
+
+        ensure_thcrap_integrity(&dir, "th175");
+
+        assert!(!keymap_ini.exists(), "generic th175 keymap INI must be removed");
+        assert!(!keymap_js.exists(), "generic th175 keymap.js must be removed");
+        assert_eq!(std::fs::read_to_string(&games_js).unwrap(), pack_games);
+        assert_eq!(std::fs::read_to_string(&pack_profile).unwrap(), pack_profile_content);
+
+        // A second launch must not recreate our generic files.
+        ensure_thcrap_integrity(&dir, "th175");
+        assert!(!keymap_ini.exists());
+        assert!(!keymap_js.exists());
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn test_th175_custom_keymap_and_keymap_js_are_preserved() {
+        let dir = temp_game_dir("th175_custom");
+        let config = dir.join("thcrap/config");
+        let custom_ini = "[TouhouKeymap]\nEnable Keymapper = 1\n\n[KeySettings]\nUp = 38, 87\n";
+        let custom_js = "{\n  \"console\": false,\n  \"patches\": []\n}\n";
+        std::fs::write(dir.join("TouhouKeymap.ini"), custom_ini).unwrap();
+        std::fs::write(config.join("keymap.js"), custom_js).unwrap();
+
+        ensure_thcrap_integrity(&dir, "th175");
+
+        assert_eq!(std::fs::read_to_string(dir.join("TouhouKeymap.ini")).unwrap(), custom_ini);
+        assert_eq!(std::fs::read_to_string(config.join("keymap.js")).unwrap(), custom_js);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn test_games_js_repairs_missing_target_with_real_exe() {
+        let dir = temp_game_dir("games_js_repair");
+        std::fs::write(dir.join("game.exe"), b"game").unwrap();
+        let games_js = dir.join("thcrap/config/games.js");
+        std::fs::write(
+            &games_js,
+            "{\n  \"th175\": \"../th175.exe\",\n  \"th175_custom\": \"../custom.exe\"\n}\n",
+        )
+        .unwrap();
+
+        ensure_thcrap_integrity(&dir, "th175");
+
+        let content = std::fs::read_to_string(&games_js).unwrap();
+        assert!(content.contains("../game.exe"), "expected real exe: {content}");
+        assert!(!content.contains("../th175.exe"), "missing exe was not repaired: {content}");
+        assert!(content.contains("th175_custom"), "other entries must be preserved: {content}");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn test_games_js_pack_target_is_preserved() {
+        let dir = temp_game_dir("games_js_pack");
+        std::fs::write(dir.join("game.exe"), b"game").unwrap();
+        let games_js = dir.join("thcrap/config/games.js");
+        let pack = "{\n  \"th175\": \"../game.exe\",\n  \"th175_custom\": \"../custom.exe\"\n}";
+        std::fs::write(&games_js, pack).unwrap();
+
+        ensure_thcrap_integrity(&dir, "th175");
+
+        assert_eq!(std::fs::read_to_string(&games_js).unwrap(), pack);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn test_games_js_new_file_uses_game_exe() {
+        let dir = temp_game_dir("games_js_new");
+        std::fs::write(dir.join("game.exe"), b"game").unwrap();
+        let games_js = dir.join("thcrap/config/games.js");
+
+        ensure_thcrap_integrity(&dir, "th175");
+
+        let content = std::fs::read_to_string(&games_js).unwrap();
+        assert!(content.contains("\"th175\": \"../game.exe\""), "unexpected games.js: {content}");
         let _ = std::fs::remove_dir_all(&dir);
     }
 
@@ -2070,32 +2235,39 @@ Shot = 90, 74\nBomb = 88, 75\nFocus = 16, 76\nCharge = 67, 85\n";
     }
 
     #[test]
-    fn test_th075_config_ini_gets_modern_dik_keys() {
-        let dir = temp_game_dir("th075_modern");
-        let mut cfg = vec![0u8; TH075_CFG_SIZE];
-        let legacy = [
+    fn test_th075_config_is_never_touched() {
+        let dir = temp_game_dir("th075_never_touch");
+        let mut legacy_40 = vec![0u8; TH075_CFG_SIZE];
+        for (i, v) in [
             TH075_MARKER, 0xc8, 0xd0, 0xcb, 0xcd, 0x2c, 0x2d, 0x2e, 0x19, 0x57,
-        ];
-        for (i, v) in legacy.iter().enumerate() {
-            cfg[i * 4..i * 4 + 4].copy_from_slice(&v.to_le_bytes());
+        ]
+        .iter()
+        .enumerate()
+        {
+            legacy_40[i * 4..i * 4 + 4].copy_from_slice(&v.to_le_bytes());
         }
-        std::fs::write(dir.join("config.ini"), &cfg).unwrap();
-
-        apply_th075_keyboard(&dir).unwrap();
-
-        let patched = std::fs::read(dir.join("config.ini")).unwrap();
-        let read = |i: usize| {
-            i32::from_le_bytes(patched[i * 4..i * 4 + 4].try_into().unwrap())
-        };
-        assert_eq!(read(0), TH075_MARKER as i32, "marker");
-        assert_eq!(read(1), DIK_W, "up = W");
-        assert_eq!(read(2), DIK_S, "down = S");
-        assert_eq!(read(3), DIK_A, "left = A");
-        assert_eq!(read(4), DIK_D, "right = D");
-        assert_eq!(read(5), DIK_J, "shot = J");
-        assert_eq!(read(6), DIK_K, "bomb = K");
-        assert_eq!(read(7), DIK_L, "pause = L");
-        assert_eq!(read(8), DIK_PAUSE, "menu = Pause");
+        let mut custom = th075_real_config();
+        custom[4 * 4..4 * 4 + 4].copy_from_slice(&0x32u32.to_le_bytes());
+        let fixtures = [
+            ("factory_90", th075_real_config()),
+            ("modern_90", th075_modern_config()),
+            ("custom_90", custom),
+            ("legacy_40", legacy_40),
+            ("zeros_90", vec![0u8; TH075_CFG_SIZE_REAL]),
+        ];
+        for (tag, original) in fixtures {
+            let path = dir.join(format!("config_{}.ini", tag));
+            std::fs::write(&path, &original).unwrap();
+            apply_th075_keyboard(&dir).unwrap();
+            assert_eq!(
+                std::fs::read(&path).unwrap(),
+                original,
+                "{} must remain byte-identical",
+                tag
+            );
+            assert!(!patch_th075_config_ini(&path).unwrap(), "{} must be a no-op", tag);
+            let _ = std::fs::remove_file(&path);
+        }
         let _ = std::fs::remove_dir_all(&dir);
     }
 
@@ -2128,67 +2300,6 @@ Shot = 90, 74\nBomb = 88, 75\nFocus = 16, 76\nCharge = 67, 85\n";
         assert!(!keymap.contains("Charge = 67, 85"), "th105 old charge: {keymap}");
         assert!(!keymap.contains("Focus = 16, 76"), "th105 L collision: {keymap}");
         assert!(keymap.contains("Focus = 16\n"), "th105 focus on Shift: {keymap}");
-        let _ = std::fs::remove_dir_all(&dir);
-    }
-
-    #[test]
-    fn test_th075_real_90_byte_factory_is_noop() {
-        let dir = temp_game_dir("th075_real_factory");
-        let original = th075_real_config();
-        std::fs::write(dir.join("config.ini"), &original).unwrap();
-
-        let changed = patch_th075_config_ini(&dir.join("config.ini")).unwrap();
-
-        assert!(!changed, "factory 90-byte config must not be touched");
-        assert_eq!(std::fs::read(dir.join("config.ini")).unwrap(), original);
-        let _ = std::fs::remove_dir_all(&dir);
-    }
-
-    #[test]
-    fn test_th075_real_90_byte_modern_is_restored_and_idempotent() {
-        let dir = temp_game_dir("th075_real_restore");
-        let factory = th075_real_config();
-        std::fs::write(dir.join("config.ini"), th075_modern_config()).unwrap();
-
-        apply_th075_keyboard(&dir).unwrap();
-        let first = std::fs::read(dir.join("config.ini")).unwrap();
-        assert_eq!(first, factory, "modern P1 must be restored to factory");
-
-        let changed_again = patch_th075_config_ini(&dir.join("config.ini")).unwrap();
-        let second = std::fs::read(dir.join("config.ini")).unwrap();
-
-        assert!(!changed_again, "second pass must not report a change");
-        assert_eq!(first, second, "second pass must not rewrite bytes");
-        let _ = std::fs::remove_dir_all(&dir);
-    }
-
-    #[test]
-    fn test_th075_real_90_byte_custom_block_is_preserved() {
-        let dir = temp_game_dir("th075_real_custom");
-        let mut custom = th075_real_config();
-        // Change one P1 slot (index 4, originally 0x31); everything else stays
-        // factory. Any deviation means the user map wins.
-        custom[4 * 4..4 * 4 + 4].copy_from_slice(&0x32u32.to_le_bytes());
-        std::fs::write(dir.join("config.ini"), &custom).unwrap();
-
-        apply_th075_keyboard(&dir).unwrap();
-
-        let patched = std::fs::read(dir.join("config.ini")).unwrap();
-        assert_eq!(patched, custom, "custom P1 block must remain untouched");
-        let _ = std::fs::remove_dir_all(&dir);
-    }
-
-    #[test]
-    fn test_th075_config_ini_without_marker_is_noop() {
-        let dir = temp_game_dir("th075_no_marker");
-        let original = vec![0u8; TH075_CFG_SIZE_REAL];
-        std::fs::write(dir.join("config.ini"), &original).unwrap();
-
-        let changed = patch_th075_config_ini(&dir.join("config.ini")).unwrap();
-        let patched = std::fs::read(dir.join("config.ini")).unwrap();
-
-        assert!(!changed);
-        assert_eq!(patched, original);
         let _ = std::fs::remove_dir_all(&dir);
     }
 
