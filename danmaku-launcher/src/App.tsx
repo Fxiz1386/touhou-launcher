@@ -453,7 +453,7 @@ export default function App() {
   );
 
   return (
-    <div className={`relative min-h-screen w-full bg-neutral-950 text-neutral-100 flex flex-col font-sans selection:bg-rose-600 selection:text-white theme-${effectiveTheme}`}>
+    <div className={`relative min-h-screen w-full bg-neutral-950 text-neutral-100 flex flex-col font-sans selection:bg-rose-600 selection:text-white theme-${effectiveTheme} lg:h-screen lg:overflow-hidden`}>
       {/* Danmaku Ambient Background Canvas */}
       <DanmakuCanvas mode={danmakuMode} />
 
@@ -526,11 +526,11 @@ export default function App() {
       )}
 
       {/* Main Workspace: Split View with Library and Detail Panel */}
-      <main className="relative z-10 flex-1 flex flex-col lg:flex-row overflow-hidden">
+      <main className="relative z-10 flex-1 flex flex-col lg:flex-row overflow-hidden lg:min-h-0">
         {/* Left / Top Library Section */}
         <section
           aria-label="Catálogo de juegos Touhou"
-          className="flex-1 flex flex-col border-r border-neutral-800/80 min-w-0 overflow-hidden"
+          className="flex-1 flex flex-col border-r border-neutral-800/80 min-w-0 overflow-hidden lg:min-h-0"
         >
           {/* Library Toolbar */}
           <LibraryToolbar
@@ -596,7 +596,7 @@ export default function App() {
         {showDetailPanel && selectedGame && (
           <aside
             aria-label="Panel de configuración y ejecución del juego"
-            className="w-full lg:w-[600px] xl:w-[720px] shrink-0 border-t lg:border-t-0 border-neutral-800 flex flex-col bg-neutral-950/90 backdrop-blur-md"
+            className="w-full lg:w-[600px] xl:w-[720px] shrink-0 border-t lg:border-t-0 border-neutral-800 flex flex-col bg-neutral-950/90 backdrop-blur-md lg:min-h-0 lg:overflow-hidden"
           >
             <GameDetailView
               game={selectedGame}
