@@ -185,9 +185,24 @@ pub fn launch_game(
     // WineD3D/OpenGL sin el limitador DXVK_FRAME_RATE.
     let has_dxvk = prefix_has_dxvk(pfx_dir);
 
-    let build_cmd = |use_gamescope: bool| -> Command {
-        let mut cmd = if use_gamescope {
+    // Identidad de la ventana del juego (app_id en Wayland): con el backend
+    // SDL de Gamescope cada juego se anuncia como «touhou-<id>», y la GUI deja
+    // un touhou-<id>.desktop oculto con su nombre y portada, así el dock
+    // muestra el juego en vez de un «gamescope» genérico. El backend Wayland
+    // de Gamescope fija siempre app_id="gamescope", por eso no sirve.
+    let window_app_id = game_window_app_id(game.id);
+
+    let build_cmd = |gamescope: Option<GamescopeBackend>| -> Command {
+        let mut cmd = if let Some(backend) = gamescope {
             let mut gs = Command::new(gamescope_opt.as_ref().expect("gamescope resuelto"));
+            if let Some(name) = backend.flag() {
+                gs.arg("--backend").arg(name);
+            }
+            if backend == GamescopeBackend::Sdl {
+                gs.env("SDL_VIDEO_WAYLAND_WMCLASS", &window_app_id)
+                    .env("SDL_VIDEO_X11_WMCLASS", &window_app_id)
+                    .env("SDL_APP_ID", &window_app_id);
+            }
             gs.arg("-w")
                 .arg(game_w.to_string())
                 .arg("-h")
@@ -236,7 +251,15 @@ pub fn launch_game(
     // barra de GNOME). Si Gamescope no puede arrancar en este equipo (GPU,
     // sesión, permisos), el juego se cae al instante: se reintenta una vez
     // sin Gamescope antes de dar el error.
-    let mut use_gamescope = is_fullscreen && gamescope_opt.is_some() && mode != "config";
+    // Orden de intentos: SDL (icono y nombre del juego) → backend por defecto
+    // de Gamescope → sin Gamescope. TOUHOU_GAMESCOPE_BACKEND fija uno concreto.
+    let mut gamescope_attempts: Vec<GamescopeBackend> = if is_fullscreen && gamescope_opt.is_some() && mode != "config" {
+        gamescope_backend_attempts(std::env::var("TOUHOU_GAMESCOPE_BACKEND").ok().as_deref())
+    } else {
+        Vec::new()
+    };
+    gamescope_attempts.reverse(); // se consumen con pop()
+    let mut current_backend = gamescope_attempts.pop();
     let log_path = launch_log_path(pfx_dir, game.id);
     let mut log = LaunchLog::create(&log_path, game.id, mode, &config.display_mode);
     let _ = take_stop_request(&log_path); // marca vieja de otra sesión
@@ -245,9 +268,12 @@ pub fn launch_game(
         log.note(&format!(
             "Lanzando {} (gamescope: {})",
             wine_args.join(" "),
-            if use_gamescope { "sí" } else { "no" }
+            match current_backend {
+                Some(b) => format!("sí, backend {}", b.label()),
+                None => "no".to_string(),
+            }
         ));
-        let mut cmd = build_cmd(use_gamescope);
+        let mut cmd = build_cmd(current_backend);
         log.attach(&mut cmd);
 
         let start_time = std::time::Instant::now();
@@ -269,13 +295,67 @@ pub fn launch_game(
             log.note("Detenido por el usuario.");
             return Ok(elapsed);
         }
-        if use_gamescope {
-            log.note("Cierre inmediato bajo Gamescope; se reintenta sin Gamescope.");
-            use_gamescope = false;
+        if let Some(failed) = current_backend {
+            current_backend = gamescope_attempts.pop();
+            match current_backend {
+                Some(next) => log.note(&format!(
+                    "Cierre inmediato bajo Gamescope (backend {}); se reintenta con el backend {}.",
+                    failed.label(),
+                    next.label()
+                )),
+                None => log.note("Cierre inmediato bajo Gamescope; se reintenta sin Gamescope."),
+            }
             continue;
         }
         return Err(early_exit_message(game.title, elapsed, code, &log_path));
     }
+}
+
+/// Backend de Gamescope en modo anidado (ventana dentro del escritorio).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum GamescopeBackend {
+    /// SDL: respeta el app_id por juego (icono y nombre en el dock).
+    Sdl,
+    /// El que elija Gamescope (hoy, Wayland en sesiones Wayland).
+    Default,
+}
+
+impl GamescopeBackend {
+    fn flag(self) -> Option<&'static str> {
+        match self {
+            GamescopeBackend::Sdl => Some("sdl"),
+            GamescopeBackend::Default => None,
+        }
+    }
+
+    fn label(self) -> &'static str {
+        match self {
+            GamescopeBackend::Sdl => "sdl",
+            GamescopeBackend::Default => "por defecto",
+        }
+    }
+}
+
+/// Intentos en orden. `override_value` es TOUHOU_GAMESCOPE_BACKEND:
+/// «sdl» o «default»/«wayland»/«auto» fijan uno solo; vacío o desconocido,
+/// SDL primero y el de Gamescope como respaldo.
+pub fn gamescope_backend_attempts(override_value: Option<&str>) -> Vec<GamescopeBackend> {
+    match override_value.map(|v| v.trim().to_ascii_lowercase()).as_deref() {
+        Some("sdl") => vec![GamescopeBackend::Sdl],
+        Some("default") | Some("wayland") | Some("auto") => vec![GamescopeBackend::Default],
+        _ => vec![GamescopeBackend::Sdl, GamescopeBackend::Default],
+    }
+}
+
+/// app_id de la ventana de un juego; debe coincidir con el .desktop oculto
+/// que crea la GUI (electron/game-desktop-entry.cjs).
+pub fn game_window_app_id(game_id: &str) -> String {
+    let safe: String = game_id
+        .chars()
+        .filter(|c| c.is_ascii_alphanumeric())
+        .collect::<String>()
+        .to_ascii_lowercase();
+    format!("touhou-{}", safe)
 }
 
 /// Nested Gamescope resolution. The game itself is configured to true
@@ -827,6 +907,27 @@ mod tests {
         assert!(!binary_loads(&broken));
         assert!(!binary_loads(&dir.join("no-existe")));
         let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn test_gamescope_backend_attempts() {
+        assert_eq!(
+            gamescope_backend_attempts(None),
+            vec![GamescopeBackend::Sdl, GamescopeBackend::Default]
+        );
+        assert_eq!(gamescope_backend_attempts(Some("SDL")), vec![GamescopeBackend::Sdl]);
+        assert_eq!(gamescope_backend_attempts(Some("wayland")), vec![GamescopeBackend::Default]);
+        assert_eq!(
+            gamescope_backend_attempts(Some("otro")),
+            vec![GamescopeBackend::Sdl, GamescopeBackend::Default]
+        );
+    }
+
+    #[test]
+    fn test_game_window_app_id() {
+        assert_eq!(game_window_app_id("th13"), "touhou-th13");
+        assert_eq!(game_window_app_id("th075"), "touhou-th075");
+        assert_eq!(game_window_app_id("TH07.5/../x"), "touhou-th075x");
     }
 
     #[test]
