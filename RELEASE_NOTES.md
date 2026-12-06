@@ -1,12 +1,12 @@
-# Touhou Project Launcher v1.2.1
+# Touhou Project Launcher v1.2.2
 
 ## Correcciones
 
-- **Wine del AppImage:** el paquete ya no incluye un Wine incompleto que fallaba al arrancar en Fedora con «could not load ntdll.so». El AppImage ahora usa el Wine del sistema; si no está instalado, el diagnóstico (`cli doctor`) lo detecta y ofrece cómo instalarlo.
+- **Instalación de dependencias en Fedora:** la reparación automática fallaba si la caché de `dnf` estaba desactualizada (error 404 en todos los mirrors) y no instalaba nada, ni siquiera Wine. Ahora refresca los metadatos antes de instalar y un repositorio de terceros roto ya no bloquea la instalación.
+- **Gamescope y RetroArch:** la reparación los instala junto a Wine, winetricks y cabextract, en un solo paso. Antes había que instalarlos a mano.
 
-## Incluido
+## Novedades
 
-- **PC-98 (TH01–TH05):** el AppImage empaqueta RetroArch y el núcleo `np2kai`, con soporte para ejecutar los juegos PC-98 sin instalar el emulador por separado.
-- El paquete omite el Wine incompleto para reducir tamaño y evitar arranques fallidos; el Wine completo lo aporta el sistema.
+- **Acceso directo en el menú de aplicaciones:** al abrir el AppImage, el launcher se añade automáticamente al menú de tu escritorio con su icono. Si mueves el AppImage, el acceso se actualiza solo.
 
 Actualiza desde el propio launcher o descarga el AppImage de esta release. Tus partidas, configuración y prefijo de Wine se conservan.

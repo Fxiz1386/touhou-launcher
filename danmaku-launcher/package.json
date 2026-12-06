@@ -3,7 +3,7 @@
   "productName": "Touhou Project Launcher",
   "description": "Lanzador oficial y optimizado de Touhou Project para Linux",
   "private": true,
-  "version": "1.2.1",
+  "version": "1.2.2",
   "main": "electron/main.cjs",
   "scripts": {
     "dev": "vite --port=3000 --host=0.0.0.0",
