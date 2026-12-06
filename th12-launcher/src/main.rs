@@ -391,15 +391,28 @@ fn run_cli(args: &[String]) -> Result<(), slint::PlatformError> {
             if let Some(val) = args.get(7) { cfg.display_mode = val.to_string(); }
             if let Some(val) = args.get(8) { cfg.lang = val.to_string(); }
 
+            // Un juego no instalado solo guarda el perfil (se aplica al lanzar);
+            // un fallo al escribir el .cfg o el perfil se reporta a la GUI.
+            let mut error: Option<String> = None;
             if let Some(def) = find_game_def(game_id) {
                 let status = GameStatus::check(def, &games_dir);
                 if let Some(dir) = status.path {
-                    let _ = config::apply_game_config_in_prefix(&cfg, &dir, Some(&pfx_dir));
+                    if let Err(e) = config::apply_game_config_in_prefix(&cfg, &dir, Some(&pfx_dir)) {
+                        error = Some(e);
+                    }
                 }
             }
             settings.set_config(cfg);
-            let _ = settings.save(&settings_path);
-            println!("{}", serde_json::json!({ "success": true }));
+            if let Err(e) = settings.save(&settings_path) {
+                error.get_or_insert(format!("No se pudo guardar el perfil: {}", e));
+            }
+            match error {
+                None => println!("{}", serde_json::json!({ "success": true })),
+                Some(e) => {
+                    println!("{}", serde_json::json!({ "success": false, "error": e }));
+                    std::process::exit(1);
+                }
+            }
         }
         "uninstall" => {
             let game_id = args.get(1).map(|s| s.as_str()).unwrap_or("");
