@@ -357,8 +357,15 @@ fn import_inner(
         let game = &manifest.games[index];
         let target = staging_root.join(&game.id);
         let existed = fs::symlink_metadata(&target).is_ok();
+        // Installed by another route (a ZIP via `cli install`): games/<id> is a
+        // real folder, not our symlink. Importing would leave an unused
+        // duplicate in staging/ (QA 2026-12-06), so it is always skipped,
+        // even with --force; uninstalling first switches it to the bundle.
+        let installed_elsewhere = fs::symlink_metadata(games_root.join(&game.id))
+            .map(|meta| !meta.file_type().is_symlink())
+            .unwrap_or(false);
 
-        if existed && !force {
+        if (existed && !force) || installed_elsewhere {
             skipped += 1;
             results[index] = Some(GameImport {
                 id: game.id.clone(),
@@ -1062,6 +1069,33 @@ mod tests {
                 );
             }
         }
+    }
+
+    #[test]
+    fn test_game_installed_from_zip_is_never_duplicated() {
+        let temp = TempDir::new("zip-installed");
+        let root = temp.path().join("project");
+        let bundle = write_bundle(temp.path(), &make_bundle(&make_package(None), None));
+        // First learn the fixture's game id from a clean import elsewhere.
+        let probe_root = temp.path().join("probe");
+        let probe = import_bundle(&bundle, &probe_root, false).expect("import de prueba");
+        let id = probe.games[0].id.clone();
+
+        // The same game installed from a ZIP: a real folder in games/<id>.
+        let zip_dir = root.join("games").join(&id);
+        fs::create_dir_all(&zip_dir).unwrap();
+        fs::write(zip_dir.join("from-zip.txt"), b"zip").unwrap();
+
+        for force in [false, true] {
+            let summary = import_bundle(&bundle, &root, force).expect("import");
+            assert_eq!(summary.installed, 0, "force={force}");
+            assert_eq!(summary.skipped, 1, "force={force}");
+            assert_eq!(summary.games[0].status, "skipped");
+            assert!(!root.join("staging").join(&id).exists(), "sin copia duplicada (force={force})");
+            assert_eq!(fs::read(zip_dir.join("from-zip.txt")).unwrap(), b"zip");
+            assert!(!fs::symlink_metadata(&zip_dir).unwrap().file_type().is_symlink());
+        }
+        assert_no_temp_dirs(&root);
     }
 
     #[test]
