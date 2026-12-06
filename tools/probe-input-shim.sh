@@ -8,7 +8,7 @@ ROOT="$(cd "$SCRIPT_DIR/.." && pwd)"
 cd "$ROOT"
 
 # Grupo de sondeo válido: juegos que cargan dinput8 y aceptan el shim.
-PROBE_IDS=(th105 th123 th135 th145 th155 th075)
+PROBE_IDS=(th105 th123 th135 th145 th155 th075 th09)
 DEFAULT_IDS=("${PROBE_IDS[@]}")
 LOGDIR="${TOUHOU_PROBE_LOG_DIR:-/tmp/opencode/touhou-shim-probe}"
 DRY_RUN=0
@@ -27,7 +27,7 @@ usage() {
     cat <<'EOF'
 Uso: ./tools/probe-input-shim.sh [--dry-run] [id ...]
 
-Sin ids usa: th105 th123 th135 th145 th155 th075
+Sin ids usa: th105 th123 th135 th145 th155 th075 th09
 Solo se sondean esos IDs; cualquier otro (p. ej. th175) se marca como [SKIP].
 
 Variables:

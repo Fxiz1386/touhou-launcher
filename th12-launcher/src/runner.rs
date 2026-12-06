@@ -544,13 +544,18 @@ pub fn needs_d3d8(game_id: &str) -> bool {
     matches!(game_id, "th06" | "th07" | "th075" | "th08" | "th09" | "th095")
 }
 
-/// Títulos que necesitan el shim de entrada `dinput8.dll`. Son los juegos que
-/// importan `DirectInput8Create`: TH07.5, TH10.5, TH12.3, TH13.5, TH14.5 y
-/// TH15.5. TH17.5 no lo usa (solo `GetAsyncKeyState`) y queda fuera.
+/// Títulos que reciben el shim de entrada `dinput8.dll`: TH07.5, TH10.5,
+/// TH12.3, TH13.5, TH14.5, TH15.5 y TH09. TH09 importa `DirectInput8Create`
+/// y no trae THCrap, así que el shim es su única vía para WASD/JKL.
+/// TH17.5 no lo usa (solo `GetAsyncKeyState`) y queda fuera.
+///
+/// QA 2026-12-06: `th105.exe`/`th123.exe` no importan DINPUT8 (crean
+/// DirectInput por COM desde ole32), así que hoy el shim no llega a cargarse
+/// en ellos; necesitaría exportar `DllGetClassObject`.
 pub fn needs_input_shim(game_id: &str) -> bool {
     matches!(
         game_id,
-        "th075" | "th105" | "th123" | "th135" | "th145" | "th155"
+        "th075" | "th105" | "th123" | "th135" | "th145" | "th155" | "th09"
     )
 }
 
@@ -774,7 +779,7 @@ mod tests {
 
     #[test]
     fn test_input_shim_titles_are_scoped_to_dinput8_games() {
-        for game in ["th075", "th105", "th123", "th135", "th145", "th155"] {
+        for game in ["th075", "th105", "th123", "th135", "th145", "th155", "th09"] {
             assert!(needs_input_shim(game), "{game} must use the input shim");
         }
         for game in ["th175", "th06", "th12", "th185", "th19", "th20"] {

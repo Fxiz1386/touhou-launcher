@@ -28,7 +28,9 @@ const STANDARD_ACTIONS: &[(&str, &str)] = &[
     ("Foco", "Shift o L"),
 ];
 
-/// TH09 adds a charge action on C/U (default_keymap: `Charge = 67, 85`).
+/// TH09 adds a charge action on C/U. It has no THCrap, so the keys come from
+/// the `dinput8` shim (`TH09_MAP`: J→Z, K→X, L→Shift, U→C), not from
+/// `TouhouKeymap.ini`.
 const TH09_ACTIONS: &[(&str, &str)] = &[
     ("Disparo", "Z o J"),
     ("Bomba", "X o K"),
