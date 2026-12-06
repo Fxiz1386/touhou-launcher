@@ -345,6 +345,8 @@ export interface DanmakuAPI {
     error?: string;
   }>;
   restartApp: () => Promise<{ success: boolean; error?: string }>;
+  /** El arranque pide abrir el Diagnóstico (faltan componentes obligatorios). */
+  onOpenSystemDoctor?: (callback: () => void) => () => void;
   onUpdateProgress: (callback: (progress: UpdateProgress) => void) => () => void;
   /** La ejecución actual es la primera (AppImage sin marca o override). */
   isFirstRun: boolean;

@@ -12,6 +12,13 @@ const { parseLaunchOutput, isAllowedLogPath } = require('./launch-result.cjs');
 const { createRepairProgressParser } = require('./repair-progress.cjs');
 const { createLauncherLog, captureConsole, tailLines } = require('./launcher-log.cjs');
 const { ensureGameDesktopEntry } = require('./game-desktop-entry.cjs');
+const {
+  planRelocation,
+  relocateAppImage,
+  findStrayAppImages,
+  findBrokenDesktopShortcuts,
+  removeFiles,
+} = require('./app-home.cjs');
 
 // No cambiar el nombre: define ~/.config/Touhou Project Launcher (favoritos, ajustes de la GUI).
 app.setName('Touhou Project Launcher');
@@ -151,6 +158,8 @@ let splashFallbackTimer = null;
 let mainReady = false;
 let mainShowRequested = false;
 let startupSplashActive = false;
+// El arranque detectó componentes obligatorios ausentes: abrir el Diagnóstico.
+let openDoctorOnReveal = false;
 
 function createWindow() {
   mainWindow = new BrowserWindow({
@@ -279,6 +288,10 @@ function revealMainWindow(reason) {
   if (!mainWindow.isVisible()) {
     console.log(`[Splash] mostrando ventana principal (${reason})`);
     mainWindow.show();
+  }
+  if (openDoctorOnReveal) {
+    openDoctorOnReveal = false;
+    mainWindow.webContents.send('open-system-doctor');
   }
   closeSplash();
   return true;
@@ -713,12 +726,234 @@ ipcMain.handle('first-run-complete', () => {
   return result;
 });
 
-app.whenReady().then(() => {
-  const desktopEntry = require('./desktop-entry.cjs').ensureDesktopEntry();
-  console.log(`[DesktopEntry] ${desktopEntry.status}${desktopEntry.removed && desktopEntry.removed.length ? ' (duplicados retirados: ' + desktopEntry.removed.join(', ') + ')' : ''}${desktopEntry.error ? ': ' + desktopEntry.error : ''}`);
+// --- Secuencia de arranque (pantalla de inicio) ----------------------------
+//
+// 1. Carpeta fija del AppImage (app-home.cjs): si se ejecuta desde otro sitio
+//    se copia allí, se rehace el acceso y se reinicia desde la copia.
+// 2. Accesos duplicados, copias viejas del AppImage y accesos rotos.
+// 3. Actualización (solo AppImage): descarga e instala con progreso y reinicia.
+// 4. Primer arranque tras instalar/actualizar: `cli doctor`; si falta algo
+//    obligatorio se avisa y se abre el Diagnóstico.
+
+const STARTUP_STATE_FILE = 'startup-state.json';
+const STARTUP_DOCTOR_TIMEOUT_MS = 20000;
+
+function startupStatePath() {
+  try {
+    return path.join(app.getPath('userData'), STARTUP_STATE_FILE);
+  } catch {
+    return null;
+  }
+}
+
+function readStartupState() {
+  const file = startupStatePath();
+  if (!file) return {};
+  try {
+    return JSON.parse(fs.readFileSync(file, 'utf8')) || {};
+  } catch {
+    return {};
+  }
+}
+
+function writeStartupState(state) {
+  const file = startupStatePath();
+  if (!file) return;
+  try {
+    fs.mkdirSync(path.dirname(file), { recursive: true });
+    fs.writeFileSync(file, JSON.stringify(state, null, 2));
+  } catch (error) {
+    console.error('No se pudo guardar el estado de arranque:', error);
+  }
+}
+
+/** Entorno sin las variables del AppImage actual (su montaje desaparece al salir). */
+function cleanEnvForRelaunch() {
+  const env = { ...process.env };
+  const appDir = env.APPDIR;
+  for (const key of ['APPDIR', 'APPIMAGE', 'ARGV0', 'OWD']) delete env[key];
+  if (appDir) {
+    for (const key of ['PATH', 'LD_LIBRARY_PATH', 'XDG_DATA_DIRS', 'GSETTINGS_SCHEMA_DIR', 'QT_PLUGIN_PATH']) {
+      if (env[key]) {
+        env[key] = env[key].split(':').filter((p) => p && !p.startsWith(appDir)).join(':');
+      }
+    }
+  }
+  return env;
+}
+
+function relaunchAppImage(appImagePath) {
+  launcherLog.info('launcher', `Reiniciando desde ${appImagePath}`);
+  try {
+    // El proceso nuevo no debe heredar nada del montaje del AppImage actual:
+    // ni el cwd ni los descriptores abiertos (recursos de Electron y el fd del
+    // runtime). Si no, el FUSE viejo queda colgado tras salir (QA
+    // 2026-12-06). bash cierra todo descriptor > 2 antes del exec.
+    const closeFdsAndExec =
+      'for fd in /proc/$$/fd/*; do n=${fd##*/}; [ "$n" -gt 2 ] 2>/dev/null && eval "exec $n>&-" 2>/dev/null; done; exec "$0"';
+    const useBash = fs.existsSync('/bin/bash');
+    const child = spawn(useBash ? '/bin/bash' : appImagePath, useBash ? ['-c', closeFdsAndExec, appImagePath] : [], {
+      detached: true,
+      stdio: 'ignore',
+      env: cleanEnvForRelaunch(),
+      cwd: os.homedir(),
+    });
+    child.unref();
+  } catch (error) {
+    launcherLog.error('launcher', `No se pudo reiniciar: ${error}`);
+    return false;
+  }
+  setTimeout(() => app.exit(0), 300);
+  return true;
+}
+
+function megabytes(bytes) {
+  return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
+}
+
+/** Descarga e instala la actualización mostrando el progreso en el splash. */
+async function runStartupUpdate(step) {
+  if (updateInstallInFlight) return { success: false, error: 'update-in-progress' };
+  updateInstallInFlight = true;
+  try {
+    const manifest = await fetchUpdateManifest();
+    if (!manifest) return { success: false, error: 'manifest-unavailable' };
+    const version = `v${manifest.version}`;
+    let lastSent = 0;
+    const result = await installUpdate({
+      manifest,
+      localVersion: app.getVersion(),
+      appImagePath: process.env.APPIMAGE,
+      onProgress: ({ received, total }) => {
+        const now = Date.now();
+        const finished = typeof total === 'number' && total > 0 && received >= total;
+        if (!finished && now - lastSent < 200) return;
+        lastSent = now;
+        const percent = typeof total === 'number' && total > 0 ? Math.min(100, Math.round((received / total) * 100)) : null;
+        step(
+          finished ? `Verificando ${version}…` : `Descargando ${version}…`,
+          percent === null ? megabytes(received) : `${percent}% · ${megabytes(received)} de ${megabytes(total)}`,
+          { blocking: true, percent }
+        );
+      },
+    });
+    return { ...result, remoteVersion: manifest.version };
+  } finally {
+    updateInstallInFlight = false;
+  }
+}
+
+/** `cli doctor` con tiempo límite. Devuelve el JSON o null. */
+async function runStartupDoctor() {
+  let timer;
+  try {
+    const result = await Promise.race([
+      runCli(['doctor']),
+      new Promise((_, reject) => {
+        timer = setTimeout(() => reject(new Error('timeout')), STARTUP_DOCTOR_TIMEOUT_MS);
+      }),
+    ]);
+    return JSON.parse(result.stdout);
+  } catch (error) {
+    launcherLog.warn('launcher', `Comprobación del sistema al arrancar sin resultado: ${error}`);
+    return null;
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+async function runStartupSequence() {
   startupSplashActive = true;
   createSplashWindow();
+  const localVersion = app.getVersion();
+  const step = (message, detail = '', extra = {}) =>
+    sendSplashStatus({ status: 'step', message, detail, localVersion, ...extra });
+
+  step('Verificando la instalación…', '', { blocking: true });
+
+  // 1. Carpeta fija del AppImage.
+  const plan = planRelocation();
+  if (plan.action === 'relocate') {
+    step('Instalando el launcher en su carpeta…', plan.target, { blocking: true });
+    const moved = relocateAppImage({ source: plan.source, target: plan.target });
+    launcherLog.log(moved.success ? 'info' : 'error', 'launcher', `AppImage → carpeta fija: ${moved.success ? 'ok' : moved.error}`, {
+      from: plan.source,
+      to: plan.target,
+      removedSource: moved.removedSource,
+    });
+    if (moved.success) {
+      require('./desktop-entry.cjs').ensureDesktopEntry({ env: { ...process.env, APPIMAGE: moved.target } });
+      step('Reiniciando desde la carpeta nueva…', '', { blocking: true });
+      if (relaunchAppImage(moved.target)) return;
+    }
+  }
+
+  // 2. Accesos duplicados y restos de instalaciones viejas.
+  const desktopEntry = require('./desktop-entry.cjs').ensureDesktopEntry();
+  console.log(`[DesktopEntry] ${desktopEntry.status}${desktopEntry.removed && desktopEntry.removed.length ? ' (duplicados retirados: ' + desktopEntry.removed.join(', ') + ')' : ''}${desktopEntry.error ? ': ' + desktopEntry.error : ''}`);
+  if (process.env.APPIMAGE) {
+    const strays = removeFiles(findStrayAppImages());
+    const broken = removeFiles(findBrokenDesktopShortcuts());
+    if (strays.length || broken.length) {
+      launcherLog.info('launcher', 'Limpieza de instalaciones viejas', { appImages: strays, desktopShortcuts: broken });
+    }
+  }
+
+  // 3. Actualización automática (solo AppImage).
+  let versionStatus = null;
+  // Protección anti-bucle: si el arranque anterior instaló la versión R y aun
+  // así seguimos en otra, el AppImage publicado no coincide con su
+  // latest.json; no se reintenta en este arranque.
+  const priorState = readStartupState();
+  let skipAutoUpdate = false;
+  if (priorState.justUpdatedTo) {
+    if (priorState.justUpdatedTo !== localVersion) {
+      skipAutoUpdate = true;
+      launcherLog.error('launcher', `Se instaló v${priorState.justUpdatedTo} pero arrancó v${localVersion}; no se reintenta la actualización`);
+    }
+    writeStartupState({ ...priorState, justUpdatedTo: undefined });
+  }
+  if (process.env.APPIMAGE && process.env.TOUHOU_UPDATE_DISABLED !== '1' && !skipAutoUpdate) {
+    step('Buscando actualizaciones…', '', { blocking: true });
+    const info = await resolveUpdateInfo({ force: true });
+    if (info.status === 'update-available') {
+      const result = await runStartupUpdate(step);
+      if (result.success) {
+        step(`Actualizado a v${result.remoteVersion}`, 'Reiniciando…', { blocking: true, percent: 100 });
+        writeStartupState({ ...readStartupState(), lastVersion: localVersion, pendingCheck: true, justUpdatedTo: result.remoteVersion });
+        if (relaunchAppImage(process.env.APPIMAGE)) return;
+      }
+      launcherLog.error('launcher', `La actualización al arrancar falló: ${result.error}`);
+      versionStatus = { status: 'update-failed', error: result.error, localVersion, remoteVersion: info.remoteVersion };
+    } else if (info.status === 'up-to-date') {
+      versionStatus = info;
+    }
+  }
+
+  // 4. Comprobación del sistema en el primer arranque tras instalar/actualizar.
+  const state = readStartupState();
+  let missing = null;
+  if (state.lastVersion !== localVersion || state.pendingCheck || state.lastDoctorOk === false) {
+    step('Comprobando el sistema…', 'Wine, Gamescope, DXVK y componentes de los juegos', { blocking: true });
+    const doctor = await runStartupDoctor();
+    if (doctor && doctor.all_required_ok === false) {
+      missing = Array.isArray(doctor.missing_required) ? doctor.missing_required : [];
+    }
+    writeStartupState({ ...readStartupState(), lastVersion: localVersion, pendingCheck: false, lastDoctorOk: doctor ? !missing : state.lastDoctorOk, checkedAt: new Date().toISOString() });
+  }
+
   createWindow();
+  if (missing) {
+    openDoctorOnReveal = true;
+    const names = missing.map((m) => (typeof m === 'string' ? m : m.label || m.id)).filter(Boolean);
+    sendSplashStatus({
+      status: 'attention',
+      localVersion,
+      message: 'Faltan componentes del sistema',
+      detail: names.length ? `${names.join(', ')}. Al continuar se abre el Diagnóstico para repararlo.` : 'Al continuar se abre el Diagnóstico para repararlo.',
+    });
+    return; // espera a «Continuar» (sin cierre automático)
+  }
 
   // Pase lo que pase, la app principal aparece como máximo a los 6 s.
   splashFallbackTimer = setTimeout(() => {
@@ -726,8 +961,20 @@ app.whenReady().then(() => {
     forceShowMainWindow();
   }, SPLASH_MAX_MS);
 
-  checkVersionAndNotify().catch((error) => {
-    console.error('[Splash] checkVersionAndNotify falló:', error);
+  if (versionStatus) {
+    sendSplashStatus(versionStatus);
+  } else {
+    checkVersionAndNotify().catch((error) => {
+      console.error('[Splash] checkVersionAndNotify falló:', error);
+    });
+  }
+}
+
+app.whenReady().then(() => {
+  runStartupSequence().catch((error) => {
+    console.error('[Arranque] la secuencia de inicio falló:', error);
+    if (!mainWindow || mainWindow.isDestroyed()) createWindow();
+    revealMainWindow('startup-error');
   });
 
   app.on('activate', () => {

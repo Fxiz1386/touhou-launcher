@@ -31,6 +31,12 @@ contextBridge.exposeInMainWorld('danmakuAPI', {
   getUpdateInfo: () => ipcRenderer.invoke('get-update-info'),
   installUpdate: () => ipcRenderer.invoke('install-update'),
   restartApp: () => ipcRenderer.invoke('restart-app'),
+  onOpenSystemDoctor: (callback) => {
+    if (typeof callback !== 'function') return () => {};
+    const listener = () => callback();
+    ipcRenderer.on('open-system-doctor', listener);
+    return () => ipcRenderer.removeListener('open-system-doctor', listener);
+  },
   onUpdateProgress: (callback) => {
     if (typeof callback !== 'function') return () => {};
     const listener = (_event, progress) => callback(progress);

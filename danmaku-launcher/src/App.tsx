@@ -128,6 +128,12 @@ export default function App() {
   );
   const [gameToUninstall, setGameToUninstall] = useState<TouhouGame | null>(null);
 
+  // El arranque detectó componentes obligatorios ausentes: abrir el Diagnóstico.
+  useEffect(() => {
+    const unsubscribe = window.danmakuAPI?.onOpenSystemDoctor?.(() => setIsSystemDoctorOpen(true));
+    return () => unsubscribe?.();
+  }, []);
+
   const handleCloseSystemDoctor = useCallback(() => {
     setIsSystemDoctorOpen(false);
     if (!isFirstRun || firstRunHandledRef.current) return;
