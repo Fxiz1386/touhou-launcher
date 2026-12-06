@@ -9,6 +9,8 @@
 #   th12-launcher/input-shim/build/dinput8.dll (copia para probar bajo Wine)
 #   th12-launcher/input-shim/build/test_load.exe
 #   th12-launcher/input-shim/build/test_com.exe   (ruta COM: th105/th123)
+#   th12-launcher/assets/touhou_keystate.dll        (plugin THCrap, TH17.5)
+#   th12-launcher/input-shim/build/keystate/game.exe (prueba del plugin)
 #
 set -euo pipefail
 
@@ -29,6 +31,8 @@ FINAL_DLL="$ASSETS_DIR/dinput8.dll"
 TEST_DLL="$BUILD_DIR/dinput8.dll"
 TEST_EXE="$BUILD_DIR/test_load.exe"
 TEST_COM_EXE="$BUILD_DIR/test_com.exe"
+KEYSTATE_DLL="$ASSETS_DIR/touhou_keystate.dll"
+KEYSTATE_TEST_DIR="$BUILD_DIR/keystate"
 
 mkdir -p "$ASSETS_DIR" "$BUILD_DIR"
 
@@ -58,6 +62,27 @@ echo "== Compilando $TEST_COM_EXE"
     "$SCRIPT_DIR/test_com.c" \
     -o "$TEST_COM_EXE" \
     -ldinput8 -ldxguid -luuid -lole32
+
+echo "== Compilando $KEYSTATE_DLL (plugin THCrap para TH17.5)"
+"$CC" -shared "${CFLAGS[@]}" \
+    "$SCRIPT_DIR/keystate_plugin.c" \
+    -o "$KEYSTATE_DLL" \
+    -static-libgcc \
+    -Wl,--no-insert-timestamp
+
+# Prueba bajo Wine: game.exe falso + data.cga, como la carpeta de TH17.5.
+mkdir -p "$KEYSTATE_TEST_DIR"
+# -O0: con -O2 GCC reutiliza la dirección importada de GetProcAddress leída
+# antes del enganche y la prueba no pasaría por el plugin.
+"$CC" -O0 -Wall -Wextra -Werror "$SCRIPT_DIR/test_keystate_load.c" -o "$KEYSTATE_TEST_DIR/game.exe"
+cp "$KEYSTATE_DLL" "$KEYSTATE_TEST_DIR/"
+touch "$KEYSTATE_TEST_DIR/data.cga"
+
+# Prueba de la lógica en el host (sin Wine).
+if command -v cc >/dev/null 2>&1; then
+    cc -Wall -Wextra -Werror "$SCRIPT_DIR/test_keystate.c" -o "$BUILD_DIR/test_keystate"
+    "$BUILD_DIR/test_keystate"
+fi
 
 echo "== DLL final"
 sha256sum "$FINAL_DLL"

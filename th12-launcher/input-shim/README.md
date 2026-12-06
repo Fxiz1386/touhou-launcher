@@ -285,3 +285,23 @@ nunca se cargaba.
   propia (las reconoce por la exportación `TouhouShimVersion`); un
   `dinput8.dll` ajeno nunca se sobrescribe.
 
+## TH17.5: plugin de THCrap para GetAsyncKeyState
+
+TH17.5 no usa DirectInput para el teclado: lee las teclas con
+`GetAsyncKeyState`, y guarda su asignación como códigos VK en `system.dat`
+(offset 48: arriba, abajo, izquierda, derecha, Z, X, C, pausa; antes van los
+botones del mando). El proxy `dinput8` no le llega.
+
+- `keystate_plugin.c` → `assets/touhou_keystate.dll` (32 bits). El launcher lo
+  copia a `thcrap/bin` de TH17.5; THCrap lo carga y llama a
+  `thcrap_plugin_init` antes de arrancar el juego.
+- El plugin sustituye `GetAsyncKeyState` en la tabla de importaciones de
+  `game.exe`: el juego recibe el estado de su tecla asignada OR el de su tecla
+  moderna (W/S/A/D → arriba/abajo/izquierda/derecha, J/K/L → botones 1–3).
+  Lee las asignaciones reales de `system.dat`, así que respeta lo que el
+  jugador cambie dentro del juego; sin `system.dat` usa flechas + Z/X/C.
+- En cualquier otro ejecutable devuelve 1 y THCrap lo descarga.
+- Pruebas: `test_keystate.c` (lógica, en el host) y
+  `build/keystate/game.exe` (carga bajo Wine). `TOUHOU_SHIM_LOG=1` escribe
+  `touhou_keystate.log` junto al juego.
+

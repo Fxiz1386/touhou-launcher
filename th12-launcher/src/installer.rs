@@ -737,6 +737,48 @@ pub fn ensure_dx8_compatibility(game_dir: &Path) {
 
 const TOUHOU_KEYMAP_DLL: &[u8] = include_bytes!("../assets/TouhouKeymap.dll");
 
+/// THCrap plugin that gives TH17.5 WASD/JKL (input-shim/keystate_plugin.c).
+/// TH17.5 reads the keyboard with GetAsyncKeyState, so neither
+/// TouhouKeymap.dll nor the dinput8 shim reach it.
+const KEYSTATE_PLUGIN_DLL: &[u8] = include_bytes!("../assets/touhou_keystate.dll");
+const KEYSTATE_PLUGIN_NAME: &str = "touhou_keystate.dll";
+
+/// Deploys the GetAsyncKeyState plugin into `thcrap/bin` for TH17.5. Missing
+/// → written; an older build of ours (exports TouhouKeystateVersion) →
+/// upgraded; anything else with that name → left alone. Returns true when
+/// the current plugin is in place.
+pub fn ensure_keystate_plugin(game_dir: &Path, game_id: &str) -> bool {
+    if game_id != "th175" {
+        return false;
+    }
+    let bin = game_dir.join("thcrap/bin");
+    if !bin.is_dir() {
+        return false;
+    }
+    let dest = bin.join(KEYSTATE_PLUGIN_NAME);
+    match fs::read(&dest) {
+        Ok(current) if current == KEYSTATE_PLUGIN_DLL => return true,
+        Ok(current) => {
+            const MARKER: &[u8] = b"TouhouKeystateVersion";
+            if !current.windows(MARKER.len()).any(|w| w == MARKER) {
+                eprintln!(
+                    "Aviso: {} ya existe y no es el plugin del launcher; no se sobrescribe",
+                    dest.display()
+                );
+                return false;
+            }
+        }
+        Err(_) => {}
+    }
+    match fs::write(&dest, KEYSTATE_PLUGIN_DLL) {
+        Ok(()) => true,
+        Err(e) => {
+            eprintln!("Aviso: no se pudo escribir {}: {}", dest.display(), e);
+            false
+        }
+    }
+}
+
 // ---------------------------------------------------------------------------
 // Tasofro fighting games (TH12.3 / TH13.5 / TH15.5)
 //
@@ -1559,6 +1601,9 @@ pub fn ensure_thcrap_integrity(game_dir: &Path, game_id: &str) {
     if rewrite_keymap {
         let _ = fs::write(&keymap_ini, default_keymap(game_id));
     }
+
+    // TH17.5: WASD/JKL through the GetAsyncKeyState plugin.
+    let _ = ensure_keystate_plugin(game_dir, game_id);
 
     // Tasofro titles ignore TouhouKeymap.ini; their native input tables must be
     // patched separately so WASD/JKL actually reach DirectInput.
@@ -2812,6 +2857,40 @@ Shot = 90, 84\nBomb = 88, 75\nFocus = 16, 76\n";
         assert!(!ensure_input_shim_compatibility(&dir, "th175"));
         assert_eq!(std::fs::read(dir.join("dinput8.dll")).unwrap(), foreign);
         let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn test_keystate_plugin_only_for_th175() {
+        let dir = temp_game_dir("keystate_th175");
+        assert!(ensure_keystate_plugin(&dir, "th175"));
+        let dest = dir.join("thcrap/bin/touhou_keystate.dll");
+        assert_eq!(std::fs::read(&dest).unwrap(), KEYSTATE_PLUGIN_DLL);
+        // Idempotent.
+        assert!(ensure_keystate_plugin(&dir, "th175"));
+
+        // An older build of ours is upgraded.
+        std::fs::write(&dest, b"MZ old TouhouKeystateVersion\x00").unwrap();
+        assert!(ensure_keystate_plugin(&dir, "th175"));
+        assert_eq!(std::fs::read(&dest).unwrap(), KEYSTATE_PLUGIN_DLL);
+
+        // A foreign file with the same name is never overwritten.
+        std::fs::write(&dest, b"foreign").unwrap();
+        assert!(!ensure_keystate_plugin(&dir, "th175"));
+        assert_eq!(std::fs::read(&dest).unwrap(), b"foreign");
+
+        // Other titles never get it.
+        let other = temp_game_dir("keystate_th15");
+        assert!(!ensure_keystate_plugin(&other, "th15"));
+        assert!(!other.join("thcrap/bin/touhou_keystate.dll").exists());
+
+        // Without thcrap/bin nothing is created.
+        let bare = std::env::temp_dir().join(format!("keystate_bare_{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&bare);
+        std::fs::create_dir_all(&bare).unwrap();
+        assert!(!ensure_keystate_plugin(&bare, "th175"));
+        for d in [dir, other, bare] {
+            let _ = std::fs::remove_dir_all(&d);
+        }
     }
 
     #[test]

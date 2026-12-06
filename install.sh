@@ -192,7 +192,12 @@ echo "[2/6] Verificando/compilando backend nativo..."
 REBUILD=false
 if [ ! -f "$DIR/touhou-launcher" ]; then
     REBUILD=true
-elif [ "$DIR/th12-launcher/src" -nt "$DIR/touhou-launcher" ] || [ "$DIR/th12-launcher/Cargo.toml" -nt "$DIR/touhou-launcher" ]; then
+# `-nt` sobre una carpeta compara la fecha de la carpeta, que no cambia al
+# editar un archivo existente: se busca cualquier archivo más nuevo que el
+# binario en el código, los assets embebidos (include_bytes!) y el manifiesto.
+elif [ -n "$(find "$DIR/th12-launcher/src" "$DIR/th12-launcher/assets" \
+        "$DIR/th12-launcher/Cargo.toml" "$DIR/th12-launcher/Cargo.lock" \
+        -type f -newer "$DIR/touhou-launcher" -print -quit 2>/dev/null)" ]; then
     echo "Fuente de th12-launcher más nueva que binario; recompilando..."
     REBUILD=true
 fi

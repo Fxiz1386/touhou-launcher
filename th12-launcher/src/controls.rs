@@ -152,13 +152,18 @@ const TH155_ACTIONS: &[(&str, &str)] = &[
     ),
 ];
 
-/// TH17.5 has no effective patch yet: show the native keyboard layout.
+/// TH17.5 reads the keyboard with GetAsyncKeyState (VK bindings in
+/// system.dat). The THCrap plugin `touhou_keystate.dll` answers each bound
+/// key OR its modern key: W/A/S/D → arrows, J/K/L → Z/X/C.
 const TH175_ACTIONS: &[(&str, &str)] = &[
-    ("Esquivar", "Z"),
-    ("Atacar", "X"),
-    ("Absorber agua", "C"),
+    ("Esquivar", "Z o J"),
+    ("Atacar", "X o K"),
+    ("Absorber agua", "C o L"),
     ("Pausa", "Esc"),
-    ("Nota", "Mapeo moderno pendiente de QA"),
+    (
+        "Nota",
+        "Coexistencia activa: flechas + Z/X/C siguen funcionando; respeta las teclas reasignadas en el juego",
+    ),
 ];
 
 static TABLE: &[(&str, GameControls)] = &[
@@ -198,7 +203,7 @@ static TABLE: &[(&str, GameControls)] = &[
     ("th135", GameControls { movement: "Flechas o W/A/S/D", actions: TH135_ACTIONS }),
     ("th145", GameControls { movement: "Flechas o W/A/S/D", actions: TH145_ACTIONS }),
     ("th155", GameControls { movement: "Flechas o W/A/S/D", actions: TH155_ACTIONS }),
-    ("th175", GameControls { movement: "Flechas", actions: TH175_ACTIONS }),
+    ("th175", GameControls { movement: "Flechas o W/A/S/D", actions: TH175_ACTIONS }),
 ];
 
 /// Returns the effective control map for a title, or `None` if unknown.
@@ -266,7 +271,9 @@ mod tests {
                 controls.actions
             );
         }
-        assert_eq!(TH175_ACTIONS.last().copied(), Some(("Nota", "Mapeo moderno pendiente de QA")));
+        let th175 = controls_for("th175").expect("fila th175");
+        assert_eq!(th175.movement, "Flechas o W/A/S/D");
+        assert!(th175.actions.contains(&("Atacar", "X o K")));
 
         for id in ["th075", "th105", "th123", "th155"] {
             let controls = controls_for(id).expect("fila con shim");
