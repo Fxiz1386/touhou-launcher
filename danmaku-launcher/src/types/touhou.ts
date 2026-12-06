@@ -292,8 +292,8 @@ export interface DanmakuAPI {
     displayMode?: string;
     language?: string;
   }) => Promise<{ success: boolean; error?: string }>;
-  openFolder: (gameId: string) => Promise<{ success: boolean }>;
-  installZip: (zipPath: string, password?: string) => Promise<{ success: boolean; game_id?: string; game_name?: string; files_extracted?: number; error?: string }>;
+  openFolder: (gameId: string) => Promise<{ success: boolean; error?: string; path?: string }>;
+  installZip: (zipPath: string, password?: string) => Promise<{ success: boolean; game_id?: string; game_name?: string; target_dir?: string; files_extracted?: number; error?: string }>;
   pickZipFile: () => Promise<string | null>;
   pickBundleFile: () => Promise<string | null>;
   importBundle: (payload: { bundlePath: string; force?: boolean }) => Promise<BundleImportResult>;

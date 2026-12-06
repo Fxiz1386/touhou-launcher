@@ -31,7 +31,10 @@ export default function ZipInstallerModal({
   const [selectedFileName, setSelectedFileName] = useState<string>('');
   const [detectedDownloads, setDetectedDownloads] = useState<BackendDetectedZip[]>([]);
   const [installStep, setInstallStep] = useState<'idle' | 'extracting' | 'completed' | 'error'>('idle');
-  const [detectedGame, setDetectedGame] = useState<string>('TH12');
+  // Suposición por nombre de archivo (solo para el registro); el juego y la
+  // carpeta reales llegan en la respuesta del backend (`installed`).
+  const [detectedGame, setDetectedGame] = useState<string>('');
+  const [installed, setInstalled] = useState<{ gameName: string; targetDir: string | null } | null>(null);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [customPassword, setCustomPassword] = useState<string>('');
   const [showPasswordInput, setShowPasswordInput] = useState<boolean>(false);
@@ -115,8 +118,15 @@ export default function ZipInstallerModal({
       return;
     }
 
+    if (!window.danmakuAPI) {
+      setInstallStep('error');
+      setErrorMessage('El instalador solo funciona dentro del launcher de escritorio.');
+      return;
+    }
+
     setInstallStep('extracting');
     setErrorMessage(null);
+    setInstalled(null);
 
     const pwdToUse = overridePassword !== undefined ? overridePassword : customPassword;
     const fileName = selectedFileName || selectedPath.split('/').pop() || selectedPath;
@@ -125,7 +135,7 @@ export default function ZipInstallerModal({
       {
         archive_path: selectedPath,
         file_name: fileName,
-        detected_target: detectedGame,
+        detected_target: detectedGame || 'desconocido',
         extractor: '7z / Native Rust',
         password_mode: pwdToUse ? 'custom' : 'auto (moriyashrine.org)',
       },
@@ -136,96 +146,80 @@ export default function ZipInstallerModal({
       'running'
     );
 
-    if (window.danmakuAPI) {
-      try {
-        const res = await window.danmakuAPI.installZip(selectedPath, pwdToUse || undefined);
-        if (res.success) {
-          const gameCode = res.game_id || detectedGame;
-          setDetectedGame(gameCode);
-          setInstallStep('completed');
+    try {
+      const res = await window.danmakuAPI.installZip(selectedPath, pwdToUse || undefined);
+      if (res.success) {
+        const gameCode = res.game_id || detectedGame;
+        setDetectedGame(gameCode);
+        setInstalled({
+          gameName: res.game_name || res.game_id || 'el juego',
+          targetDir: res.target_dir ?? null,
+        });
+        setInstallStep('completed');
 
-          if (logId && onUpdateLog) {
-            onUpdateLog(logId, {
-              status: 'success',
-              response: {
-                status: 'extracted',
-                files_extracted: res.files_extracted,
-                game_id: res.game_id,
-                game_name: res.game_name,
-                decrypted: true,
-              },
-            });
-          }
-
-          onAddLog?.(
-            'install_game:success',
-            {
-              game_id: res.game_id || gameCode,
-              game_name: res.game_name || detectedGame,
-              target_dir: `games/${res.game_id || gameCode}`,
+        if (logId && onUpdateLog) {
+          onUpdateLog(logId, {
+            status: 'success',
+            response: {
+              status: 'extracted',
               files_extracted: res.files_extracted,
+              game_id: res.game_id,
+              game_name: res.game_name,
             },
-            {
-              status: 'ready_to_play',
-              flattened: true,
-              bloatware_purged: true,
-              compatibility_configured: true,
-            },
-            'success'
-          );
-
-          onGameInstalled(gameCode);
-        } else {
-          setInstallStep('error');
-          setErrorMessage(res.error || 'Error al descomprimir el archivo.');
-          if (res.error && (res.error.toLowerCase().includes('contraseña') || res.error.toLowerCase().includes('password'))) {
-            setShowPasswordInput(true);
-          }
-
-          if (logId && onUpdateLog) {
-            onUpdateLog(logId, {
-              status: 'error',
-              response: { error: res.error },
-            });
-          }
-
-          onAddLog?.(
-            'install_game:error',
-            { archive_path: selectedPath },
-            { error: res.error || 'Fallo durante la extracción del archivo' },
-            'error'
-          );
+          });
         }
-      } catch (err) {
+
+        onAddLog?.(
+          'install_game:success',
+          {
+            game_id: res.game_id || gameCode,
+            game_name: res.game_name || detectedGame,
+            target_dir: res.target_dir ?? null,
+            files_extracted: res.files_extracted,
+          },
+          { status: 'ready_to_play' },
+          'success'
+        );
+
+        onGameInstalled(gameCode);
+      } else {
         setInstallStep('error');
-        setErrorMessage(String(err));
+        setErrorMessage(res.error || 'Error al descomprimir el archivo.');
+        if (res.error && (res.error.toLowerCase().includes('contraseña') || res.error.toLowerCase().includes('password'))) {
+          setShowPasswordInput(true);
+        }
 
         if (logId && onUpdateLog) {
           onUpdateLog(logId, {
             status: 'error',
-            response: { error: String(err) },
+            response: { error: res.error },
           });
         }
 
         onAddLog?.(
           'install_game:error',
           { archive_path: selectedPath },
-          { error: String(err) },
+          { error: res.error || 'Fallo durante la extracción del archivo' },
           'error'
         );
       }
-    } else {
-      // Mock for browser dev environment
-      setTimeout(() => {
-        setInstallStep('completed');
-        if (logId && onUpdateLog) {
-          onUpdateLog(logId, {
-            status: 'success',
-            response: { status: 'mock_extracted', files_extracted: 25 },
-          });
-        }
-        onGameInstalled(detectedGame);
-      }, 1500);
+    } catch (err) {
+      setInstallStep('error');
+      setErrorMessage(String(err));
+
+      if (logId && onUpdateLog) {
+        onUpdateLog(logId, {
+          status: 'error',
+          response: { error: String(err) },
+        });
+      }
+
+      onAddLog?.(
+        'install_game:error',
+        { archive_path: selectedPath },
+        { error: String(err) },
+        'error'
+      );
     }
   };
 
@@ -372,7 +366,7 @@ export default function ZipInstallerModal({
               {/* Destination folder */}
               <div className="rounded-xl border border-neutral-800 bg-neutral-950 p-3 text-xs text-neutral-300">
                 <span className="text-neutral-500">Destino de instalación:</span>
-                <p className="font-mono text-rose-300 mt-0.5">games/{detectedGame.toLowerCase()}/</p>
+                <p className="text-neutral-400 mt-0.5">Se detectará al instalar, según el contenido del archivo.</p>
               </div>
             </>
           )}
@@ -384,7 +378,7 @@ export default function ZipInstallerModal({
                 Extrayendo y desofuscando Shift-JIS...
               </p>
               <p className="text-xs text-emerald-400 font-mono">
-                Desbloqueando archivo · Creando prefijo Wine · Aplicando parches
+                Extrayendo · Ordenando carpetas · Restaurando partidas guardadas
               </p>
             </div>
           )}
@@ -398,8 +392,11 @@ export default function ZipInstallerModal({
                 ¡Juego instalado con éxito!
               </h4>
               <p className="text-xs text-neutral-300 max-w-sm">
-                Se detectó e instaló <strong className="text-rose-300">{detectedGame}</strong> con soporte para 60 FPS, prefijo Wine y parches en caliente.
+                Se instaló <strong className="text-rose-300">{installed?.gameName ?? detectedGame}</strong>: archivo extraído, carpetas ordenadas, instaladores sobrantes eliminados, partidas de <code className="font-mono">backups/</code> restauradas y compatibilidad aplicada.
               </p>
+              {installed?.targetDir && (
+                <p className="text-[11px] font-mono text-neutral-400 break-all">{installed.targetDir}</p>
+              )}
             </div>
           )}
 

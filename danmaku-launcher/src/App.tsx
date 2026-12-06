@@ -27,7 +27,6 @@ import {
   filterGames,
   sortGames,
   type SortMode,
-  createRustLaunchPayload,
   resolveLaunchOptions,
   mergeBackendStatus,
   resolveQuickLaunchGame,
@@ -36,10 +35,8 @@ import { type ThemeMode, type EffectiveTheme, resolveEffectiveTheme } from './ut
 
 export default function App() {
   // Navigation & View states
-  const [currentTab, setCurrentTab] = useState<'library' | 'rust_bridge'>('library');
   const [viewMode, setViewMode] = useState<'grid' | 'list'>('grid');
   const [selectedGameId, setSelectedGameId] = useState<string>('th06');
-  const [showDetailPanel, setShowDetailPanel] = useState(true);
 
   // Filters & Sorting
   const [searchQuery, setSearchQuery] = useState('');
@@ -253,11 +250,25 @@ export default function App() {
     }
   }, [filteredGames, selectedGameId]);
 
+  // Con cualquier modal abierto, flechas/mando no mueven la biblioteca de detrás.
+  const anyModalOpen =
+    isZipInstallerOpen ||
+    isBundleImportOpen ||
+    isRustBridgeOpen ||
+    isGamepadHelpOpen ||
+    isThemeSelectorOpen ||
+    isSystemDoctorOpen ||
+    gameToUninstall !== null;
+
   const { gamepadConnected, gamepadName } = useGamepad({
-    onNavigateNext: handleGamepadNavigateNext,
-    onNavigatePrev: handleGamepadNavigatePrev,
+    onNavigateNext: () => {
+      if (!anyModalOpen) handleGamepadNavigateNext();
+    },
+    onNavigatePrev: () => {
+      if (!anyModalOpen) handleGamepadNavigatePrev();
+    },
     onSelect: () => {
-      if (selectedGame && selectedGame.installed && !runningGameId) {
+      if (!anyModalOpen && selectedGame && selectedGame.installed && !runningGameId) {
         handleLaunchGame(selectedGame, selectedGame.characters[0]?.id || 'reimu', 'Normal');
       }
     },
@@ -272,12 +283,15 @@ export default function App() {
     },
   });
 
-  // Keyboard navigation listener (Arrow keys, Enter, Esc)
+  // Navegación por teclado: flechas para moverse por la biblioteca, Escape cierra modales.
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
       if (['input', 'textarea', 'select'].includes((e.target as HTMLElement)?.tagName?.toLowerCase())) {
         return;
       }
+
+      // Con un modal abierto las flechas no deben mover la selección de detrás.
+      if (anyModalOpen && e.key !== 'Escape') return;
 
       if (e.key === 'ArrowRight' || e.key === 'ArrowDown') {
         e.preventDefault();
@@ -298,7 +312,7 @@ export default function App() {
 
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [handleGamepadNavigateNext, handleGamepadNavigatePrev, handleCloseSystemDoctor, bundleImportBusy]);
+  }, [handleGamepadNavigateNext, handleGamepadNavigatePrev, handleCloseSystemDoctor, bundleImportBusy, anyModalOpen]);
 
   // Action: Launch game (Real Wine + Gamescope + THCrap Execution)
   const handleLaunchGame = async (game: TouhouGame, characterId: string, difficulty: GameDifficulty) => {
@@ -309,7 +323,8 @@ export default function App() {
     }
 
     // Un solo juego a la vez: el temporizador y «Detener» siguen a uno.
-    if (runningGameId) return;
+    // Sin backend (p. ej. `npm run dev` en navegador) no se simula nada.
+    if (runningGameId || !window.danmakuAPI) return;
 
     setLaunchFailure(null);
     setRunningGameId(game.id);
@@ -317,37 +332,30 @@ export default function App() {
 
     const { displayMode, language } = resolveLaunchOptions(game.config);
 
-    if (window.danmakuAPI) {
-      addIpcLog('launch_game', { gameId: game.id, displayMode, language }, { status: 'running_wine' });
-      try {
-        const res = await window.danmakuAPI.launchGame({
-          gameId: game.id,
-          displayMode,
-          language,
+    addIpcLog('launch_game', { gameId: game.id, displayMode, language }, { status: 'running_wine' });
+    try {
+      const res = await window.danmakuAPI.launchGame({
+        gameId: game.id,
+        displayMode,
+        language,
+      });
+      addIpcLog('launch_game', { gameId: game.id }, { ...res });
+      if (!res.success) {
+        setLaunchFailure({
+          gameTitle: `${game.code} ${game.titleRomaji}`,
+          error: res.error ?? 'El juego no pudo iniciarse.',
+          logPath: res.logPath ?? null,
+          logTail: res.logTail ?? '',
         });
-        addIpcLog('launch_game', { gameId: game.id }, { ...res });
-        if (!res.success) {
-          setLaunchFailure({
-            gameTitle: `${game.code} ${game.titleRomaji}`,
-            error: res.error ?? 'El juego no pudo iniciarse.',
-            logPath: res.logPath ?? null,
-            logTail: res.logTail ?? '',
-          });
-        }
-      } catch (err) {
-        addIpcLog('launch_game', { gameId: game.id }, { error: String(err) });
-        setLaunchFailure({ gameTitle: `${game.code} ${game.titleRomaji}`, error: String(err), logPath: null, logTail: '' });
-      } finally {
-        setRunningGameId(null);
-        await refreshGamesStatus();
       }
-    } else {
-      const payload = createRustLaunchPayload(game, characterId, difficulty);
-      addIpcLog('launch_game', payload.payload, { status: 'mock_started' });
+    } catch (err) {
+      addIpcLog('launch_game', { gameId: game.id }, { error: String(err) });
+      setLaunchFailure({ gameTitle: `${game.code} ${game.titleRomaji}`, error: String(err), logPath: null, logTail: '' });
+    } finally {
+      // Al terminar el proceso: liberar el estado y refrescar tiempo/récord.
+      setRunningGameId(null);
+      await refreshGamesStatus();
     }
-
-    // Update last played & sync
-    await refreshGamesStatus();
   };
 
   // Action: Stop game (Reaper)
@@ -372,9 +380,12 @@ export default function App() {
   };
 
   // Action: Update game config (Real binary .cfg sync)
-  const handleUpdateConfig = async (gameId: string, newConfig: Partial<TouhouGame['config']>) => {
+  const handleUpdateConfig = async (
+    gameId: string,
+    newConfig: Partial<TouhouGame['config']>
+  ): Promise<boolean> => {
     const targetGame = games.find((g) => g.id === gameId);
-    if (!targetGame) return;
+    if (!targetGame) return false;
     const updatedConfig = { ...targetGame.config, ...newConfig };
 
     setGames((prev) =>
@@ -401,10 +412,14 @@ export default function App() {
           { ...res },
           res?.success === false ? 'error' : 'success'
         );
+        return res?.success !== false;
       } catch (err) {
-        addIpcLog('write_binary_cfg', { gameId }, { error: String(err) });
+        addIpcLog('write_binary_cfg', { gameId }, { error: String(err) }, 'error');
+        return false;
       }
     }
+    // Sin backend no hay nada que confirme el guardado.
+    return false;
   };
 
   // Action: Install game from ZIP / Downloads
@@ -430,34 +445,31 @@ export default function App() {
         }
         await refreshGamesStatus();
       } catch (err) {
-        addIpcLog('uninstall_game', { gameId }, { error: String(err) });
+        addIpcLog('uninstall_game', { gameId }, { error: String(err) }, 'error');
       }
-    } else {
-      setGames((prev) =>
-        prev.map((g) => {
-          if (g.id === gameId) {
-            return {
-              ...g,
-              installed: false,
-              executablePath: '',
-              replays: keepSaves ? g.replays : [],
-              highScore: keepSaves ? g.highScore : 0,
-            };
-          }
-          return g;
-        })
-      );
     }
     setGameToUninstall(null);
   };
 
   // Action: Open local directory in file manager
-  const handleOpenDirectory = (gameId: string) => {
-    if (window.danmakuAPI) {
-      window.danmakuAPI.openFolder(gameId);
-      addIpcLog('open_directory', { gameId }, { success: true });
-    } else {
-      alert(`Abriendo carpeta del juego: ${gameId}`);
+  const handleOpenDirectory = async (gameId: string) => {
+    if (!window.danmakuAPI) return;
+    let res: { success: boolean; error?: string; path?: string };
+    try {
+      res = await window.danmakuAPI.openFolder(gameId);
+    } catch (err) {
+      res = { success: false, error: String(err) };
+    }
+    addIpcLog('open_directory', { gameId }, { ...res }, res.success ? 'success' : 'error');
+    if (!res.success) {
+      const target = games.find((g) => g.id === gameId);
+      setLaunchFailure({
+        gameTitle: target ? `${target.code} ${target.titleRomaji}` : gameId,
+        heading: 'no se pudo abrir la carpeta',
+        error: res.error ?? 'No se pudo abrir la carpeta del juego.',
+        logPath: null,
+        logTail: '',
+      });
     }
   };
 
@@ -481,14 +493,7 @@ export default function App() {
 
       {/* Top Navigation Bar */}
       <Navbar
-        currentTab={currentTab}
-        onSelectTab={(tab) => {
-          if (tab === 'rust_bridge') {
-            setIsRustBridgeOpen(true);
-          } else {
-            setCurrentTab('library');
-          }
-        }}
+        onOpenRustBridge={() => setIsRustBridgeOpen(true)}
         onOpenZipInstaller={() => setIsZipInstallerOpen(true)}
         onOpenBundleImport={() => setIsBundleImportOpen(true)}
         onOpenGamepadHelp={() => setIsGamepadHelpOpen(true)}
@@ -598,10 +603,7 @@ export default function App() {
               <GameGridView
                 games={filteredGames}
                 selectedGameId={selectedGameId}
-                onSelectGame={(g) => {
-                  setSelectedGameId(g.id);
-                  setShowDetailPanel(true);
-                }}
+                onSelectGame={(g) => setSelectedGameId(g.id)}
                 onLaunchGame={(g) =>
                   handleLaunchGame(g, g.characters[0]?.id || 'reimu', 'Normal')
                 }
@@ -616,10 +618,7 @@ export default function App() {
               <GameListView
                 games={filteredGames}
                 selectedGameId={selectedGameId}
-                onSelectGame={(g) => {
-                  setSelectedGameId(g.id);
-                  setShowDetailPanel(true);
-                }}
+                onSelectGame={(g) => setSelectedGameId(g.id)}
                 onLaunchGame={(g) =>
                   handleLaunchGame(g, g.characters[0]?.id || 'reimu', 'Normal')
                 }
@@ -635,7 +634,7 @@ export default function App() {
         </section>
 
         {/* Right Detail Panel: 5 Organized Tabs */}
-        {showDetailPanel && selectedGame && (
+        {selectedGame && (
           <aside
             aria-label="Panel de configuración y ejecución del juego"
             className="w-full lg:w-[600px] xl:w-[720px] shrink-0 border-t lg:border-t-0 border-neutral-800 flex flex-col bg-neutral-950/90 backdrop-blur-md lg:min-h-0 lg:overflow-hidden"

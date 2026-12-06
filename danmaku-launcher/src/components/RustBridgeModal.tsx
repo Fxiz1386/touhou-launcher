@@ -1,12 +1,11 @@
 import { useState, useMemo } from 'react';
-import { Terminal, Copy, Check, Trash2, ShieldCheck, CheckCircle2, AlertCircle, Cpu, HardDrive, Tv } from 'lucide-react';
+import { Terminal, Copy, Check, Trash2, CheckCircle2, AlertCircle } from 'lucide-react';
 import type { RustIpcLog } from '../types/touhou.ts';
 
 interface RustBridgeModalProps {
   isOpen: boolean;
   onClose: () => void;
   ipcLogs: RustIpcLog[];
-  onTriggerTestIpc?: (commandName: string) => void;
   onClearLogs?: () => void;
 }
 
@@ -24,7 +23,7 @@ export default function RustBridgeModal({
     if (filter === 'launch') return ipcLogs.filter((l) => l.command.includes('launch'));
     if (filter === 'config') return ipcLogs.filter((l) => l.command.includes('config') || l.command.includes('cfg'));
     if (filter === 'install') return ipcLogs.filter((l) => l.command.includes('install') || l.command.includes('scan') || l.command.includes('extract') || l.command.includes('archive'));
-    if (filter === 'reaper') return ipcLogs.filter((l) => l.command.includes('reaper') || l.command.includes('kill'));
+    if (filter === 'reaper') return ipcLogs.filter((l) => l.command.includes('reaper') || l.command.includes('kill') || l.command.includes('stop'));
     return ipcLogs;
   }, [ipcLogs, filter]);
 
@@ -56,12 +55,9 @@ export default function RustBridgeModal({
             <div>
               <h3 className="text-sm font-bold text-neutral-100 flex items-center gap-2">
                 <span>Consola del Sistema y Registro de Actividad</span>
-                <span className="text-[10px] font-mono bg-emerald-950 text-emerald-400 px-2 py-0.5 rounded border border-emerald-800/80">
-                  En Vivo
-                </span>
               </h3>
               <p className="text-[11px] text-neutral-400">
-                Monitoreo de comandos de bajo nivel: Wine, Gamescope FSR, Parches THCrap y llamadas al sistema
+                Llamadas de esta sesión al backend: lanzamiento, ajustes, instalación y desinstalación
               </p>
             </div>
           </div>
@@ -71,30 +67,6 @@ export default function RustBridgeModal({
           >
             ✕
           </button>
-        </div>
-
-        {/* System Diagnostics Status Bar */}
-        <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 px-6 py-2.5 bg-neutral-950/60 border-b border-neutral-800/80 text-[11px] font-mono">
-          <div className="flex items-center gap-2 text-neutral-300">
-            <Cpu className="h-3.5 w-3.5 text-rose-400" />
-            <span className="text-neutral-500">Motor:</span>
-            <span className="text-rose-300 font-semibold truncate">Rust Engine (CLI)</span>
-          </div>
-          <div className="flex items-center gap-2 text-neutral-300">
-            <Tv className="h-3.5 w-3.5 text-sky-400" />
-            <span className="text-neutral-500">Video:</span>
-            <span className="text-sky-300 truncate">Gamescope FSR</span>
-          </div>
-          <div className="flex items-center gap-2 text-neutral-300">
-            <ShieldCheck className="h-3.5 w-3.5 text-emerald-400" />
-            <span className="text-neutral-500">Wine:</span>
-            <span className="text-emerald-300 truncate">WINEPREFIX=./pfx</span>
-          </div>
-          <div className="flex items-center gap-2 text-neutral-300">
-            <HardDrive className="h-3.5 w-3.5 text-amber-400" />
-            <span className="text-neutral-500">Shift-JIS:</span>
-            <span className="text-amber-300 truncate">Anti-Mojibake OK</span>
-          </div>
         </div>
 
         {/* Toolbar & Filters */}

@@ -7,12 +7,12 @@ import {
   formatPlaytime,
   validateExecutablePath,
   getDifficultyZunFlavor,
-  createRustLaunchPayload,
   mergeBackendStatus,
   resolveQuickLaunchGame,
   DEFAULT_LAUNCH_DISPLAY_MODE,
   DEFAULT_LAUNCH_LANGUAGE,
   resolveLaunchOptions,
+  supportedConfigFields,
 } from './launcherLogic.ts';
 import type { TouhouGame, BackendGameStatus } from '../types/touhou.ts';
 
@@ -195,23 +195,10 @@ test('getDifficultyZunFlavor returns accurate descriptions', () => {
   assert.match(lunatic.description, /lluvia de balas/);
 });
 
-test('createRustLaunchPayload constructs valid Tauri IPC command format', () => {
-  const payload = createRustLaunchPayload(mockGames[0], 'reimu', 'Lunatic');
-  assert.equal(payload.command, 'launch_game');
-  assert.equal(payload.payload.game_id, 'th06');
-  assert.equal(payload.payload.difficulty, 'Lunatic');
-  assert.equal(payload.payload.character, 'reimu');
-  assert.equal(payload.payload.resolution, '1920x1080_Pillarbox');
-});
-
-test('createRustLaunchPayload uses EN + fullscreen FSR by default', () => {
-  const payload = createRustLaunchPayload(mockGames[0], 'reimu', 'Normal');
+test('los defaults de lanzamiento son EN + pantalla completa FSR', () => {
   assert.equal(DEFAULT_LAUNCH_DISPLAY_MODE, 'fullscreen_fsr');
   assert.equal(DEFAULT_LAUNCH_LANGUAGE, 'en');
-  assert.equal(payload.payload.display_mode, 'fullscreen_fsr');
-  assert.equal(payload.payload.language, 'en');
-  assert.equal(payload.payload.thcrap_language, 'en_US');
-  assert.equal(payload.payload.fullscreen, true);
+  assert.deepEqual(resolveLaunchOptions(undefined), { displayMode: 'fullscreen_fsr', language: 'en' });
 });
 
 test('resolveQuickLaunchGame targets the selected installed game', () => {
@@ -403,4 +390,38 @@ test('resolveLaunchOptions usa lo guardado en Ajustes y cae a FSR + inglés', ()
     { displayMode: 'fullscreen_fsr', language: 'en' }
   );
   assert.equal(resolveLaunchOptions({ thcrapLanguage: 'ja_JP' }).language, 'ja');
+});
+
+test('supportedConfigFields refleja los escritores reales de config.rs', () => {
+  // Sin escritor de .cfg: TH09 y los de lucha solo aplican pantalla e idioma.
+  for (const id of ['th09', 'th075', 'th105', 'th123', 'th135', 'th145', 'th155', 'th175']) {
+    const f = supportedConfigFields(id);
+    assert.equal(f.displayMode, true, id);
+    assert.equal(f.language, true, id);
+    assert.equal(f.bgmVolume || f.seVolume || f.padDeadzone || f.color32 || f.fps60Lock, false, id);
+    assert.ok(f.note, id);
+  }
+  // PC-98 no usa THCrap: tampoco idioma.
+  assert.equal(supportedConfigFields('th01').language, false);
+
+  const th06 = supportedConfigFields('th06');
+  assert.equal(th06.bgmVolume, false);
+  assert.equal(th06.seVolume, false);
+  assert.equal(th06.color32 && th06.fps60Lock && th06.padDeadzone, true);
+
+  for (const id of ['th07', 'th08']) {
+    const f = supportedConfigFields(id);
+    assert.equal(f.padDeadzone, true);
+    assert.equal(f.bgmVolume || f.seVolume || f.color32, false);
+  }
+
+  for (const id of ['th13', 'th14', 'th143', 'th15', 'th16', 'th165', 'th17', 'th18', 'th185', 'th19']) {
+    const f = supportedConfigFields(id);
+    assert.equal(f.color32, false, id);
+    assert.equal(f.bgmVolume && f.seVolume && f.fps60Lock, true, id);
+  }
+
+  const th12 = supportedConfigFields('th12');
+  assert.equal(th12.note, null);
+  assert.equal(th12.color32 && th12.bgmVolume && th12.seVolume && th12.padDeadzone && th12.fps60Lock, true);
 });

@@ -706,22 +706,13 @@ ipcMain.handle('get-games-status', async () => {
   }
 });
 
+const VALID_DISPLAY_MODES = ['fullscreen_fsr', 'fullscreen_int', 'window_640', 'window_960', 'window_1280'];
+
 ipcMain.handle('launch-game', async (_event, payload) => {
   try {
     const { gameId, displayMode = 'fullscreen_fsr', language = 'en' } = payload;
-    // Map UI modes to backend display modes
-    let backendMode = displayMode;
-    if (displayMode === '1920x1080_Pillarbox' || displayMode === 'fullscreen_fsr') {
-      backendMode = 'fullscreen_fsr';
-    } else if (displayMode === '1280x960' || displayMode === 'window_1280') {
-      backendMode = 'window_1280';
-    } else if (displayMode === '960x720' || displayMode === 'window_960') {
-      backendMode = 'window_960';
-    } else if (displayMode === '640x480' || displayMode === 'window_640') {
-      backendMode = 'window_640';
-    } else if (displayMode === 'fullscreen_int') {
-      backendMode = 'fullscreen_int';
-    }
+    // Solo los modos que entiende el backend; cualquier otro cae a FSR.
+    const backendMode = VALID_DISPLAY_MODES.includes(displayMode) ? displayMode : 'fullscreen_fsr';
 
     let backendLang = 'es';
     if (language === 'en_US' || language === 'en') backendLang = 'en';
@@ -777,9 +768,20 @@ ipcMain.handle('save-config', async (_event, payload) => {
 });
 
 ipcMain.handle('open-folder', async (_event, gameId) => {
-  const targetDir = path.join(PROJECT_DIR, 'games', gameId);
-  await shell.openPath(targetDir);
-  return { success: true };
+  try {
+    // Ruta real del juego según `cli status` (no siempre es games/<id>).
+    const { stdout } = await runCli(['status']);
+    const entry = JSON.parse(stdout).find((g) => g && g.id === gameId);
+    const targetDir = entry && entry.path;
+    if (!targetDir || !fs.existsSync(targetDir)) {
+      return { success: false, error: 'No se encontró la carpeta del juego.' };
+    }
+    const error = await shell.openPath(targetDir);
+    return error ? { success: false, error } : { success: true, path: targetDir };
+  } catch (err) {
+    console.error('open-folder error:', err);
+    return { success: false, error: String(err) };
+  }
 });
 
 ipcMain.handle('pick-zip-file', async () => {
@@ -787,7 +789,7 @@ ipcMain.handle('pick-zip-file', async () => {
     title: 'Seleccionar archivo comprimido de Touhou Project (.zip, .7z, .rar)',
     properties: ['openFile'],
     filters: [
-      { name: 'Archivos de Touhou (.zip, .7z, .rar)', extensions: ['zip', '7z', 'rar', 'tgz', 'gz'] },
+      { name: 'Archivos de Touhou (.zip, .7z, .rar)', extensions: ['zip', '7z', 'rar'] },
       { name: 'Todos los archivos', extensions: ['*'] },
     ],
   });

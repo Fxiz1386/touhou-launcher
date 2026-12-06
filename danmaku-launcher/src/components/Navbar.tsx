@@ -3,8 +3,7 @@ import type { DanmakuMode } from './DanmakuCanvas.tsx';
 import type { ThemeMode, EffectiveTheme } from '../utils/themeLogic.ts';
 
 interface NavbarProps {
-  currentTab: 'library' | 'rust_bridge';
-  onSelectTab: (tab: 'library' | 'rust_bridge') => void;
+  onOpenRustBridge: () => void;
   onOpenZipInstaller: () => void;
   onOpenBundleImport: () => void;
   onOpenGamepadHelp: () => void;
@@ -23,8 +22,7 @@ interface NavbarProps {
 }
 
 export default function Navbar({
-  currentTab,
-  onSelectTab,
+  onOpenRustBridge,
   onOpenZipInstaller,
   onOpenBundleImport,
   onOpenGamepadHelp,
@@ -43,10 +41,7 @@ export default function Navbar({
     <header className="sticky top-0 z-30 flex h-16 w-full items-center justify-between gap-8 border-b border-neutral-800 bg-neutral-950/85 px-6 backdrop-blur-md">
       {/* Zone 1: Single text wordmark */}
       <div className="flex items-center gap-3 shrink-0">
-        <button
-          onClick={() => onSelectTab('library')}
-          className="group flex items-center gap-2.5 text-left focus:outline-none"
-        >
+        <div className="group flex items-center gap-2.5 text-left">
           <div className="flex h-9 w-9 items-center justify-center rounded-lg bg-gradient-to-br from-rose-600 to-red-800 text-white shadow-md shadow-rose-900/30 ring-1 ring-rose-400/30 group-hover:scale-105 transition-transform">
             <Flame className="h-5 w-5" />
           </div>
@@ -58,21 +53,18 @@ export default function Navbar({
               東方PROJECT · RUST CORE
             </span>
           </div>
-        </button>
+        </div>
       </div>
 
       {/* Zone 2: Navigation links */}
       <nav aria-label="Navegación principal" className="hidden md:flex items-center gap-6 text-sm font-medium">
-        <button
-          onClick={() => onSelectTab('library')}
-          className={`flex items-center gap-1.5 transition-colors whitespace-nowrap py-1 ${
-            currentTab === 'library'
-              ? 'text-rose-400 border-b-2 border-rose-500 font-semibold'
-              : 'text-neutral-300 hover:text-white'
-          }`}
+        {/* La biblioteca es la única vista: indicador fijo, no una pestaña. */}
+        <span
+          aria-current="page"
+          className="flex items-center gap-1.5 whitespace-nowrap py-1 text-rose-400 border-b-2 border-rose-500 font-semibold"
         >
-          <span>Biblioteca</span>
-        </button>
+          Biblioteca
+        </span>
 
         <button
           onClick={onOpenZipInstaller}
@@ -91,12 +83,8 @@ export default function Navbar({
         </button>
 
         <button
-          onClick={() => onSelectTab('rust_bridge')}
-          className={`flex items-center gap-1.5 transition-colors whitespace-nowrap py-1 ${
-            currentTab === 'rust_bridge'
-              ? 'text-rose-400 border-b-2 border-rose-500 font-semibold'
-              : 'text-neutral-300 hover:text-white'
-          }`}
+          onClick={onOpenRustBridge}
+          className="flex items-center gap-1.5 text-neutral-300 hover:text-white transition-colors whitespace-nowrap py-1"
         >
           <Terminal className="h-4 w-4" />
           <span>Consola de Registros</span>
@@ -155,7 +143,7 @@ export default function Navbar({
           }`}
         >
           <Gamepad2 className="h-3.5 w-3.5" />
-          <span className="hidden sm:inline font-mono">{gamepadConnected ? 'Mando' : 'Mando'}</span>
+          <span className="hidden sm:inline font-mono">Mando</span>
         </button>
 
         {/* Danmaku particle toggle */}

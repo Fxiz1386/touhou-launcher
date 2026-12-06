@@ -9,9 +9,10 @@ import {
   Trophy,
   PackageOpen,
   CheckCircle2,
+  AlertTriangle,
 } from 'lucide-react';
 import type { TouhouGame, GameDifficulty, GameConfig } from '../types/touhou.ts';
-import { formatPlaytime, formatScore } from '../utils/launcherLogic.ts';
+import { formatPlaytime, formatScore, supportedConfigFields } from '../utils/launcherLogic.ts';
 import GameCoverArt from './GameCoverArt.tsx';
 
 interface GameDetailViewProps {
@@ -20,7 +21,8 @@ interface GameDetailViewProps {
   onStop: (gameId: string) => void;
   isRunning: boolean;
   runningSeconds: number;
-  onUpdateConfig: (gameId: string, newConfig: Partial<TouhouGame['config']>) => void;
+  /** Devuelve true si el backend confirmó el guardado. */
+  onUpdateConfig: (gameId: string, newConfig: Partial<TouhouGame['config']>) => Promise<boolean>;
   onInstallPrompt: (game: TouhouGame) => void;
   onOpenDirectory: (gameId: string) => void;
   onUninstallPrompt: (game: TouhouGame) => void;
@@ -63,7 +65,10 @@ export default function GameDetailView({
   onUninstallPrompt,
 }: GameDetailViewProps) {
   const [draft, setDraft] = useState<GameConfig>(game.config);
-  const [savedNotice, setSavedNotice] = useState(false);
+  // Resultado del último guardado: éxito o error real del backend.
+  const [savedNotice, setSavedNotice] = useState<'saved' | 'error' | null>(null);
+  const [saving, setSaving] = useState(false);
+  const supported = supportedConfigFields(game.id);
 
   useEffect(() => {
     setDraft({
@@ -71,7 +76,7 @@ export default function GameDetailView({
       thcrapLanguage:
         game.config.thcrapLanguage === 'none' ? 'en_US' : game.config.thcrapLanguage,
     });
-    setSavedNotice(false);
+    setSavedNotice(null);
   }, [game.id, game.config]);
 
   const formatTimer = (totalSeconds: number) => {
@@ -96,10 +101,17 @@ export default function GameDetailView({
     updateDraft(patch);
   };
 
-  const handleSave = () => {
-    onUpdateConfig(game.id, draft);
-    setSavedNotice(true);
-    window.setTimeout(() => setSavedNotice(false), 2500);
+  const handleSave = async () => {
+    setSaving(true);
+    let ok = false;
+    try {
+      ok = await onUpdateConfig(game.id, draft);
+    } catch {
+      ok = false;
+    }
+    setSaving(false);
+    setSavedNotice(ok ? 'saved' : 'error');
+    if (ok) window.setTimeout(() => setSavedNotice(null), 2500);
   };
 
   const currentDisplayMode =
@@ -264,13 +276,19 @@ export default function GameDetailView({
           </summary>
 
           <div className="space-y-5 border-t border-neutral-800 px-5 pb-5 pt-4">
+            {supported.note && (
+              <p className="flex items-start gap-2 rounded-lg border border-amber-500/30 bg-amber-950/30 px-3 py-2 text-[11px] text-amber-200">
+                <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0 text-amber-400" />
+                <span>{supported.note}</span>
+              </p>
+            )}
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
               <label className="space-y-1.5 text-xs text-neutral-300">
                 <span className="font-semibold">Modo de pantalla</span>
                 <select
                   value={currentDisplayMode}
                   onChange={(e) => handleDisplayModeChange(e.target.value)}
-                  className="w-full rounded-lg border border-neutral-700 bg-neutral-950 px-3 py-2 text-xs text-neutral-100 focus:border-rose-500 focus:outline-none"
+                  className="w-full rounded-lg border border-neutral-700 bg-neutral-950 px-3 py-2 text-xs text-neutral-100 focus:border-rose-500 focus:outline-none disabled:opacity-40"
                 >
                   {DISPLAY_MODES.map((mode) => (
                     <option key={mode.id} value={mode.id}>
@@ -289,7 +307,8 @@ export default function GameDetailView({
                       thcrapLanguage: e.target.value as GameConfig['thcrapLanguage'],
                     })
                   }
-                  className="w-full rounded-lg border border-neutral-700 bg-neutral-950 px-3 py-2 text-xs text-neutral-100 focus:border-rose-500 focus:outline-none"
+                  disabled={!supported.language}
+                  className="w-full rounded-lg border border-neutral-700 bg-neutral-950 px-3 py-2 text-xs text-neutral-100 focus:border-rose-500 focus:outline-none disabled:opacity-40"
                 >
                   <option value="en_US">Inglés (recomendado)</option>
                   <option value="es_ES">Español</option>
@@ -297,7 +316,7 @@ export default function GameDetailView({
                 </select>
               </label>
 
-              <label className="space-y-1 text-xs text-neutral-300">
+              <label className={`space-y-1 text-xs text-neutral-300 ${supported.bgmVolume ? '' : 'opacity-40'}`}>
                 <span className="flex items-center justify-between font-semibold">
                   <span>Volumen BGM</span>
                   <span className="font-mono text-rose-400">{draft.bgmVolume}%</span>
@@ -308,11 +327,12 @@ export default function GameDetailView({
                   max="100"
                   value={draft.bgmVolume}
                   onChange={(e) => updateDraft({ bgmVolume: parseInt(e.target.value, 10) })}
+                  disabled={!supported.bgmVolume}
                   className="w-full accent-rose-600 cursor-pointer"
                 />
               </label>
 
-              <label className="space-y-1 text-xs text-neutral-300">
+              <label className={`space-y-1 text-xs text-neutral-300 ${supported.seVolume ? '' : 'opacity-40'}`}>
                 <span className="flex items-center justify-between font-semibold">
                   <span>Volumen SE</span>
                   <span className="font-mono text-rose-400">{draft.seVolume}%</span>
@@ -323,11 +343,12 @@ export default function GameDetailView({
                   max="100"
                   value={draft.seVolume}
                   onChange={(e) => updateDraft({ seVolume: parseInt(e.target.value, 10) })}
+                  disabled={!supported.seVolume}
                   className="w-full accent-rose-600 cursor-pointer"
                 />
               </label>
 
-              <label className="space-y-1 text-xs text-neutral-300 sm:col-span-2">
+              <label className={`space-y-1 text-xs text-neutral-300 sm:col-span-2 ${supported.padDeadzone ? '' : 'opacity-40'}`}>
                 <span className="flex items-center justify-between font-semibold">
                   <span>Zona muerta del mando</span>
                   <span className="font-mono text-rose-400">
@@ -343,26 +364,29 @@ export default function GameDetailView({
                   onChange={(e) =>
                     updateDraft({ padDeadzone: parseInt(e.target.value, 10) })
                   }
+                  disabled={!supported.padDeadzone}
                   className="w-full accent-rose-600 cursor-pointer"
                 />
               </label>
             </div>
 
             <div className="flex flex-wrap gap-5 text-xs text-neutral-300">
-              <label className="flex items-center gap-2">
+              <label className={`flex items-center gap-2 ${supported.color32 ? '' : 'opacity-40'}`}>
                 <input
                   type="checkbox"
                   checked={draft.color32 ?? true}
                   onChange={(e) => updateDraft({ color32: e.target.checked })}
+                  disabled={!supported.color32}
                   className="h-4 w-4 accent-rose-600 cursor-pointer"
                 />
                 <span>Color de 32 bits</span>
               </label>
-              <label className="flex items-center gap-2">
+              <label className={`flex items-center gap-2 ${supported.fps60Lock ? '' : 'opacity-40'}`}>
                 <input
                   type="checkbox"
                   checked={draft.fps60Lock}
                   onChange={(e) => updateDraft({ fps60Lock: e.target.checked })}
+                  disabled={!supported.fps60Lock}
                   className="h-4 w-4 accent-rose-600 cursor-pointer"
                 />
                 <span>Bloqueo a 60 FPS</span>
@@ -372,14 +396,21 @@ export default function GameDetailView({
             <div className="flex flex-wrap items-center gap-3 border-t border-neutral-800 pt-4">
               <button
                 onClick={handleSave}
-                className="rounded-lg bg-rose-600 hover:bg-rose-500 text-white px-4 py-2 text-xs font-semibold shadow transition-colors cursor-pointer"
+                disabled={saving}
+                className="rounded-lg bg-rose-600 hover:bg-rose-500 disabled:opacity-60 text-white px-4 py-2 text-xs font-semibold shadow transition-colors cursor-pointer"
               >
-                Guardar ajustes
+                {saving ? 'Guardando…' : 'Guardar ajustes'}
               </button>
-              {savedNotice && (
+              {savedNotice === 'saved' && (
                 <span className="flex items-center gap-1.5 text-xs text-emerald-400">
                   <CheckCircle2 className="h-4 w-4" />
                   Ajustes guardados
+                </span>
+              )}
+              {savedNotice === 'error' && (
+                <span className="flex items-center gap-1.5 text-xs text-red-400">
+                  <AlertTriangle className="h-4 w-4" />
+                  No se pudieron guardar los ajustes
                 </span>
               )}
             </div>

@@ -266,34 +266,78 @@ export function getDifficultyZunFlavor(diff: GameDifficulty): { subtitle: string
   }
 }
 
+/** Qué controles del panel de Ajustes tienen efecto real para un juego. */
+export interface SupportedConfigFields {
+  displayMode: boolean;
+  language: boolean;
+  bgmVolume: boolean;
+  seVolume: boolean;
+  padDeadzone: boolean;
+  color32: boolean;
+  fps60Lock: boolean;
+  /** Nota breve para el panel cuando algún ajuste no aplica (null si todo aplica). */
+  note: string | null;
+}
+
+// Juegos sin escritor de .cfg en el backend (rama `_ => Ok(())` de
+// `apply_game_config_in_prefix` en th12-launcher/src/config.rs).
+const PC98_IDS = ['th01', 'th02', 'th03', 'th04', 'th05'];
+// Juegos del motor moderno sin byte de profundidad de color en su .cfg.
+const NO_COLOR32_IDS = ['th13', 'th14', 'th143', 'th15', 'th16', 'th165', 'th17', 'th18', 'th185', 'th19'];
+const CFG_WRITER_IDS = [
+  'th06', 'th07', 'th08', 'th095', 'th10', 'th11', 'th12', 'th125', 'th128',
+  ...NO_COLOR32_IDS, 'th20',
+];
+
 /**
- * Prepares Rust IPC invocation arguments for launching a Touhou game
+ * Función pura que refleja qué ajustes aplica de verdad el backend Rust
+ * (`config.rs`). El modo de pantalla se usa siempre al lanzar (Gamescope /
+ * RetroArch); el idioma es de THCrap, que no se usa en PC-98.
  */
-export function createRustLaunchPayload(
-  game: TouhouGame,
-  characterId: string,
-  difficulty: GameDifficulty
-) {
-  return {
-    command: 'launch_game',
-    payload: {
-      game_id: game.id,
-      code: game.code,
-      executable_path: game.executablePath,
-      character: characterId,
-      difficulty,
-      // Defaults de lanzamiento de la GUI: FSR + inglés (ver DEFAULT_LAUNCH_*).
-      resolution: '1920x1080_Pillarbox',
-      fullscreen: true,
-      display_mode: DEFAULT_LAUNCH_DISPLAY_MODE,
-      language: DEFAULT_LAUNCH_LANGUAGE,
-      vpatch_enabled: game.config.vpatch,
-      fps_limit: game.config.fps60Lock ? 60 : 0,
-      bgm_volume: game.config.bgmVolume,
-      se_volume: game.config.seVolume,
-      thcrap_language: 'en_US',
-      custom_args: game.config.customArgs ? game.config.customArgs.split(' ') : [],
-      wine_prefix: game.config.winePrefix || null,
-    },
+export function supportedConfigFields(gameId: string): SupportedConfigFields {
+  const all: SupportedConfigFields = {
+    displayMode: true,
+    language: !PC98_IDS.includes(gameId),
+    bgmVolume: true,
+    seVolume: true,
+    padDeadzone: true,
+    color32: true,
+    fps60Lock: true,
+    note: null,
   };
+  const noCfg = { bgmVolume: false, seVolume: false, padDeadzone: false, color32: false, fps60Lock: false };
+
+  if (!CFG_WRITER_IDS.includes(gameId)) {
+    return {
+      ...all,
+      ...noCfg,
+      note: all.language
+        ? 'Este juego no admite ajustes de configuración: solo se aplican el modo de pantalla y el idioma al jugar.'
+        : 'Este juego no admite ajustes de configuración: solo se aplica el modo de pantalla al jugar.',
+    };
+  }
+  switch (gameId) {
+    case 'th06':
+      return { ...all, bgmVolume: false, seVolume: false, note: 'Los volúmenes BGM/SE no se aplican en este juego.' };
+    case 'th07':
+    case 'th08':
+      // El .cfg solo recibe la zona muerta; modo de pantalla y FPS van por
+      // vpatch.ini, que solo se reescribe si la entrega lo trae.
+      return {
+        ...all,
+        ...noCfg,
+        padDeadzone: true,
+        fps60Lock: true,
+        note: 'Solo se aplica la zona muerta del mando; el bloqueo a 60 FPS requiere vpatch en la carpeta del juego.',
+      };
+    case 'th095':
+      return { ...all, padDeadzone: false, note: 'La zona muerta del mando no se aplica en este juego.' };
+    case 'th20':
+      return { ...all, padDeadzone: false, note: 'La zona muerta del mando no se aplica en este juego.' };
+    default:
+      if (NO_COLOR32_IDS.includes(gameId)) {
+        return { ...all, color32: false, note: 'El color de 32 bits no se aplica en este juego.' };
+      }
+      return all;
+  }
 }
