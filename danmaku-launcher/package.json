@@ -12,7 +12,7 @@
     "start": "electron .",
     "clean": "rm -rf dist server.js",
     "lint": "tsc --noEmit",
-    "test:electron": "node --test electron/version.test.cjs electron/update-cache.test.cjs electron/first-run.test.cjs electron/updater.test.cjs"
+    "test:electron": "node --test electron/version.test.cjs electron/update-cache.test.cjs electron/first-run.test.cjs electron/updater.test.cjs electron/desktop-entry.test.cjs"
   },
   "dependencies": {
     "@tailwindcss/vite": "^4.3.3",

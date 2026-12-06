@@ -663,6 +663,8 @@ ipcMain.handle('first-run-complete', () => {
 });
 
 app.whenReady().then(() => {
+  const desktopEntry = require('./desktop-entry.cjs').ensureDesktopEntry();
+  console.log(`[DesktopEntry] ${desktopEntry.status}${desktopEntry.error ? ': ' + desktopEntry.error : ''}`);
   startupSplashActive = true;
   createSplashWindow();
   createWindow();
