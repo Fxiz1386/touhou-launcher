@@ -55,9 +55,48 @@ mkdir -p "${APP_DIR}/usr/bin" \
          "${OUTPUT_DIR}"
 
 echo "=== [2/6] Compilando motor Rust (touhou-launcher) ==="
+# El backend se enlaza contra la glibc del sistema donde se compila. Compilado
+# en una distro muy nueva (Fedora 44: glibc 2.43) no arranca en Ubuntu 22.04/
+# 24.04 ni en Debian 12 (QA 2026-12-06). Por eso se compila dentro de un
+# contenedor Debian 12 (glibc 2.36; el binario pide 2.35). Sin podman/docker
+# se compila en nativo con un aviso. TOUHOU_NATIVE_BACKEND=1 fuerza nativo.
+BACKEND_IMAGE="${TOUHOU_BACKEND_IMAGE:-docker.io/library/rust:bookworm}"
+BUILD_CACHE="${XDG_CACHE_HOME:-$HOME/.cache}/touhou-build"
+CONTAINER_CLI=""
+if [ "${TOUHOU_NATIVE_BACKEND:-0}" != "1" ]; then
+    if command -v podman >/dev/null 2>&1; then
+        CONTAINER_CLI="podman"
+    elif command -v docker >/dev/null 2>&1; then
+        CONTAINER_CLI="docker"
+    fi
+fi
 cd "${ROOT_DIR}/th12-launcher"
-cargo build --release
-cp "${ROOT_DIR}/th12-launcher/target/release/th12-launcher" "${APP_DIR}/usr/bin/touhou-launcher"
+if [ -n "${CONTAINER_CLI}" ]; then
+    echo "Compilando dentro de ${BACKEND_IMAGE} (${CONTAINER_CLI}) para compatibilidad con distros más antiguas..."
+    mkdir -p "${BUILD_CACHE}/cargo-registry" "${BUILD_CACHE}/target-bookworm"
+    USERNS=()
+    [ "${CONTAINER_CLI}" = "podman" ] && USERNS=(--userns=keep-id)
+    "${CONTAINER_CLI}" run --rm "${USERNS[@]}" \
+        -v "${ROOT_DIR}/th12-launcher":/src:Z \
+        -v "${BUILD_CACHE}/cargo-registry":/usr/local/cargo/registry:Z \
+        -v "${BUILD_CACHE}/target-bookworm":/target:Z \
+        -e CARGO_TARGET_DIR=/target -w /src \
+        "${BACKEND_IMAGE}" cargo build --release
+    BACKEND_BIN="${BUILD_CACHE}/target-bookworm/release/th12-launcher"
+else
+    echo "AVISO: sin podman/docker; el backend se compila en nativo y solo"
+    echo "       funcionará en distros con una glibc igual o más nueva que esta."
+    cargo build --release
+    BACKEND_BIN="${ROOT_DIR}/th12-launcher/target/release/th12-launcher"
+fi
+MAX_GLIBC="$(objdump -T "${BACKEND_BIN}" 2>/dev/null | grep -oE 'GLIBC_[0-9.]+' | sort -Vu | tail -1)"
+echo "Backend: requiere ${MAX_GLIBC:-glibc desconocida}"
+if [ -n "${CONTAINER_CLI}" ] && [ -n "${MAX_GLIBC}" ] && \
+   [ "$(printf '%s\n%s\n' "${MAX_GLIBC#GLIBC_}" "2.36" | sort -V | tail -1)" != "2.36" ]; then
+    echo "ERROR: el backend pide ${MAX_GLIBC} (> 2.36); no arrancaría en Debian 12/Ubuntu 22.04." >&2
+    exit 1
+fi
+cp "${BACKEND_BIN}" "${APP_DIR}/usr/bin/touhou-launcher"
 chmod +x "${APP_DIR}/usr/bin/touhou-launcher"
 
 echo "=== [3/6] Compilando frontend Electron (Danmaku Launcher) ==="
@@ -152,8 +191,14 @@ else
     echo "RetroArch no empaquetado por defecto; se usará el del sistema. BUNDLE_RETROARCH=1 para incluirlo."
 fi
 
-# Núcleo np2kai: PC98_CORE_SRC > runtime del usuario > rutas del sistema.
+# Núcleo np2kai: PC98_CORE_SRC > compilado en contenedor (glibc antigua, con el
+# parche de entrada dual) > runtime del usuario > rutas del sistema. Los dos
+# últimos solo sirven en distros tan nuevas como esta (QA 2026-12-06).
 NP2KAI_CORE_SRC=""
+if [ -z "${PC98_CORE_SRC:-}" ] && [ -n "${CONTAINER_CLI}" ]; then
+    echo "Compilando el núcleo np2kai compatible (contenedor)..."
+    PC98_CORE_SRC="$("${ROOT_DIR}/tools/build-np2kai-core.sh" | tail -1)"
+fi
 if [ -n "${PC98_CORE_SRC:-}" ]; then
     if [ ! -f "${PC98_CORE_SRC}" ]; then
         echo "Error: PC98_CORE_SRC='${PC98_CORE_SRC}' no existe o no es un archivo." >&2
