@@ -1,12 +1,30 @@
-# Touhou Project Launcher v1.2.2
+# Touhou Launcher v1.3.0
 
-## Correcciones
+## Controles
 
-- **Instalación de dependencias en Fedora:** la reparación automática fallaba si la caché de `dnf` estaba desactualizada (error 404 en todos los mirrors) y no instalaba nada, ni siquiera Wine. Ahora refresca los metadatos antes de instalar y un repositorio de terceros roto ya no bloquea la instalación.
-- **Gamescope y RetroArch:** la reparación los instala junto a Wine, winetricks y cabextract, en un solo paso. Antes había que instalarlos a mano.
+- WASD + J/K/L funcionan en los 33 juegos, y las teclas originales (flechas, Z, X, C, Shift) siguen funcionando.
+- Arreglados TH09, TH10.5, TH12.3 y TH17.5, que solo respondían a las teclas originales.
+- La ficha de cada juego muestra sus teclas reales.
 
-## Novedades
+## Pantalla
 
-- **Acceso directo en el menú de aplicaciones:** al abrir el AppImage, el launcher se añade automáticamente al menú de tu escritorio con su icono. Si mueves el AppImage, el acceso se actualiza solo.
+- TH13, TH14, TH15, TH16, TH17, TH13.5, TH14.3, TH14.5 y TH16.5 ya abren en pantalla completa de verdad: se acabaron los saltos de imagen y la velocidad irregular. TH14 ya no se queda en negro.
 
-Actualiza desde el propio launcher o descarga el AppImage de esta release. Tus partidas, configuración y prefijo de Wine se conservan.
+## Instalación y actualizaciones
+
+- Al abrirlo, el AppImage se instala solo en `~/.local/share/touhou-launcher/app/`, crea su acceso en el menú y borra copias viejas y accesos duplicados (también los de Gear Lever o AppImageLauncher).
+- Al arrancar busca actualizaciones y, si hay, las descarga e instala antes de abrir, con barra de progreso.
+- Tras instalar o actualizar, revisa el sistema y abre el Diagnóstico si falta algo.
+
+## Otras distros
+
+- El launcher ya funciona en Ubuntu 22.04/24.04, Linux Mint y Debian 12 (antes solo en distros muy recientes como Fedora 44).
+- El Diagnóstico da los comandos correctos para Debian/Ubuntu (Wine de 32 bits incluido).
+
+## Otros
+
+- El juego aparece con su nombre e icono en el dock mientras juegas, y el launcher se minimiza.
+- Nueva consola de registros, fondo animado y temas Oscuro/Claro.
+- Importar el bundle ya no duplica juegos que instalaste desde un ZIP.
+
+Actualiza desde el propio launcher o descarga el AppImage de esta release. Tus juegos, partidas y configuración se conservan.
