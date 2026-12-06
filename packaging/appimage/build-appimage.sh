@@ -193,24 +193,53 @@ if [ -d "${ROOT_DIR}/pfx/drive_c/windows/syswow64" ]; then
     done
 fi
 
-# Copiar ejecutables de Wine y Gamescope del sistema o bundle
-for bin_name in wine wineserver wine64 gamescope; do
-    SYS_BIN="$(which "${bin_name}" 2>/dev/null || true)"
-    if [ -n "${SYS_BIN}" ] && [ -x "${SYS_BIN}" ]; then
-        REAL_BIN="$(readlink -f "${SYS_BIN}")"
-        cp "${REAL_BIN}" "${APP_DIR}/usr/bin/${bin_name}"
-        chmod +x "${APP_DIR}/usr/bin/${bin_name}"
-    fi
-done
+# Gamescope: se sigue copiando del sistema como hasta ahora.
+SYS_BIN="$(which gamescope 2>/dev/null || true)"
+if [ -n "${SYS_BIN}" ] && [ -x "${SYS_BIN}" ]; then
+    REAL_BIN="$(readlink -f "${SYS_BIN}")"
+    cp "${REAL_BIN}" "${APP_DIR}/usr/bin/gamescope"
+    chmod +x "${APP_DIR}/usr/bin/gamescope"
+fi
 
-# Copiar bibliotecas compartidas de Wine si están en rutas estándar
-for lib_dir in /usr/lib64/wine /usr/lib/wine; do
-    if [ -d "${lib_dir}" ]; then
-        mkdir -p "${APP_DIR}/usr/lib/wine"
-        cp -r "${lib_dir}"/* "${APP_DIR}/usr/lib/wine/" 2>/dev/null || true
-        break
+# Wine: empaquetarlo es OPCIONAL (BUNDLE_WINE=1). Por defecto se usa el Wine
+# del sistema, que está completo y no infla el AppImage (~1,6 GB extra).
+if [ "${BUNDLE_WINE:-0}" = "1" ]; then
+    for bin_name in wine wineserver wine64; do
+        SYS_BIN="$(which "${bin_name}" 2>/dev/null || true)"
+        if [ -n "${SYS_BIN}" ] && [ -x "${SYS_BIN}" ]; then
+            REAL_BIN="$(readlink -f "${SYS_BIN}")"
+            cp "${REAL_BIN}" "${APP_DIR}/usr/bin/${bin_name}"
+            chmod +x "${APP_DIR}/usr/bin/${bin_name}"
+        fi
+    done
+
+    # Copiar la jerarquía real de librerías preservando rutas (Fedora usa
+    # /usr/lib64/wine-wow64; Debian/Arch usan /usr/lib64/wine o /usr/lib/wine).
+    # No se usa break: pueden coexistir varias rutas.
+    for lib_dir in /usr/lib64/wine-wow64 /usr/lib64/wine /usr/lib/wine; do
+        if [ -d "${lib_dir}" ]; then
+            LIB_DEST="${APP_DIR}${lib_dir}"
+            mkdir -p "$(dirname "${LIB_DEST}")"
+            cp -a "${lib_dir}" "${LIB_DEST}"
+        fi
+    done
+
+    # Verificar que el Wine empaquetado realmente puede arrancar: debe existir
+    # al menos un ntdll.so bajo las rutas copiadas.
+    NTDLL_FOUND=0
+    for ntdll_dir in "${APP_DIR}/usr/lib64/wine-wow64" "${APP_DIR}/usr/lib64/wine" "${APP_DIR}/usr/lib/wine"; do
+        if [ -d "${ntdll_dir}" ] && find "${ntdll_dir}" -name ntdll.so -print -quit | grep -q .; then
+            NTDLL_FOUND=1
+            break
+        fi
+    done
+    if [ "${NTDLL_FOUND}" -ne 1 ]; then
+        echo "Error: BUNDLE_WINE=1 pero no se encontró ningún ntdll.so bajo usr/lib64/wine-wow64, usr/lib64/wine ni usr/lib/wine; el Wine empaquetado no arrancaría." >&2
+        exit 1
     fi
-done
+else
+    echo "Wine no empaquetado por defecto; se usará el Wine del sistema (wine). Usa BUNDLE_WINE=1 para incluirlo (aumenta mucho el tamaño)."
+fi
 
 echo "=== [5/6] Instalando metadata XDG y AppRun ==="
 cp "${SCRIPT_DIR}/AppRun" "${APP_DIR}/AppRun"
