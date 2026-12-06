@@ -298,41 +298,53 @@ pub fn detect_screen_resolution() -> (u32, u32) {
     (1920, 1080)
 }
 
+/// Indica si un binario puede cargarse (el enlazador dinámico encuentra todas
+/// sus bibliotecas). Un gamescope copiado al AppImage sin sus dependencias
+/// (libwlroots, libliftoff, luajit) existe pero falla con exit 127 al ejecutarse,
+/// así que comprobar solo `exists()` lo da por válido y tapa al del sistema.
+pub fn binary_loads(path: &Path) -> bool {
+    use std::process::Stdio;
+    match Command::new(path)
+        .arg("--help")
+        .stdin(Stdio::null())
+        .stdout(Stdio::null())
+        .stderr(Stdio::null())
+        .status()
+    {
+        Ok(status) => status.code() != Some(127),
+        Err(_) => false,
+    }
+}
+
+/// Resuelve `name` recorriendo `PATH` y devuelve el primer candidato que carga.
+fn find_loadable_in_path(name: &str) -> Option<PathBuf> {
+    let path_var = env::var_os("PATH")?;
+    env::split_paths(&path_var)
+        .map(|dir| dir.join(name))
+        .find(|p| p.is_file() && binary_loads(p))
+}
+
 pub fn find_gamescope_bin() -> Option<PathBuf> {
+    let mut candidates: Vec<PathBuf> = Vec::new();
     if let Ok(path) = env::var("GAMESCOPE_BIN") {
-        let p = PathBuf::from(path);
-        if p.exists() {
-            return Some(p);
-        }
+        candidates.push(PathBuf::from(path));
     }
     if let Ok(appdir) = env::var("APPDIR") {
-        let p = PathBuf::from(appdir).join("usr/bin/gamescope");
-        if p.exists() {
-            return Some(p);
-        }
+        candidates.push(PathBuf::from(appdir).join("usr/bin/gamescope"));
     }
-    if Path::new("/app/bin/gamescope").exists() {
-        return Some(PathBuf::from("/app/bin/gamescope"));
-    }
+    candidates.push(PathBuf::from("/app/bin/gamescope"));
     if let Ok(exe) = env::current_exe() {
         if let Some(parent) = exe.parent() {
-            let p1 = parent.join("gamescope");
-            if p1.exists() {
-                return Some(p1);
-            }
-            let p2 = parent.join("../bin/gamescope");
-            if p2.exists() {
-                return Some(p2);
-            }
+            candidates.push(parent.join("gamescope"));
+            candidates.push(parent.join("../bin/gamescope"));
         }
     }
-    if Path::new("/usr/bin/gamescope").exists() {
-        return Some(PathBuf::from("/usr/bin/gamescope"));
+    candidates.push(PathBuf::from("/usr/bin/gamescope"));
+
+    if let Some(found) = candidates.into_iter().find(|p| p.exists() && binary_loads(p)) {
+        return Some(found);
     }
-    if Command::new("which").arg("gamescope").output().map(|o| o.status.success()).unwrap_or(false) {
-        return Some(PathBuf::from("gamescope"));
-    }
-    None
+    find_loadable_in_path("gamescope")
 }
 
 pub fn find_wine_bin() -> PathBuf {
@@ -489,6 +501,25 @@ pub fn ensure_wine_prefix_initialized(pfx_dir: &Path) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn test_binary_loads_distingue_binario_roto() {
+        use std::os::unix::fs::PermissionsExt;
+        let dir = std::env::temp_dir().join(format!("binloads-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let ok = dir.join("ok");
+        let broken = dir.join("broken");
+        // exit 127 = el enlazador dinámico no encontró una biblioteca.
+        std::fs::write(&ok, "#!/bin/sh\nexit 0\n").unwrap();
+        std::fs::write(&broken, "#!/bin/sh\nexit 127\n").unwrap();
+        for p in [&ok, &broken] {
+            std::fs::set_permissions(p, std::fs::Permissions::from_mode(0o755)).unwrap();
+        }
+        assert!(binary_loads(&ok));
+        assert!(!binary_loads(&broken));
+        assert!(!binary_loads(&dir.join("no-existe")));
+        let _ = std::fs::remove_dir_all(&dir);
+    }
 
     #[test]
     fn test_gamescope_resolution_per_title() {

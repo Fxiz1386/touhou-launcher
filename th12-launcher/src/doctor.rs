@@ -205,7 +205,13 @@ fn tool_check(
     packages: &[&str],
     manager: &str,
 ) -> Check {
-    let path = locate_tool(binary);
+    // Gamescope puede venir roto dentro del AppImage (le faltan bibliotecas):
+    // se resuelve con el mismo helper que el lanzamiento, que descarta los que no cargan.
+    let path = if binary == "gamescope" {
+        crate::runner::find_gamescope_bin()
+    } else {
+        locate_tool(binary)
+    };
     let (present, detail) = match &path {
         Some(p) => (true, redact_path(p, None)),
         None => (false, "No encontrado en PATH".to_string()),

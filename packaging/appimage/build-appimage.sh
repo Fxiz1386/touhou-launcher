@@ -193,12 +193,23 @@ if [ -d "${ROOT_DIR}/pfx/drive_c/windows/syswow64" ]; then
     done
 fi
 
-# Gamescope: se sigue copiando del sistema como hasta ahora.
-SYS_BIN="$(which gamescope 2>/dev/null || true)"
-if [ -n "${SYS_BIN}" ] && [ -x "${SYS_BIN}" ]; then
-    REAL_BIN="$(readlink -f "${SYS_BIN}")"
-    cp "${REAL_BIN}" "${APP_DIR}/usr/bin/gamescope"
-    chmod +x "${APP_DIR}/usr/bin/gamescope"
+# Gamescope: NO se empaqueta por defecto. Copiar solo el binario deja sin
+# libwlroots/libliftoff/libluajit y falla en equipos sin gamescope instalado.
+# Se usa el del sistema (el launcher ofrece instalarlo). BUNDLE_GAMESCOPE=1 lo
+# empaqueta junto con las bibliotecas que no resuelve el sistema base.
+if [ "${BUNDLE_GAMESCOPE:-0}" = "1" ]; then
+    SYS_BIN="$(which gamescope 2>/dev/null || true)"
+    if [ -n "${SYS_BIN}" ] && [ -x "${SYS_BIN}" ]; then
+        REAL_BIN="$(readlink -f "${SYS_BIN}")"
+        cp "${REAL_BIN}" "${APP_DIR}/usr/bin/gamescope"
+        chmod +x "${APP_DIR}/usr/bin/gamescope"
+        mkdir -p "${APP_DIR}/usr/lib"
+        ldd "${REAL_BIN}" | awk '/(wlroots|liftoff|luajit)/ && $3 ~ /^\// {print $3}' | while read -r lib; do
+            cp -L "${lib}" "${APP_DIR}/usr/lib/"
+        done
+    fi
+else
+    echo "Gamescope no empaquetado por defecto; se usará el del sistema. BUNDLE_GAMESCOPE=1 para incluirlo."
 fi
 
 # Wine: empaquetarlo es OPCIONAL (BUNDLE_WINE=1). Por defecto se usa el Wine

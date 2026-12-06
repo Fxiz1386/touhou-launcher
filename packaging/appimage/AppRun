@@ -75,8 +75,15 @@ if [ "${WINE_BUNDLED_COMPLETE}" -eq 1 ]; then
     fi
 fi
 
+# Gamescope empaquetado: solo se usa si sus bibliotecas se resuelven. Copiar el
+# binario del sistema sin libwlroots/libliftoff/libluajit lo deja inservible en
+# equipos sin gamescope; en ese caso se usa el del sistema (o se ofrece instalarlo).
 if [ -f "${APPDIR}/usr/bin/gamescope" ]; then
-    export GAMESCOPE_BIN="${APPDIR}/usr/bin/gamescope"
+    if ldd "${APPDIR}/usr/bin/gamescope" 2>/dev/null | grep -q "not found"; then
+        echo "[AppRun] gamescope empaquetado incompleto; se ignora (usa el del sistema)." >&2
+    else
+        export GAMESCOPE_BIN="${APPDIR}/usr/bin/gamescope"
+    fi
 fi
 
 if [ -d "${APPDIR}/usr/share/dxvk" ]; then
