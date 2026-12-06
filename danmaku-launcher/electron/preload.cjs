@@ -4,6 +4,13 @@ contextBridge.exposeInMainWorld('danmakuAPI', {
   getGamesStatus: () => ipcRenderer.invoke('get-games-status'),
   launchGame: (payload) => ipcRenderer.invoke('launch-game', payload),
   openLaunchLog: (logPath) => ipcRenderer.invoke('open-launch-log', logPath),
+  getLauncherLog: () => ipcRenderer.invoke('get-launcher-log'),
+  onLauncherLog: (callback) => {
+    if (typeof callback !== 'function') return () => {};
+    const listener = (_event, entry) => callback(entry);
+    ipcRenderer.on('launcher-log', listener);
+    return () => ipcRenderer.removeListener('launcher-log', listener);
+  },
   saveConfig: (payload) => ipcRenderer.invoke('save-config', payload),
   openFolder: (gameId) => ipcRenderer.invoke('open-folder', gameId),
   installZip: (zipPath, password) => ipcRenderer.invoke('install-zip', zipPath, password),

@@ -1,4 +1,4 @@
-const { app, BrowserWindow, ipcMain, dialog, shell, net } = require('electron');
+const { app, BrowserWindow, ipcMain, dialog, shell, net, nativeImage } = require('electron');
 const path = require('path');
 const fs = require('fs');
 const os = require('os');
@@ -10,8 +10,15 @@ const {
 } = require('./first-run.cjs');
 const { parseLaunchOutput, isAllowedLogPath } = require('./launch-result.cjs');
 const { createRepairProgressParser } = require('./repair-progress.cjs');
+const { createLauncherLog, captureConsole, tailLines } = require('./launcher-log.cjs');
+const { ensureGameDesktopEntry } = require('./game-desktop-entry.cjs');
 
+// No cambiar el nombre: define ~/.config/Touhou Project Launcher (favoritos, ajustes de la GUI).
 app.setName('Touhou Project Launcher');
+// En Wayland el app_id de la ventana sale del .desktop asociado; sin esto Electron
+// usa «touhou-project-launcher» y GNOME/KDE muestran un icono genérico en el dock.
+// Debe coincidir con touhou-launcher.desktop (install.sh, AppImage, desktop-entry.cjs).
+app.setDesktopName('touhou-launcher.desktop');
 app.setAppUserModelId('touhou-launcher');
 app.commandLine.appendSwitch('no-sandbox');
 app.commandLine.appendSwitch('no-zygote');
@@ -34,6 +41,21 @@ if (!fs.existsSync(PROJECT_DIR)) {
   fs.mkdirSync(PROJECT_DIR, { recursive: true });
 }
 
+// Registro propio del launcher: <proyecto>/logs/launcher.log + consola en vivo.
+const launcherLog = createLauncherLog({ filePath: path.join(PROJECT_DIR, 'logs', 'launcher.log') });
+captureConsole(launcherLog);
+// Ventana que recibe las entradas en vivo (se asigna al crear la principal).
+let logWindow = null;
+launcherLog.subscribe((entry) => {
+  if (logWindow && !logWindow.isDestroyed()) logWindow.webContents.send('launcher-log', entry);
+});
+process.on('uncaughtException', (error) => {
+  launcherLog.error('launcher', `Excepción no controlada: ${error && error.stack ? error.stack : error}`);
+});
+process.on('unhandledRejection', (reason) => {
+  launcherLog.error('launcher', `Promesa rechazada sin manejar: ${reason && reason.stack ? reason.stack : reason}`);
+});
+
 let resolvedLauncherBin = process.env.TOUHOU_LAUNCHER_BIN;
 if (!resolvedLauncherBin) {
   if (process.env.APPDIR) {
@@ -50,6 +72,12 @@ if (!resolvedLauncherBin) {
   }
 }
 const LAUNCHER_BIN = resolvedLauncherBin;
+launcherLog.info('launcher', `Inicio del launcher ${app.getVersion()}`, {
+  electron: process.versions.electron,
+  projectDir: PROJECT_DIR,
+  backend: LAUNCHER_BIN,
+  appImage: process.env.APPIMAGE || null,
+});
 
 // Primera ejecución: solo automática desde AppImage/AppDir (APPDIR) y con la
 // marca ausente. `TOUHOU_FIRST_RUN=1|0` permite forzarla o desactivarla en
@@ -65,9 +93,26 @@ console.log(
     `(APPDIR=${process.env.APPDIR || 'no'}, force=${process.env.TOUHOU_FIRST_RUN || 'no'}, marker=${firstRunMarkerPath(PROJECT_DIR)})`
 );
 
+// Consultas frecuentes: se registran como depuración para no tapar lo importante.
+const ROUTINE_CLI = new Set(['status', 'telemetry-stats', 'telemetry-recent', 'doctor', 'repair']);
+
+/** Registra una llamada terminada al backend con su duración y stderr. */
+function logBackendCall(args, startedAt, error, stderr) {
+  const ms = Date.now() - startedAt;
+  const code = error ? (typeof error.code === 'number' ? error.code : 1) : 0;
+  const detail = { args, ms, code };
+  const tail = tailLines(stderr);
+  if (tail) detail.stderr = tail;
+  const routine = ROUTINE_CLI.has(args[0]) && args.length === 1;
+  const level = error ? 'error' : routine ? 'debug' : 'info';
+  launcherLog.log(level, 'backend', `cli ${args.join(' ')} → ${error ? `código ${code}` : 'ok'} (${ms} ms)`, detail);
+}
+
 function runCli(args) {
+  const startedAt = Date.now();
   return new Promise((resolve, reject) => {
     execFile(LAUNCHER_BIN, ['cli', ...args], { cwd: PROJECT_DIR }, (error, stdout, stderr) => {
+      logBackendCall(args, startedAt, error, stderr);
       if (error && !stdout) {
         return reject(error.message || stderr);
       }
@@ -113,7 +158,7 @@ function createWindow() {
     height: 900,
     minWidth: 1080,
     minHeight: 720,
-    title: 'Touhou Project - Danmaku Launcher',
+    title: 'Touhou Launcher (Linux)',
     icon: path.join(__dirname, '../public/launcher_icon.png'),
     backgroundColor: '#0a0a0a',
     autoHideMenuBar: true,
@@ -124,6 +169,7 @@ function createWindow() {
       nodeIntegration: false,
     },
   });
+  logWindow = mainWindow;
 
   mainWindow.once('ready-to-show', () => {
     mainReady = true;
@@ -137,7 +183,10 @@ function createWindow() {
 
   mainWindow.webContents.on('console-message', (event, ...args) => {
     const msg = typeof event === 'object' && event?.message !== undefined ? event.message : (args[1] || event);
-    console.log(`[Renderer] ${msg}`);
+    const raw = typeof event === 'object' && event?.level !== undefined ? event.level : args[0];
+    const level = raw === 'error' || raw === 3 ? 'error' : raw === 'warning' || raw === 2 ? 'warn' : raw === 'debug' || raw === 0 ? 'debug' : 'info';
+    process.stdout.write(`[Renderer] ${msg}\n`);
+    launcherLog.log(level, 'ui', String(msg));
   });
 
   mainWindow.webContents.on('did-fail-load', (_event, errorCode, errorDescription) => {
@@ -666,7 +715,7 @@ ipcMain.handle('first-run-complete', () => {
 
 app.whenReady().then(() => {
   const desktopEntry = require('./desktop-entry.cjs').ensureDesktopEntry();
-  console.log(`[DesktopEntry] ${desktopEntry.status}${desktopEntry.error ? ': ' + desktopEntry.error : ''}`);
+  console.log(`[DesktopEntry] ${desktopEntry.status}${desktopEntry.removed && desktopEntry.removed.length ? ' (duplicados retirados: ' + desktopEntry.removed.join(', ') + ')' : ''}${desktopEntry.error ? ': ' + desktopEntry.error : ''}`);
   startupSplashActive = true;
   createSplashWindow();
   createWindow();
@@ -706,11 +755,25 @@ ipcMain.handle('get-games-status', async () => {
   }
 });
 
+function minimizeForGame() {
+  if (process.env.TOUHOU_KEEP_WINDOW === '1') return false;
+  if (!mainWindow || mainWindow.isDestroyed() || mainWindow.isMinimized()) return false;
+  mainWindow.minimize();
+  return true;
+}
+
+function restoreAfterGame() {
+  if (!mainWindow || mainWindow.isDestroyed()) return;
+  if (mainWindow.isMinimized()) mainWindow.restore();
+  mainWindow.show();
+  mainWindow.focus();
+}
+
 const VALID_DISPLAY_MODES = ['fullscreen_fsr', 'fullscreen_int', 'window_640', 'window_960', 'window_1280'];
 
 ipcMain.handle('launch-game', async (_event, payload) => {
   try {
-    const { gameId, displayMode = 'fullscreen_fsr', language = 'en' } = payload;
+    const { gameId, displayMode = 'fullscreen_fsr', language = 'en', title, coverKey } = payload;
     // Solo los modos que entiende el backend; cualquier otro cae a FSR.
     const backendMode = VALID_DISPLAY_MODES.includes(displayMode) ? displayMode : 'fullscreen_fsr';
 
@@ -718,15 +781,48 @@ ipcMain.handle('launch-game', async (_event, payload) => {
     if (language === 'en_US' || language === 'en') backendLang = 'en';
     if (language === 'ja_JP' || language === 'ja') backendLang = 'ja';
 
-    const { stdout, stderr } = await runCli(['launch', gameId, backendMode, backendLang]);
+    // Nombre e icono del juego en el dock (ver game-desktop-entry.cjs).
+    const safeCover = typeof coverKey === 'string' && /^[A-Za-z0-9_]+$/.test(coverKey) ? coverKey : null;
+    const gameEntry = ensureGameDesktopEntry({
+      gameId,
+      name: typeof title === 'string' && title ? title : String(gameId).toUpperCase(),
+      coverPath: safeCover ? path.join(__dirname, '../dist/covers', `${safeCover}.png`) : null,
+      execPath: process.env.APPIMAGE || path.join(PROJECT_DIR, 'launch.sh'),
+      nativeImage,
+    });
+    if (gameEntry.status === 'failed') console.warn(`[GameEntry] ${gameId}: ${gameEntry.error}`);
+
+    // Mientras se juega, el launcher se minimiza: Chromium deja de pintar y
+    // estrangula la página (el fondo animado ya se pausa), así que no compite
+    // con el juego. Sigue vivo para seguir la partida y registrar el tiempo.
+    // TOUHOU_KEEP_WINDOW=1 lo desactiva.
+    const minimized = minimizeForGame();
+    let stdout;
+    let stderr;
+    try {
+      ({ stdout, stderr } = await runCli(['launch', gameId, backendMode, backendLang]));
+    } finally {
+      // Al terminar (o si el juego no llegó a arrancar) vuelve al frente para
+      // mostrar el resultado o el error.
+      if (minimized) restoreAfterGame();
+    }
     const result = parseLaunchOutput(stdout, stderr);
     if (!result.success) console.error('launch-game falló:', result.error);
+    // El registro del juego existe también cuando todo va bien: la consola lo enlaza.
+    const gameLog = path.join(PROJECT_DIR, 'logs', `${gameId}.log`);
+    if (!result.logPath && fs.existsSync(gameLog)) result.logPath = gameLog;
     return result;
   } catch (err) {
     console.error('launch-game error:', err);
     return { success: false, error: String(err), logPath: null, logTail: '' };
   }
 });
+
+ipcMain.handle('get-launcher-log', () => ({
+  entries: launcherLog.entries(),
+  filePath: launcherLog.filePath,
+  home: os.homedir(),
+}));
 
 ipcMain.handle('open-launch-log', async (_event, logPath) => {
   if (!isAllowedLogPath(PROJECT_DIR, logPath) || !fs.existsSync(logPath)) {
@@ -1046,10 +1142,20 @@ ipcMain.handle('run-repair', async (event) => {
   }
 
   repairInFlight = true;
+  const repairStartedAt = Date.now();
+  launcherLog.info('launcher', 'Reparación iniciada');
 
   return new Promise((resolve) => {
     const finish = (payload) => {
       repairInFlight = false;
+      const failed = (payload.results || []).filter((r) => r.status === 'failed');
+      const ok = payload.success !== false && failed.length === 0;
+      launcherLog.log(
+        ok ? 'info' : 'error',
+        'launcher',
+        `Reparación ${ok ? 'terminada' : 'con errores'} (${Math.round((Date.now() - repairStartedAt) / 1000)} s)`,
+        ok ? undefined : { error: payload.error, failed: failed.map((r) => ({ label: r.label, reason: r.reason, hint: r.hint })) }
+      );
       resolve(payload);
     };
 
@@ -1106,6 +1212,7 @@ ipcMain.handle('run-repair', async (event) => {
       );
       // Paso actual de la reparación → barra de progreso del modal.
       const onStep = createRepairProgressParser((step) => {
+        launcherLog.info('launcher', `Reparación: paso ${step.index ?? '?'} de ${step.total ?? '?'}: ${step.label || step.kind || ''}`);
         if (!event.sender.isDestroyed()) event.sender.send('repair-progress', step);
       });
       if (child && child.stderr) child.stderr.on('data', onStep);
