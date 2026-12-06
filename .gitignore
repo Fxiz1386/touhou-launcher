@@ -37,6 +37,7 @@ backups/
 # Local user configuration & logs
 launcher_settings.json
 *.log
+logs/qa-*.md
 *.tmp
 .DS_Store
 .env

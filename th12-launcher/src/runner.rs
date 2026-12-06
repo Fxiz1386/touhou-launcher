@@ -463,7 +463,9 @@ pub fn gamescope_resolution(game_id: &str) -> (u32, u32) {
         // mode, so using 1280x960 here was what produced the cornered window.
         "th10" | "th11" | "th12" | "th125" | "th128" => (640, 480),
         // TH13-TH19 fullscreen uses the desktop-sized surface inside Gamescope.
-        "th13" | "th14" | "th15" | "th16" | "th17" | "th18" | "th19" => (1280, 960),
+        // TH13's only fullscreen mode is 640x480 (custom.exe, QA 2026-12-06).
+        "th13" => (640, 480),
+        "th14" | "th15" | "th16" | "th17" | "th18" | "th19" => (1280, 960),
         // TH20 now runs at its native fullscreen 1280x960 mode (mode 2), so the
         // nested Gamescope surface must be 1280x960 instead of 640x480.
         "th20" => (1280, 960),
@@ -937,7 +939,7 @@ mod tests {
         assert_eq!(gamescope_resolution("th10"), (640, 480));
         assert_eq!(gamescope_resolution("th11"), (640, 480));
         assert_eq!(gamescope_resolution("th12"), (640, 480));
-        assert_eq!(gamescope_resolution("th13"), (1280, 960));
+        assert_eq!(gamescope_resolution("th13"), (640, 480));
         assert_eq!(gamescope_resolution("th18"), (1280, 960));
         assert_eq!(gamescope_resolution("th19"), (1280, 960));
         assert_eq!(gamescope_resolution("th20"), (1280, 960));

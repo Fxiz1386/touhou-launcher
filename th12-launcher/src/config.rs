@@ -303,11 +303,16 @@ struct ModernSpec {
     /// Exact file size required by the game's config validator.
     size: usize,
     /// Display-mode byte written at 0x1f for
-    /// `[window_640, window_960, window_1280, fullscreen]`.
+    /// `[window_640, window_960, window_1280, fullscreen]`, taken from each
+    /// game's own custom.exe (QA 2026-12-06):
     ///
-    /// TH13 has a four-value enum (`0..3`). TH14 and newer engines use six
-    /// values: `0..2` are windowed 640/960/1280 and `3..5` are the same sizes
-    /// in fullscreen, so the native fullscreen 1280x960 mode is `5`.
+    /// * TH13: one list `0` = fullscreen 640x480, `1..3` = window
+    ///   640/960/1280. There is no fullscreen 1280x960.
+    /// * TH14–TH17 (and TH14.3/TH16.5): `0x1f` is only the resolution
+    ///   `0..2` = 640/960/1280; fullscreen is a separate checkbox
+    ///   («フルスクリーンで起動する», 0x1c = 0). The old value 5 was out of
+    ///   range: the games fell back to a 1280x940 window inside Gamescope
+    ///   (swapchain recreations, uneven speed) and TH14 stayed blank.
     modes: [u8; 4],
     /// Byte whose bit 0 is the "Always ask at startup" flag. The TH13/TH14
     /// engines (including TH14.3) keep it at 0x39; the TH15/TH16 engines
@@ -344,14 +349,14 @@ fn modern_spec(game_id: &str) -> Option<ModernSpec> {
         "th13" => Some(ModernSpec {
             magic: 0x0013_0001,
             size: 60,
-            modes: [0, 1, 3, 3],
+            modes: [1, 2, 3, 0],
             always_ask_offset: Some(0x39),
             tail: [0; 12], // TH13 seeds from DEFAULT_TH13_CFG
         }),
         "th14" => Some(ModernSpec {
             magic: 0x0014_0002,
             size: 92,
-            modes: [0, 1, 2, 5],
+            modes: [0, 1, 2, 2],
             always_ask_offset: Some(0x39),
             tail: TH14_TAIL,
         }),
@@ -361,21 +366,21 @@ fn modern_spec(game_id: &str) -> Option<ModernSpec> {
         "th143" => Some(ModernSpec {
             magic: 0x0143_0101,
             size: 92,
-            modes: [0, 1, 2, 5],
+            modes: [0, 1, 2, 2],
             always_ask_offset: Some(0x39),
             tail: TH14_TAIL,
         }),
         "th15" => Some(ModernSpec {
             magic: 0x0015_0002,
             size: 108,
-            modes: [0, 1, 2, 5],
+            modes: [0, 1, 2, 2],
             always_ask_offset: Some(0x29),
             tail: TH16_TAIL,
         }),
         "th16" => Some(ModernSpec {
             magic: 0x0016_0002,
             size: 100,
-            modes: [0, 1, 2, 5],
+            modes: [0, 1, 2, 2],
             always_ask_offset: Some(0x29),
             tail: TH16_TAIL,
         }),
@@ -384,14 +389,14 @@ fn modern_spec(game_id: &str) -> Option<ModernSpec> {
         "th165" => Some(ModernSpec {
             magic: 0x0016_5001,
             size: 100,
-            modes: [0, 1, 2, 5],
+            modes: [0, 1, 2, 2],
             always_ask_offset: Some(0x29),
             tail: TH16_TAIL,
         }),
         "th17" => Some(ModernSpec {
             magic: 0x0017_0002,
             size: 100,
-            modes: [0, 1, 2, 5],
+            modes: [0, 1, 2, 2],
             always_ask_offset: Some(0x29),
             tail: TH16_TAIL,
         }),
@@ -401,11 +406,7 @@ fn modern_spec(game_id: &str) -> Option<ModernSpec> {
 
 /// TH13+ store the display mode in `0x1f` and a windowed flag in `0x1c`.
 ///
-/// `0x1f` is *not* a raw resolution index: on TH14+ engines `0..2` are the
-/// windowed 640/960/1280 modes and `3..5` are the same sizes in fullscreen.
-/// Writing the wrong value (for example 3 or 4 for fullscreen) selects a
-/// smaller surface, which renders as a small box in the corner of the
-/// Gamescope output.
+/// See `ModernSpec::modes` for the per-engine meaning of `0x1f`.
 fn modern_window_settings(display_mode: &str, spec: ModernSpec) -> (u8, u8) {
     let windowed = if display_mode.starts_with("window_") { 1 } else { 0 };
     let mode = match display_mode {
@@ -1521,7 +1522,7 @@ mod tests {
         assert_eq!(data[0x1c], 0x00, "Fullscreen window mode");
         assert_eq!(data[0x1d], 0x01, "BGM enabled");
         assert_eq!(data[0x1e], 0x01, "SE enabled");
-        assert_eq!(data[0x1f], 0x03, "Fullscreen uses the 1280x960 slot");
+        assert_eq!(data[0x1f], 0x00, "TH13 fullscreen is the 640x480 fullscreen entry");
         assert_eq!(data[0x20], 0x00, "60 FPS");
         assert_eq!(data[0x22], 70, "BGM volume");
         assert_eq!(data[0x23], 80, "SE volume");
@@ -1685,8 +1686,8 @@ mod tests {
     fn test_th143_and_th165_seed_appdata_without_always_ask() {
         // (game_id, magic, size, fullscreen 1280x960 mode byte, always-ask byte)
         let titles = [
-            ("th143", 0x0143_0101u32, 92usize, 5u8, 0x39usize),
-            ("th165", 0x0016_5001u32, 100usize, 5u8, 0x29usize),
+            ("th143", 0x0143_0101u32, 92usize, 2u8, 0x39usize),
+            ("th165", 0x0016_5001u32, 100usize, 2u8, 0x29usize),
         ];
 
         for (game_id, magic, size, resolution, always_ask_offset) in titles {
@@ -1936,23 +1937,24 @@ mod tests {
 
     #[test]
     fn test_modern_display_mode_enum_matches_engine_contract() {
-        // TH14.3/TH16.5 use the six-value enum: windowed 640/960/1280 = 0/1/2
-        // and the same sizes in fullscreen = 3/4/5. Native fullscreen is 5.
-        for game_id in ["th143", "th165"] {
+        // TH14–TH17 (custom.exe): 0x1f is only the resolution 640/960/1280 =
+        // 0/1/2; fullscreen is the 0x1c checkbox, at native 1280x960.
+        for game_id in ["th14", "th143", "th15", "th16", "th165", "th17"] {
             let spec = modern_spec(game_id).unwrap();
             assert_eq!(modern_window_settings("window_640", spec), (1, 0), "{game_id}");
             assert_eq!(modern_window_settings("window_960", spec), (1, 1), "{game_id}");
             assert_eq!(modern_window_settings("window_1280", spec), (1, 2), "{game_id}");
-            assert_eq!(
-                modern_window_settings("fullscreen_fsr", spec),
-                (0, 5),
-                "{game_id}"
-            );
+            assert_eq!(modern_window_settings("fullscreen_fsr", spec), (0, 2), "{game_id}");
+            assert_eq!(modern_window_settings("fullscreen_int", spec), (0, 2), "{game_id}");
+            assert!(spec.modes.iter().all(|m| *m <= 2), "{game_id}: valor fuera de rango");
         }
 
-        // TH13 keeps its four-value enum; 3 is native fullscreen.
+        // TH13 (custom.exe): 0 = fullscreen 640x480, 1..3 = window 640/960/1280.
         let th13 = modern_spec("th13").unwrap();
-        assert_eq!(modern_window_settings("fullscreen_fsr", th13), (0, 3));
+        assert_eq!(modern_window_settings("fullscreen_fsr", th13), (0, 0));
+        assert_eq!(modern_window_settings("window_640", th13), (1, 1));
+        assert_eq!(modern_window_settings("window_960", th13), (1, 2));
+        assert_eq!(modern_window_settings("window_1280", th13), (1, 3));
     }
 
     #[test]
@@ -2078,7 +2080,7 @@ mod tests {
     }
 
     #[test]
-    fn test_th13_fullscreen_repairs_stale_appdata_resolution_slot() {
+    fn test_th13_fullscreen_repairs_stale_window_slot() {
         let root = std::env::temp_dir().join("test_th13_stale_appdata_cfg");
         let _ = fs::remove_dir_all(&root);
         let game_dir = root.join("game");
@@ -2086,12 +2088,13 @@ mod tests {
         fs::create_dir_all(&game_dir).unwrap();
         fs::create_dir_all(&appdata_dir).unwrap();
 
-        // A config saved by the game at fullscreen 640x480 (0x1f = 0). The
-        // launcher must move it to the 1280x960 slot so the game fills the
-        // nested Gamescope surface instead of rendering a corner box.
+        // A config left by older launchers at 0x1f = 3, which in TH13's
+        // custom.exe is «window 1280x960»: inside Gamescope it became a
+        // 1280x940 window with swapchain recreations. Fullscreen must be 0
+        // (fullscreen 640x480); Gamescope runs TH13 at 640x480 and scales it.
         let mut stale = DEFAULT_TH13_CFG.to_vec();
         stale[0x1c] = 0x00;
-        stale[0x1f] = 0x00;
+        stale[0x1f] = 0x03;
         fs::write(appdata_dir.join("th13.cfg"), &stale).unwrap();
 
         let config = GameConfig {
@@ -2111,7 +2114,7 @@ mod tests {
         let data = fs::read(appdata_dir.join("th13.cfg")).expect("AppData th13.cfg");
         assert_eq!(data.len(), 60);
         assert_eq!(data[0x1c], 0x00, "fullscreen window mode");
-        assert_eq!(data[0x1f], 0x03, "1280x960 fullscreen slot");
+        assert_eq!(data[0x1f], 0x00, "fullscreen 640x480 entry");
 
         let _ = fs::remove_dir_all(&root);
     }
