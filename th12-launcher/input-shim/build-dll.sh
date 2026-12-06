@@ -8,6 +8,7 @@
 #   th12-launcher/assets/dinput8.dll          (asset final)
 #   th12-launcher/input-shim/build/dinput8.dll (copia para probar bajo Wine)
 #   th12-launcher/input-shim/build/test_load.exe
+#   th12-launcher/input-shim/build/test_com.exe   (ruta COM: th105/th123)
 #
 set -euo pipefail
 
@@ -27,6 +28,7 @@ BUILD_DIR="$SCRIPT_DIR/build"
 FINAL_DLL="$ASSETS_DIR/dinput8.dll"
 TEST_DLL="$BUILD_DIR/dinput8.dll"
 TEST_EXE="$BUILD_DIR/test_load.exe"
+TEST_COM_EXE="$BUILD_DIR/test_com.exe"
 
 mkdir -p "$ASSETS_DIR" "$BUILD_DIR"
 
@@ -49,6 +51,12 @@ echo "== Compilando $TEST_EXE"
 "$CC" "${CFLAGS[@]}" \
     "$SCRIPT_DIR/test_load.c" \
     -o "$TEST_EXE" \
+    -ldinput8 -ldxguid -luuid -lole32
+
+echo "== Compilando $TEST_COM_EXE"
+"$CC" "${CFLAGS[@]}" \
+    "$SCRIPT_DIR/test_com.c" \
+    -o "$TEST_COM_EXE" \
     -ldinput8 -ldxguid -luuid -lole32
 
 echo "== DLL final"

@@ -640,6 +640,14 @@ O=0x20
 /// variante de `dinput8.dll` (sin distinguir mayúsculas/minúsculas). Si existe
 /// y sus bytes no son exactamente el asset embebido, no se toca y se devuelve
 /// `false`.
+/// True for any build of the launcher's own `dinput8` proxy: they all export
+/// `TouhouShimVersion`. A third-party `dinput8.dll` never matches and is
+/// never overwritten.
+fn is_launcher_input_shim(bytes: &[u8]) -> bool {
+    const MARKER: &[u8] = b"TouhouShimVersion";
+    bytes.windows(MARKER.len()).any(|w| w == MARKER)
+}
+
 pub fn ensure_input_shim_compatibility(game_dir: &Path, game_id: &str) -> bool {
     let map = input_shim_map(game_id);
     if let Some(map) = map {
@@ -681,6 +689,15 @@ pub fn ensure_input_shim_compatibility(game_dir: &Path, game_id: &str) -> bool {
             };
 
             if current != DINPUT8_SHIM_DLL {
+                if is_launcher_input_shim(&current) {
+                    // An older build of our own shim (e.g. v1 without the COM
+                    // entry point TH10.5/TH12.3 need): upgrade it in place.
+                    if let Err(e) = fs::write(dest, DINPUT8_SHIM_DLL) {
+                        eprintln!("Aviso: no se pudo actualizar {}: {}", dest.display(), e);
+                        return false;
+                    }
+                    continue;
+                }
                 eprintln!(
                     "Aviso: {} ya existe y no es el shim de Touhou; no se sobrescribe",
                     dest.display()
@@ -1262,9 +1279,18 @@ pub fn apply_tasofro_keyboard(game_dir: &Path, game_id: &str) -> Result<(), Stri
             }
         }
         "th123" => {
-            // Pending factory bytes: Oficial Games/Touhou 12.3 ships without
-            // profile1p.pf, so there is nothing verified to restore. Leave the
-            // current file untouched until QA provides the original profile.
+            // The official 12.3 zip ships without profiles and the packaged
+            // ones carry the old modern map, which made combat ignore arrows
+            // and Z/X while menus ignored WASD. With the shim loading through
+            // COM (QA 2026-12-06) WASD/JKL arrive translated, so the profile
+            // goes back to the SWR-engine factory map (same 12-slot layout as
+            // TH10.5). Only the exact launcher map is restored; user maps stay.
+            for name in ["profile1p.pf", "profile2p.pf"] {
+                let path = game_dir.join("profile").join(name);
+                if path.exists() {
+                    let _ = restore_th105_profile(&path)?;
+                }
+            }
         }
         "th135" => {
             // Pending factory bytes: the official 13.5 zip has no system.dat.
@@ -2260,20 +2286,32 @@ Shot = 90, 74\nBomb = 88, 75\nFocus = 16, 76\n";
     }
 
     #[test]
-    fn test_th123_profile_is_untouched_pending_factory_bytes() {
-        let dir = temp_game_dir("th123_pending");
+    fn test_th123_modern_profile_is_restored_and_user_map_kept() {
+        let dir = temp_game_dir("th123_restore");
         std::fs::create_dir_all(dir.join("profile")).unwrap();
-        let mut pf = vec![0u8; 0x30];
+        let mut pf = vec![0x5au8; 0x80];
         for (i, v) in TH123_MODERN_KEYS.iter().enumerate() {
             pf[i * 4..i * 4 + 4].copy_from_slice(&v.to_le_bytes());
         }
         std::fs::write(dir.join("profile/profile1p.pf"), &pf).unwrap();
-        std::fs::write(dir.join("profile/profile2p.pf"), &pf).unwrap();
+        // A user-customised map (one slot changed) must stay untouched.
+        let mut user = pf.clone();
+        user[4..8].copy_from_slice(&0x13u32.to_le_bytes());
+        std::fs::write(dir.join("profile/profile2p.pf"), &user).unwrap();
 
         apply_tasofro_keyboard(&dir, "th123").unwrap();
 
-        assert_eq!(std::fs::read(dir.join("profile/profile1p.pf")).unwrap(), pf);
-        assert_eq!(std::fs::read(dir.join("profile/profile2p.pf")).unwrap(), pf);
+        let patched = std::fs::read(dir.join("profile/profile1p.pf")).unwrap();
+        for (index, expected) in TH105_FACTORY_KEYS.iter().enumerate() {
+            let got = u32::from_le_bytes(patched[index * 4..index * 4 + 4].try_into().unwrap());
+            assert_eq!(got, *expected, "factory slot {}", index);
+        }
+        assert_eq!(&patched[48..], &pf[48..], "decks and stats after the table stay");
+        assert_eq!(std::fs::read(dir.join("profile/profile2p.pf")).unwrap(), user);
+
+        // Idempotent: a second pass leaves the factory profile alone.
+        apply_tasofro_keyboard(&dir, "th123").unwrap();
+        assert_eq!(std::fs::read(dir.join("profile/profile1p.pf")).unwrap(), patched);
         let _ = std::fs::remove_dir_all(&dir);
     }
 
@@ -2777,19 +2815,15 @@ Shot = 90, 84\nBomb = 88, 75\nFocus = 16, 76\n";
     }
 
     #[test]
-    fn test_different_shim_is_never_overwritten() {
-        let dir = temp_game_dir("input_shim_different");
-        // Simula una versión anterior del shim: aunque tenga el marcador viejo,
-        // al no coincidir byte a byte no debe actualizarse sola.
+    fn test_older_launcher_shim_is_upgraded() {
+        let dir = temp_game_dir("input_shim_upgrade");
+        // Any build of our own proxy exports TouhouShimVersion. Older builds
+        // (v1 lacked the COM entry point TH10.5/TH12.3 need) are upgraded.
         let previous = b"MZ old build TouhouShimVersion\x00";
         std::fs::write(dir.join("dinput8.dll"), previous).unwrap();
 
-        assert!(!ensure_input_shim_compatibility(&dir, "th175"));
-        assert_eq!(
-            std::fs::read(dir.join("dinput8.dll")).unwrap(),
-            previous,
-            "a different shim build must not be overwritten"
-        );
+        assert!(ensure_input_shim_compatibility(&dir, "th105"));
+        assert_eq!(std::fs::read(dir.join("dinput8.dll")).unwrap(), DINPUT8_SHIM_DLL);
         let _ = std::fs::remove_dir_all(&dir);
     }
 

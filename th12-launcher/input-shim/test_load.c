@@ -2,7 +2,7 @@
  * Prueba de carga del proxy dinput8.dll bajo Wine/Windows.
  *
  * Confirma que:
- *   - dinput8.dll cargada es NUESTRA (TouhouShimVersion presente y == 1),
+ *   - dinput8.dll cargada es NUESTRA (TouhouShimVersion presente y >= 2),
  *   - DirectInput8Create real responde S_OK,
  *   - CreateDevice(GUID_SysKeyboard) responde S_OK,
  *   - SetDataFormat(c_dfDIKeyboard) responde S_OK.
@@ -46,8 +46,8 @@ int main(void)
     }
     v = version();
     printf("TouhouShimVersion=%d\n", v);
-    if (v != 1) {
-        printf("FAIL: TouhouShimVersion != 1\n");
+    if (v < 2) {
+        printf("FAIL: TouhouShimVersion < 2\n");
         return 1;
     }
 

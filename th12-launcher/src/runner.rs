@@ -81,6 +81,11 @@ pub fn launch_game(
     } else {
         false
     };
+    // TH10.5/TH12.3 create DirectInput through COM: the shim only loads if
+    // the class points to a bare "dinput8.dll" (see ensure_dinput8_com_redirect).
+    if input_shim && uses_com_dinput8(&game.id) {
+        ensure_dinput8_com_redirect(pfx_dir);
+    }
     crate::installer::ensure_thcrap_integrity(game_dir, game.id);
 
     // 2. Collect Wine execution arguments
@@ -647,6 +652,94 @@ pub fn ensure_wine_prefix_initialized(pfx_dir: &Path) {
     }
 }
 
+/// Titles that create DirectInput through COM (`CoCreateInstance` from
+/// ole32) instead of importing `DirectInput8Create`. QA 2026-12-06:
+/// `th105.exe`/`th123.exe` import ole32 but not DINPUT8.
+pub fn uses_com_dinput8(game_id: &str) -> bool {
+    matches!(game_id, "th105" | "th123")
+}
+
+const DINPUT8_CLSID: &str = "{25E609E4-B259-11CF-BFC7-444553540000}";
+
+/// Registry views a 32-bit game may read the DirectInput8 class from.
+const DINPUT8_COM_KEYS: [&str; 2] = [
+    "Software\\\\Classes\\\\CLSID\\\\{25E609E4-B259-11CF-BFC7-444553540000}\\\\InprocServer32",
+    "Software\\\\Classes\\\\Wow6432Node\\\\CLSID\\\\{25E609E4-B259-11CF-BFC7-444553540000}\\\\InprocServer32",
+];
+
+/// Default value of a key in a Wine `system.reg` (keys are written with
+/// escaped backslashes, e.g. `Software\\Classes`). `None` if missing.
+fn reg_default_value(system_reg: &str, key: &str) -> Option<String> {
+    let header = format!("[{}]", key).to_ascii_lowercase();
+    let mut lines = system_reg.lines();
+    while let Some(line) = lines.next() {
+        if !line.to_ascii_lowercase().starts_with(&header) {
+            continue;
+        }
+        for line in lines.by_ref() {
+            if line.starts_with('[') || line.trim().is_empty() {
+                return None;
+            }
+            if let Some(value) = line.strip_prefix("@=\"") {
+                return Some(value.trim_end_matches('"').replace("\\\\", "\\"));
+            }
+        }
+        return None;
+    }
+    None
+}
+
+/// True when some registry view still loads DirectInput8 from a full path
+/// (Wine's default `C:\windows\system32\dinput8.dll`), which bypasses the
+/// shim in the game folder.
+pub fn dinput8_com_needs_redirect(system_reg: &str) -> bool {
+    DINPUT8_COM_KEYS.iter().any(|key| match reg_default_value(system_reg, key) {
+        Some(value) => !value.eq_ignore_ascii_case("dinput8.dll"),
+        None => false,
+    })
+}
+
+/// Points the DirectInput8 COM class to a bare `dinput8.dll`, in both the
+/// 64-bit and 32-bit registry views. COM then resolves it with the normal
+/// DLL search order: the shim when the game folder has one, otherwise the
+/// system DLL, so titles without a shim behave exactly as before.
+///
+/// Idempotent and re-applied on every launch (a Wine update can restore the
+/// full path). To undo it, set the value back to
+/// `C:\windows\system32\dinput8.dll`.
+pub fn ensure_dinput8_com_redirect(pfx_dir: &Path) {
+    let Ok(system_reg) = std::fs::read_to_string(pfx_dir.join("system.reg")) else {
+        return;
+    };
+    if !dinput8_com_needs_redirect(&system_reg) {
+        return;
+    }
+    let wine_bin = find_wine_bin();
+    for view in ["/reg:64", "/reg:32"] {
+        let key = format!("HKLM\\Software\\Classes\\CLSID\\{}\\InprocServer32", DINPUT8_CLSID);
+        let result = Command::new(&wine_bin)
+            .args(["reg", "add", &key, "/ve", "/d", "dinput8.dll", "/f", view])
+            .env("WINEPREFIX", pfx_dir)
+            .env("DISPLAY", "")
+            .env("WAYLAND_DISPLAY", "")
+            .env("WINEDLLOVERRIDES", "mscoree,mshtml=")
+            .env("WINEDEBUG", "-all")
+            .output();
+        match result {
+            Ok(out) if out.status.success() => {}
+            Ok(out) => eprintln!(
+                "Aviso: no se pudo redirigir la clase COM de DirectInput8 ({}): {}",
+                view,
+                String::from_utf8_lossy(&out.stderr).trim()
+            ),
+            Err(e) => eprintln!(
+                "Aviso: no se pudo ejecutar wine reg ({}): {}",
+                view, e
+            ),
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -775,6 +868,48 @@ mod tests {
         assert!(needs_d3d8("th095"));
         assert!(!needs_d3d8("th10"));
         assert!(!needs_d3d8("th13"));
+    }
+
+    const SYSTEM_REG_SAMPLE: &str = "WINE REGISTRY Version 2\n\
+\n\
+[Software\\\\Classes\\\\CLSID\\\\{25E609E4-B259-11CF-BFC7-444553540000}\\\\InprocServer32] 1796189038\n\
+#time=1dd821d5516c6c2\n\
+@=\"C:\\\\windows\\\\system32\\\\dinput8.dll\"\n\
+\"ThreadingModel\"=\"Both\"\n\
+\n\
+[Software\\\\Classes\\\\Wow6432Node\\\\CLSID\\\\{25E609E4-B259-11CF-BFC7-444553540000}\\\\InprocServer32] 1796189045\n\
+#time=1dd821d5913e818\n\
+@=\"C:\\\\windows\\\\system32\\\\dinput8.dll\"\n\
+\"ThreadingModel\"=\"Both\"\n\
+\n";
+
+    #[test]
+    fn test_dinput8_com_redirect_detection() {
+        assert_eq!(
+            reg_default_value(SYSTEM_REG_SAMPLE, DINPUT8_COM_KEYS[1]).as_deref(),
+            Some("C:\\windows\\system32\\dinput8.dll")
+        );
+        assert!(dinput8_com_needs_redirect(SYSTEM_REG_SAMPLE));
+
+        let redirected = SYSTEM_REG_SAMPLE.replace(
+            "@=\"C:\\\\windows\\\\system32\\\\dinput8.dll\"",
+            "@=\"dinput8.dll\"",
+        );
+        assert!(!dinput8_com_needs_redirect(&redirected));
+
+        // Only one view redirected: still needs the other one.
+        let half = SYSTEM_REG_SAMPLE.replacen(
+            "@=\"C:\\\\windows\\\\system32\\\\dinput8.dll\"",
+            "@=\"dinput8.dll\"",
+            1,
+        );
+        assert!(dinput8_com_needs_redirect(&half));
+
+        // Unregistered class: nothing to fix.
+        assert!(!dinput8_com_needs_redirect("WINE REGISTRY Version 2\n"));
+
+        assert!(uses_com_dinput8("th105") && uses_com_dinput8("th123"));
+        assert!(!uses_com_dinput8("th135") && !uses_com_dinput8("th09"));
     }
 
     #[test]

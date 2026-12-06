@@ -260,3 +260,28 @@ entorno (foco, ventana, X11/Wayland, etc.).
   cubren el núcleo en host y la carga/delegación de la DLL bajo Wine, pero no
   demuestran todavía que el juego completo reciba correctamente W/A/S/D + JKL
   en una partida real.
+
+## Juegos que crean DirectInput por COM (TH10.5, TH12.3)
+
+`th105.exe` y `th123.exe` no importan `DirectInput8Create`: crean DirectInput
+con `CoCreateInstance` (ole32). Wine registra esa clase COM con ruta completa
+(`C:\windows\system32\dinput8.dll`), así que el proxy de la carpeta del juego
+nunca se cargaba.
+
+- El proxy exporta `DllGetClassObject` (y `DllCanUnloadNow`, que siempre
+  devuelve `S_FALSE`). Delega en la `dinput8` real y engancha
+  `IClassFactory::CreateInstance` para parchear el `IDirectInput8` igual que
+  en la ruta normal.
+- Antes de lanzar TH10.5/TH12.3, el launcher apunta
+  `HKLM\Software\Classes\CLSID\{25E609E4-B259-11CF-BFC7-444553540000}\InprocServer32`
+  a `dinput8.dll` sin ruta, en las vistas de 64 y 32 bits. COM usa entonces
+  el orden normal de búsqueda: el proxy si la carpeta del juego lo tiene y,
+  si no, la DLL del sistema. Los juegos sin proxy no notan ningún cambio.
+- Para deshacerlo: `wine reg add <clave> /ve /d "C:\windows\system32\dinput8.dll" /f`
+  con `/reg:64` y `/reg:32`.
+- `build/test_com.exe` prueba la ruta COM; `build/test_com.exe cocreate` usa
+  `CoCreateInstance` real contra el registro del prefijo.
+- `SHIM_VERSION` es 2. El launcher actualiza cualquier versión anterior
+  propia (las reconoce por la exportación `TouhouShimVersion`); un
+  `dinput8.dll` ajeno nunca se sobrescribe.
+

@@ -1,7 +1,12 @@
 /*
  * Proxy de dinput8.dll para th135 (32 bits).
  *
- * El juego importa unicamente DirectInput8Create. Este proxy:
+ * Dos rutas de entrada:
+ *   - DirectInput8Create (th135, th145, th155, th09...): import directo.
+ *   - DllGetClassObject (th105, th123): el juego crea DirectInput por COM
+ *     (CoCreateInstance). El launcher apunta la clase COM a "dinput8.dll" sin
+ *     ruta, asi que COM carga este proxy desde la carpeta del juego.
+ * En ambos casos este proxy:
  *   1. carga perezosamente la dinput8 real desde System32,
  *   2. delega DirectInput8Create en ella,
  *   3. parchea in-place la vtable del IDirectInput8 devuelto para interceptar
@@ -43,6 +48,12 @@ typedef HRESULT (WINAPI *PFN_GetDeviceState)(IDirectInputDevice8A *, DWORD,
 typedef HRESULT (WINAPI *PFN_GetDeviceInfo)(IDirectInputDevice8A *,
                                             LPDIDEVICEINSTANCEA);
 typedef ULONG (WINAPI *PFN_Release)(IDirectInputDevice8A *);
+typedef HRESULT (WINAPI *PFN_DllGetClassObject)(REFCLSID, REFIID, LPVOID *);
+typedef HRESULT (WINAPI *PFN_CF_CreateInstance)(IClassFactory *, IUnknown *,
+                                                REFIID, void **);
+
+/* IClassFactory: IUnknown 0..2, CreateInstance 3. */
+#define ICF_CREATEINSTANCE_INDEX     3u
 
 typedef struct {
     void **vtable;
@@ -65,12 +76,16 @@ static volatile LONG g_lock_ready = 0;
 
 static HMODULE g_real_module = NULL;
 static PFN_DirectInput8Create g_real_create = NULL;
+static PFN_DllGetClassObject g_real_get_class_object = NULL;
+/* CreateInstance original de la fabrica COM real (ruta CoCreateInstance). */
+static void **g_cf_vtable = NULL;
+static PFN_CF_CreateInstance g_orig_cf_create = NULL;
 
 /* ------------------------------------------------------------------ */
 /* Mapa configurable (INI) y log de diagnostico                        */
 /* ------------------------------------------------------------------ */
 
-#define SHIM_VERSION        1
+#define SHIM_VERSION        2
 #define SHIM_MAP_COUNT      10
 #define SHIM_LOG_TICK_EVERY 300
 #define SHIM_INI_VALUE_MAX  256
@@ -583,6 +598,7 @@ static HMODULE load_real_dinput8(void)
 /* ------------------------------------------------------------------ */
 
 static void patch_device(IDirectInputDevice8A *dev);
+static HMODULE ensure_real_locked(void);
 
 static HRESULT WINAPI Hook_GetDeviceState(IDirectInputDevice8A *self,
                                           DWORD cbData, LPVOID lpvData)
@@ -801,14 +817,8 @@ HRESULT WINAPI DirectInput8Create(HINSTANCE hinst, DWORD dwVersion,
 
     ensure_lock();
     EnterCriticalSection(&g_lock);
-    if (!g_config_loaded) {
-        load_config_locked();
-    }
     if (g_real_create == NULL) {
-        if (g_real_module == NULL) {
-            g_real_module = load_real_dinput8();
-        }
-        if (g_real_module != NULL) {
+        if (ensure_real_locked() != NULL) {
             g_real_create = (PFN_DirectInput8Create)(void *)GetProcAddress(
                 g_real_module, "DirectInput8Create");
         }
@@ -830,6 +840,93 @@ HRESULT WINAPI DirectInput8Create(HINSTANCE hinst, DWORD dwVersion,
         patch_idirectinput8((IDirectInput8A *)*ppvOut);
     }
     return hr;
+}
+
+/* Asegura INI y dinput8 real cargados. Devuelve el modulo real o NULL. */
+static HMODULE ensure_real_locked(void)
+{
+    if (!g_config_loaded) {
+        load_config_locked();
+    }
+    if (g_real_module == NULL) {
+        g_real_module = load_real_dinput8();
+    }
+    return g_real_module;
+}
+
+static HRESULT WINAPI Hook_CF_CreateInstance(IClassFactory *self,
+                                             IUnknown *outer, REFIID riid,
+                                             void **ppv)
+{
+    PFN_CF_CreateInstance orig;
+    HRESULT hr;
+
+    ensure_lock();
+    EnterCriticalSection(&g_lock);
+    orig = g_orig_cf_create;
+    LeaveCriticalSection(&g_lock);
+
+    if (orig == NULL) {
+        log_line("ClassFactory::CreateInstance hr=orig-missing");
+        return E_FAIL;
+    }
+
+    hr = orig(self, outer, riid, ppv);
+    log_line("ClassFactory::CreateInstance hr=0x%08lX", (unsigned long)hr);
+    if (SUCCEEDED(hr) && ppv != NULL && *ppv != NULL && riid != NULL &&
+        (IsEqualIID(riid, &IID_IDirectInput8A) ||
+         IsEqualIID(riid, &IID_IDirectInput8W))) {
+        patch_idirectinput8((IDirectInput8A *)*ppv);
+    }
+    return hr;
+}
+
+/* Ruta COM: delega en la dinput8 real y engancha CreateInstance de su
+ * fabrica para parchear el IDirectInput8 que devuelve. */
+HRESULT WINAPI DllGetClassObject(REFCLSID rclsid, REFIID riid, LPVOID *ppv)
+{
+    PFN_DllGetClassObject real = NULL;
+    HRESULT hr;
+
+    ensure_lock();
+    EnterCriticalSection(&g_lock);
+    if (g_real_get_class_object == NULL && ensure_real_locked() != NULL) {
+        g_real_get_class_object = (PFN_DllGetClassObject)(void *)GetProcAddress(
+            g_real_module, "DllGetClassObject");
+    }
+    real = g_real_get_class_object;
+    LeaveCriticalSection(&g_lock);
+
+    if (real == NULL) {
+        log_line("DllGetClassObject: no real dinput8.dll");
+        return CLASS_E_CLASSNOTAVAILABLE;
+    }
+
+    hr = real(rclsid, riid, ppv);
+    log_line("DllGetClassObject hr=0x%08lX", (unsigned long)hr);
+    if (SUCCEEDED(hr) && ppv != NULL && *ppv != NULL && riid != NULL &&
+        IsEqualIID(riid, &IID_IClassFactory)) {
+        void **vtable = *(void ***)*ppv;
+
+        EnterCriticalSection(&g_lock);
+        if (g_cf_vtable == NULL) {
+            void *orig = vtable[ICF_CREATEINSTANCE_INDEX];
+            if (patch_slot(vtable, ICF_CREATEINSTANCE_INDEX,
+                           (void *)&Hook_CF_CreateInstance)) {
+                g_cf_vtable = vtable;
+                g_orig_cf_create = (PFN_CF_CreateInstance)orig;
+            }
+        }
+        LeaveCriticalSection(&g_lock);
+    }
+    return hr;
+}
+
+/* El proxy guarda punteros a la dinput8 real y a vtables parcheadas: nunca
+ * debe descargarse mientras el proceso vive. */
+HRESULT WINAPI DllCanUnloadNow(void)
+{
+    return S_FALSE;
 }
 
 int WINAPI TouhouShimVersion(void)

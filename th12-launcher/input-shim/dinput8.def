@@ -2,3 +2,5 @@ LIBRARY dinput8.dll
 EXPORTS
     DirectInput8Create
     TouhouShimVersion
+    DllGetClassObject PRIVATE
+    DllCanUnloadNow PRIVATE
