@@ -27,6 +27,15 @@ const REQUIRED_TOOLS: &[(&str, &str)] = &[
     ("cabextract", "cabextract"),
 ];
 
+/// Herramientas recomendadas: se instalan junto a las obligatorias cuando el
+/// diagnóstico las reporta ausentes y el gestor tiene un paquete conocido.
+/// Sin ellas los juegos no van a pantalla completa (gamescope) ni arrancan
+/// los PC-98 (RetroArch), que es lo que más confunde en un sistema limpio.
+const RECOMMENDED_TOOLS: &[(&str, &str)] = &[
+    ("gamescope", "Gamescope"),
+    ("retroarch", "RetroArch"),
+];
+
 /// Lista estática de pares (gestor, id de herramienta, nombre de paquete).
 ///
 /// Cualquier nombre de paquete que no esté aquí se rechaza: no se construyen
@@ -35,21 +44,25 @@ const PACKAGE_MAP: &[(&str, &str, &str)] = &[
     ("dnf", "wine", "wine"),
     ("dnf", "winetricks", "winetricks"),
     ("dnf", "cabextract", "cabextract"),
+    ("dnf", "gamescope", "gamescope"),
     ("dnf", "retroarch", "retroarch"),
     ("dnf", "np2kai_core", "libretro-np2kai"),
     ("zypper", "wine", "wine"),
     ("zypper", "winetricks", "winetricks"),
     ("zypper", "cabextract", "cabextract"),
+    ("zypper", "gamescope", "gamescope"),
     ("zypper", "retroarch", "retroarch"),
     ("zypper", "np2kai_core", "libretro-np2kai"),
     ("apt-get", "wine", "wine"),
     ("apt-get", "winetricks", "winetricks"),
     ("apt-get", "cabextract", "cabextract"),
+    ("apt-get", "gamescope", "gamescope"),
     ("apt-get", "retroarch", "retroarch"),
     ("apt-get", "np2kai_core", "libretro-np2kai"),
     ("pacman", "wine", "wine"),
     ("pacman", "winetricks", "winetricks"),
     ("pacman", "cabextract", "cabextract"),
+    ("pacman", "gamescope", "gamescope"),
     ("pacman", "retroarch", "retroarch"),
     ("pacman", "np2kai_core", "libretro-np2kai"),
 ];
@@ -157,7 +170,18 @@ fn is_allowed_package(manager: &str, package: &str) -> bool {
 /// en la lista estática. Nunca usa `sh -c`.
 fn install_args(manager: &str, packages: &[String]) -> Option<Vec<String>> {
     let base: &[&str] = match manager {
-        "dnf" | "zypper" => &["pkexec", manager, "install", "-y"],
+        // `--refresh`: con metadatos en caché viejos dnf pide RPMs que los
+        // mirrors ya borraron (404 en todos) y aborta la transacción entera.
+        // `skip_if_unavailable`: un repo de terceros roto no bloquea.
+        "dnf" => &[
+            "pkexec",
+            "dnf",
+            "install",
+            "-y",
+            "--refresh",
+            "--setopt=skip_if_unavailable=True",
+        ],
+        "zypper" => &["pkexec", "zypper", "install", "-y"],
         "apt-get" => &["pkexec", "apt-get", "install", "-y"],
         "pacman" => &["pkexec", "pacman", "-S", "--needed", "--noconfirm"],
         _ => return None,
@@ -221,12 +245,31 @@ pub fn build_plan(
         .map(|(tool_id, _)| *tool_id)
         .collect();
 
-    if !missing_tools.is_empty() {
+    // Recomendadas: solo si el diagnóstico las reporta (check presente y en
+    // falso) y existe un paquete conocido para este gestor.
+    let missing_recommended: Vec<&str> = RECOMMENDED_TOOLS
+        .iter()
+        .filter(|(tool_id, _)| {
+            checks.iter().any(|c| c.id == *tool_id && !c.present)
+                && package_for(manager, tool_id).is_some()
+        })
+        .map(|(tool_id, _)| *tool_id)
+        .collect();
+
+    if !missing_tools.is_empty() || !missing_recommended.is_empty() {
         let packages: Vec<String> = missing_tools
             .iter()
             .filter_map(|tool_id| package_for(manager, tool_id).map(str::to_string))
             .collect();
         let complete = packages.len() == missing_tools.len();
+        let mut packages = packages;
+        packages.extend(
+            missing_recommended
+                .iter()
+                .filter_map(|tool_id| package_for(manager, tool_id).map(str::to_string)),
+        );
+        let mut all_missing: Vec<&str> = missing_tools.clone();
+        all_missing.extend(missing_recommended.iter().copied());
         let command = if complete {
             install_args(manager, &packages).unwrap_or_default()
         } else {
@@ -262,7 +305,7 @@ pub fn build_plan(
             id: "install_packages".to_string(),
             label: format!(
                 "Instalar dependencias del sistema: {}",
-                missing_tools.join(", ")
+                all_missing.join(", ")
             ),
             kind: ActionKind::Packages,
             needed: true,
@@ -309,7 +352,7 @@ pub fn build_plan(
         });
     }
 
-    if !check_present(checks, "retroarch") {
+    if !check_present(checks, "retroarch") && !missing_recommended.contains(&"retroarch") {
         actions.push(manual_action(
             manager,
             "retroarch",
@@ -696,7 +739,16 @@ mod tests {
         assert_eq!(packages.packages, vec!["winetricks", "cabextract"]);
         assert_eq!(
             packages.command,
-            vec!["pkexec", "dnf", "install", "-y", "winetricks", "cabextract"]
+            vec![
+                "pkexec",
+                "dnf",
+                "install",
+                "-y",
+                "--refresh",
+                "--setopt=skip_if_unavailable=True",
+                "winetricks",
+                "cabextract"
+            ]
         );
     }
 
@@ -899,12 +951,44 @@ mod tests {
     }
 
     #[test]
+    fn test_recomendadas_se_instalan_con_el_gestor() {
+        let mut checks = vec![
+            check("wine", true),
+            check("winetricks", true),
+            check("cabextract", true),
+            check("retroarch", false),
+            check("np2kai_core", true),
+        ];
+        checks.push(Check { id: "gamescope".to_string(), required: false, ..check("gamescope", false) });
+        let plan = build_plan(&distro("dnf"), &checks, true, true, false);
+
+        let install = plan.actions.iter().find(|a| a.id == "install_packages").unwrap();
+        assert!(install.available);
+        assert_eq!(install.packages, vec!["gamescope", "retroarch"]);
+        assert_eq!(install.command[..4], ["pkexec", "dnf", "install", "-y"]);
+        assert!(!plan.actions.iter().any(|a| a.id == "retroarch"));
+    }
+
+    #[test]
+    fn test_recomendada_sin_check_no_se_instala() {
+        let checks = vec![
+            check("wine", true),
+            check("winetricks", true),
+            check("cabextract", true),
+            check("retroarch", true),
+            check("np2kai_core", true),
+        ];
+        let plan = build_plan(&distro("dnf"), &checks, true, true, false);
+        assert!(plan.actions.is_empty());
+    }
+
+    #[test]
     fn test_apply_no_ejecuta_acciones_manuales() {
         let checks = vec![
             check("wine", true),
             check("winetricks", true),
             check("cabextract", true),
-            check("retroarch", false),
+            check("retroarch", true),
             check("np2kai_core", false),
         ];
         let plan = build_plan(&distro("dnf"), &checks, true, true, false);
@@ -926,8 +1010,10 @@ mod tests {
         for result in report["results"].as_array().unwrap() {
             assert_eq!(result["status"], "skipped");
         }
-        assert_eq!(report["results"][0]["id"], "retroarch");
-        assert_eq!(report["results"][1]["id"], "np2kai");
+        // RetroArch es recomendada (va en install_packages); aquí solo
+        // queda la acción manual del core np2kai.
+        assert_eq!(report["results"].as_array().unwrap().len(), 1);
+        assert_eq!(report["results"][0]["id"], "np2kai");
     }
 
     #[test]
@@ -958,7 +1044,14 @@ mod tests {
         assert_eq!(report["success"], true);
         assert_eq!(
             first_command.unwrap(),
-            vec!["dnf", "install", "-y", "winetricks"]
+            vec![
+                "dnf",
+                "install",
+                "-y",
+                "--refresh",
+                "--setopt=skip_if_unavailable=True",
+                "winetricks"
+            ]
                 .into_iter()
                 .map(str::to_string)
                 .collect::<Vec<_>>()
