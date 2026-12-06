@@ -26,6 +26,16 @@ ICON_FILE="$HOME/.local/share/icons/hicolor/512x512/apps/touhou-launcher.png"
 rm -f "$DESKTOP_ENTRY" "$OLD_DESKTOP1" "$OLD_DESKTOP2"
 rm -f "$ICON_FILE"
 
+# Accesos ocultos e iconos por juego (nombre/icono de la ventana en el dock).
+# Solo los que creó el launcher: llevan la marca X-Touhou-Launcher-Game.
+for entry in "$HOME"/.local/share/applications/touhou-th*.desktop; do
+    [ -f "$entry" ] || continue
+    if grep -q '^X-Touhou-Launcher-Game=true$' "$entry"; then
+        app_id="$(basename "$entry" .desktop)"
+        rm -f "$entry" "$HOME/.local/share/icons/hicolor/256x256/apps/${app_id}.png"
+    fi
+done
+
 if command -v update-desktop-database >/dev/null 2>&1; then
     update-desktop-database "$HOME/.local/share/applications" 2>/dev/null || true
 fi

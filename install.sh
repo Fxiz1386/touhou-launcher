@@ -242,7 +242,7 @@ DESKTOP_DIR="$HOME/.local/share/applications"
 mkdir -p "$DESKTOP_DIR"
 cat << EOF > "$DESKTOP_DIR/touhou-launcher.desktop"
 [Desktop Entry]
-Name=Touhou Project Launcher
+Name=Touhou Launcher
 GenericName=Danmaku Shoot 'em up Launcher
 Comment=Lanzador e instalador para Touhou Project en Linux
 Exec="$DIR/launch.sh"

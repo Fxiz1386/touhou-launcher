@@ -1,5 +1,5 @@
 [Desktop Entry]
-Name=Touhou Project Launcher
+Name=Touhou Launcher
 Comment=Lanzador optimizado y autocontenido para Touhou Project en Linux
 Exec=AppRun %u
 Icon=touhou-launcher

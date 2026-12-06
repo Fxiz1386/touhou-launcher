@@ -118,7 +118,10 @@ ELECTRON_DIST="${ROOT_DIR}/danmaku-launcher/node_modules/electron/dist"
 if [ -d "${ELECTRON_DIST}" ]; then
     cp -r "${ELECTRON_DIST}"/* "${APP_DIR}/usr/bin/"
     # Asegurar permisos ejecutables en los binarios de Electron
-    chmod +x "${APP_DIR}/usr/bin/electron" 2>/dev/null || true
+    # El proceso toma el nombre del ejecutable: «touhou-gui» en vez de «electron»
+    # en los monitores del sistema (el backend nativo ya es «touhou-launcher»).
+    mv "${APP_DIR}/usr/bin/electron" "${APP_DIR}/usr/bin/touhou-gui"
+    chmod +x "${APP_DIR}/usr/bin/touhou-gui" 2>/dev/null || true
     chmod +x "${APP_DIR}/usr/bin/chrome-sandbox" 2>/dev/null || true
     chmod +x "${APP_DIR}/usr/bin/chrome_crashpad_handler" 2>/dev/null || true
 fi

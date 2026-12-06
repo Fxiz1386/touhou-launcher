@@ -131,7 +131,9 @@ fi
 
 # 5. Ejecutar interfaz gráfica de Electron
 ELECTRON_BIN=""
-if [ -f "${APPDIR}/usr/bin/electron" ]; then
+if [ -f "${APPDIR}/usr/bin/touhou-gui" ]; then
+    ELECTRON_BIN="${APPDIR}/usr/bin/touhou-gui"
+elif [ -f "${APPDIR}/usr/bin/electron" ]; then
     ELECTRON_BIN="${APPDIR}/usr/bin/electron"
 elif [ -f "${APPDIR}/usr/lib/danmaku-launcher/electron" ]; then
     ELECTRON_BIN="${APPDIR}/usr/lib/danmaku-launcher/electron"
