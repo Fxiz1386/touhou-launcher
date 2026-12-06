@@ -569,11 +569,21 @@ export default function SystemDoctorModal({
                       ) : (
                         <AlertCircle className="h-4 w-4 text-amber-400" />
                       )}
-                      <span>
+                      <span className="flex-1">
                         {repairResult.success
                           ? 'Reparación completada sin errores.'
                           : 'La reparación terminó con incidencias.'}
                       </span>
+                      {!repairResult.success && (
+                        <button
+                          onClick={executeRepair}
+                          disabled={repairing}
+                          className="flex items-center gap-1.5 rounded-lg bg-amber-600 px-3 py-1.5 text-xs font-semibold text-white transition-colors hover:bg-amber-500 disabled:opacity-50"
+                        >
+                          <RefreshCw className="h-3.5 w-3.5" />
+                          Reintentar
+                        </button>
+                      )}
                     </div>
 
                     {(repairResult.results || []).map((result) => (
@@ -582,8 +592,8 @@ export default function SystemDoctorModal({
                         className="rounded-xl border border-neutral-800 bg-neutral-950/60 p-3.5 space-y-1.5"
                       >
                         <div className="flex flex-wrap items-center gap-2">
-                          <span className="font-mono font-semibold text-neutral-100">
-                            {result.id}
+                          <span className="font-semibold text-neutral-100">
+                            {repairResult.plan?.actions.find((a) => a.id === result.id)?.label ?? result.id}
                           </span>
                           <span
                             className={`rounded border px-1.5 py-0.5 text-[10px] font-bold ${resultStatusClass[result.status]}`}
@@ -591,15 +601,21 @@ export default function SystemDoctorModal({
                             {resultStatusLabel[result.status]}
                           </span>
                         </div>
-                        {result.error && (
-                          <p className="whitespace-pre-wrap break-all font-mono text-[11px] text-rose-300">
-                            {result.error}
-                          </p>
+                        {result.hint && (
+                          <p className="text-xs text-amber-200">{result.hint}</p>
                         )}
-                        {result.output && (
-                          <p className="max-h-24 overflow-y-auto whitespace-pre-wrap break-all font-mono text-[10px] text-neutral-400">
-                            {result.output}
-                          </p>
+                        {result.status === 'skipped' && (result.error || result.output) && (
+                          <p className="text-[11px] text-neutral-400">{result.error || result.output}</p>
+                        )}
+                        {result.status !== 'skipped' && (result.error || result.output) && (
+                          <details className="text-[10px] text-neutral-500">
+                            <summary className="cursor-pointer select-none hover:text-neutral-300">
+                              Detalle técnico
+                            </summary>
+                            <p className="mt-1 max-h-32 overflow-y-auto whitespace-pre-wrap break-all font-mono text-neutral-400">
+                              {[result.error, result.output].filter(Boolean).join('\n')}
+                            </p>
+                          </details>
                         )}
                       </div>
                     ))}

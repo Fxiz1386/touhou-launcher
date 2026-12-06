@@ -545,13 +545,65 @@ fn failure_text(outcome: &CommandOutcome) -> String {
     }
 }
 
+/// Traduce la salida de un paso fallido a un motivo comprensible para la GUI.
+/// Devuelve (código estable, explicación con qué hacer).
+pub fn classify_failure(text: &str) -> (&'static str, &'static str) {
+    let t = text.to_lowercase();
+    let has = |needles: &[&str]| needles.iter().any(|n| t.contains(n));
+    if has(&["request dismissed", "not authorized", "no autorizado", "código 126", "authentication failed"]) {
+        (
+            "cancelled",
+            "Se canceló o no se aceptó la contraseña de administrador. Pulsa «Reintentar» y acepta el diálogo de permisos.",
+        )
+    } else if has(&[
+        "could not resolve host",
+        "temporary failure in name resolution",
+        "network is unreachable",
+        "curl error",
+        "cannot download",
+        "failed to download",
+        "no more mirrors",
+        "all mirrors were tried",
+        "connection timed out",
+        "failed to fetch",
+    ]) {
+        (
+            "network",
+            "No se pudieron descargar los paquetes: revisa tu conexión a internet y pulsa «Reintentar» (a veces un mirror falla de forma temporal).",
+        )
+    } else if has(&["could not get lock", "waiting for process", "another instance", "is locked", "database is locked"]) {
+        (
+            "busy",
+            "Otro programa está usando el gestor de paquetes (p. ej. una actualización del sistema). Espera a que termine y pulsa «Reintentar».",
+        )
+    } else if has(&["no space left", "not enough free space", "espacio insuficiente"]) {
+        ("disk", "No hay espacio suficiente en el disco. Libera espacio y pulsa «Reintentar».")
+    } else if has(&["no match for argument", "unable to locate package", "target not found", "not found in package names", "no package"]) {
+        (
+            "package",
+            "Tu distribución no encontró alguno de los paquetes. Instálalo manualmente con el comando que muestra el diagnóstico.",
+        )
+    } else {
+        (
+            "unknown",
+            "El paso falló. Revisa el detalle técnico de abajo y pulsa «Reintentar»; si se repite, comparte ese texto al reportar el problema.",
+        )
+    }
+}
+
 fn result_json(id: &str, status: &str, output: String, error: String) -> Value {
-    json!({
+    let mut value = json!({
         "id": id,
         "status": status,
         "output": output,
         "error": error,
-    })
+    });
+    if status == "failed" {
+        let (reason, hint) = classify_failure(&format!("{}\n{}", error, output));
+        value["reason"] = json!(reason);
+        value["hint"] = json!(hint);
+    }
+    value
 }
 
 /// Ejecuta un plan con un runner inyectable.
@@ -1063,6 +1115,32 @@ mod tests {
             .unwrap_or("")
             .contains("pkexec/polkit"));
         assert_eq!(report["results"][1]["status"], "skipped");
+    }
+
+    #[test]
+    fn test_clasifica_fallos_frecuentes() {
+        let cases = [
+            ("Error executing command as another user: Request dismissed", "cancelled"),
+            ("El comando terminó con código 126", "cancelled"),
+            ("Librepo error: Cannot download Packages/m/x.rpm: All mirrors were tried", "network"),
+            ("Curl error (6): Could not resolve host: mirrors.fedoraproject.org", "network"),
+            ("E: Could not get lock /var/lib/dpkg/lock-frontend", "busy"),
+            ("No space left on device", "disk"),
+            ("No match for argument: gamescope", "package"),
+            ("algo raro", "unknown"),
+        ];
+        for (text, expected) in cases {
+            assert_eq!(classify_failure(text).0, expected, "{text}");
+        }
+    }
+
+    #[test]
+    fn test_resultado_fallido_incluye_motivo() {
+        let v = result_json("install_packages", "failed", String::new(), "Request dismissed".into());
+        assert_eq!(v["reason"], "cancelled");
+        assert!(v["hint"].as_str().unwrap().contains("Reintentar"));
+        let ok = result_json("d3dx11", "ok", String::new(), String::new());
+        assert!(ok.get("reason").is_none());
     }
 
     #[test]

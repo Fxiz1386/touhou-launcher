@@ -215,6 +215,10 @@ export interface RepairActionResult {
   status: RepairActionResultStatus;
   output: string;
   error: string;
+  /** Solo en fallos: motivo estable (cancelled|network|busy|disk|package|unknown). */
+  reason?: string;
+  /** Solo en fallos: explicación para el usuario con qué hacer. */
+  hint?: string;
 }
 
 /** Paso en curso de `cli repair --apply` (evento `repair-progress`). */
