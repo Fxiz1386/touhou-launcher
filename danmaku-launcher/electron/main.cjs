@@ -2,7 +2,7 @@ const { app, BrowserWindow, ipcMain, dialog, shell, net } = require('electron');
 const path = require('path');
 const fs = require('fs');
 const os = require('os');
-const { execFile, exec, spawn } = require('child_process');
+const { execFile, spawn } = require('child_process');
 const {
   shouldShowFirstRun,
   firstRunMarkerPath,
@@ -946,7 +946,6 @@ ipcMain.handle('update-patches', async (_event, gameId) => {
 
 ipcMain.handle('stop-game', async () => {
   return new Promise((resolve) => {
-    const { exec } = require('child_process');
     let wineserverBin = process.env.WINESERVER_BIN;
     if (!wineserverBin) {
       if (process.env.APPDIR && fs.existsSync(path.join(process.env.APPDIR, 'usr', 'bin', 'wineserver'))) {
@@ -957,9 +956,15 @@ ipcMain.handle('stop-game', async () => {
         wineserverBin = 'wineserver';
       }
     }
-    exec(`${wineserverBin} -k 2>/dev/null; killall -9 winedevice.exe gamescope 2>/dev/null || true`, () => {
-      resolve({ success: true });
-    });
+    // Solo el prefijo del launcher: sin WINEPREFIX, `wineserver -k` apuntaba a
+    // ~/.wine y no detenía el juego. Gamescope se cierra solo al terminar su
+    // hijo; antes un `killall gamescope` mataba también sesiones ajenas (Steam).
+    execFile(
+      wineserverBin,
+      ['-k'],
+      { env: { ...process.env, WINEPREFIX: path.join(PROJECT_DIR, 'pfx') }, timeout: 15000 },
+      () => resolve({ success: true })
+    );
   });
 });
 
