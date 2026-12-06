@@ -34,6 +34,7 @@ const REQUIRED_TOOLS: &[(&str, &str)] = &[
 const RECOMMENDED_TOOLS: &[(&str, &str)] = &[
     ("gamescope", "Gamescope"),
     ("retroarch", "RetroArch"),
+    ("7z", "7-Zip"),
 ];
 
 /// Lista estática de pares (gestor, id de herramienta, nombre de paquete).
@@ -46,24 +47,28 @@ const PACKAGE_MAP: &[(&str, &str, &str)] = &[
     ("dnf", "cabextract", "cabextract"),
     ("dnf", "gamescope", "gamescope"),
     ("dnf", "retroarch", "retroarch"),
+    ("dnf", "7z", "7zip"),
     ("dnf", "np2kai_core", "libretro-np2kai"),
     ("zypper", "wine", "wine"),
     ("zypper", "winetricks", "winetricks"),
     ("zypper", "cabextract", "cabextract"),
     ("zypper", "gamescope", "gamescope"),
     ("zypper", "retroarch", "retroarch"),
+    ("zypper", "7z", "7zip"),
     ("zypper", "np2kai_core", "libretro-np2kai"),
     ("apt-get", "wine", "wine"),
     ("apt-get", "winetricks", "winetricks"),
     ("apt-get", "cabextract", "cabextract"),
     ("apt-get", "gamescope", "gamescope"),
     ("apt-get", "retroarch", "retroarch"),
+    ("apt-get", "7z", "7zip"),
     ("apt-get", "np2kai_core", "libretro-np2kai"),
     ("pacman", "wine", "wine"),
     ("pacman", "winetricks", "winetricks"),
     ("pacman", "cabextract", "cabextract"),
     ("pacman", "gamescope", "gamescope"),
     ("pacman", "retroarch", "retroarch"),
+    ("pacman", "7z", "7zip"),
     ("pacman", "np2kai_core", "libretro-np2kai"),
 ];
 

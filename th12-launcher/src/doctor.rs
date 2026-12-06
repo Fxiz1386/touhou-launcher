@@ -254,6 +254,16 @@ pub fn build_checks(manager: &str) -> Vec<Check> {
             &["cabextract"],
             manager,
         ),
+        // Solo para importar juegos en .7z (el paquete 7zip de Fedora no trae
+        // el códec RAR; los .rar requieren unrar de RPM Fusion).
+        tool_check(
+            "7z",
+            "7-Zip (importar archivos .7z)",
+            false,
+            "7z",
+            &["7zip"],
+            manager,
+        ),
     ];
 
     // RetroArch puede venir del AppImage (RETROARCH_BIN/APPDIR) y no solo del
