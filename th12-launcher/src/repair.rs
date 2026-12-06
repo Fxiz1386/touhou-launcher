@@ -72,10 +72,14 @@ const PACKAGE_MAP: &[(&str, &str, &str)] = &[
     ("pacman", "np2kai_core", "libretro-np2kai"),
 ];
 
+/// Prefijo de las líneas de progreso que `cli repair --apply` emite en stderr.
+pub const REPAIR_STEP_MARKER: &str = "TOUHOU_REPAIR_STEP";
+
 /// Tipo de acción del plan.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ActionKind {
     Packages,
+    WinePrefix,
     Winetricks,
     Manual,
 }
@@ -84,6 +88,7 @@ impl ActionKind {
     pub fn as_str(self) -> &'static str {
         match self {
             ActionKind::Packages => "packages",
+            ActionKind::WinePrefix => "wine_prefix",
             ActionKind::Winetricks => "winetricks",
             ActionKind::Manual => "manual",
         }
@@ -425,6 +430,58 @@ fn running_as_root() -> bool {
     false
 }
 
+/// Añade «Preparar Wine» si el prefijo aún no existe. `wineboot --init` tarda
+/// uno o dos minutos la primera vez; hacerlo aquí evita que el primer juego
+/// parezca colgado. Va antes de D3DX11, que necesita el prefijo.
+pub fn add_prefix_action(plan: &mut RepairPlan, checks: &[Check], prefix_ready: bool) {
+    if prefix_ready {
+        return;
+    }
+    let wine_present = check_present(checks, "wine");
+    let wine_planned = plan
+        .actions
+        .iter()
+        .any(|a| a.kind == ActionKind::Packages && a.packages.iter().any(|p| p == "wine"));
+    let wine_bin = crate::runner::find_wine_bin().to_string_lossy().to_string();
+    let action = RepairAction {
+        id: "wine_prefix".to_string(),
+        label: "Preparar Wine (primer arranque, puede tardar un par de minutos)".to_string(),
+        kind: ActionKind::WinePrefix,
+        needed: true,
+        available: wine_present,
+        requires_root: false,
+        needs_network: false,
+        packages: Vec::new(),
+        command: vec![wine_bin, "wineboot".to_string(), "--init".to_string()],
+        note: (!wine_present && wine_planned).then(|| {
+            "Wine se instalará en el paso anterior; esta acción quedará disponible después."
+                .to_string()
+        }),
+    };
+    let at = plan
+        .actions
+        .iter()
+        .position(|a| a.kind != ActionKind::Packages)
+        .unwrap_or(plan.actions.len());
+    plan.actions.insert(at, action);
+}
+
+/// Variables de la inicialización silenciosa del prefijo (sin ventanas de
+/// Mono/Gecko ni diálogos: misma receta que `runner::ensure_wine_prefix_initialized`).
+fn prefix_envs(prefix: &Path) -> Vec<(String, String)> {
+    vec![
+        ("WINEPREFIX".to_string(), prefix.to_string_lossy().to_string()),
+        ("WINEDEBUG".to_string(), "-all".to_string()),
+        ("WINEDLLOVERRIDES".to_string(), "mscoree,mshtml=".to_string()),
+        ("DISPLAY".to_string(), String::new()),
+        ("WAYLAND_DISPLAY".to_string(), String::new()),
+    ]
+}
+
+fn prefix_ready(prefix: &Path) -> bool {
+    prefix.join("system.reg").exists()
+}
+
 struct Snapshot {
     distro: DistroInfo,
     checks: Vec<Check>,
@@ -462,13 +519,14 @@ fn snapshot(project_root: &Path) -> Snapshot {
 /// Punto de entrada de `cli repair` (solo plan, sin ejecutar).
 pub fn plan(project_root: &Path) -> Result<Value, String> {
     let snapshot = snapshot(project_root);
-    let plan = build_plan(
+    let mut plan = build_plan(
         &snapshot.distro,
         &snapshot.checks,
         snapshot.d3dx11_present,
         snapshot.pkexec_present,
         snapshot.is_root,
     );
+    add_prefix_action(&mut plan, &snapshot.checks, prefix_ready(&snapshot.prefix));
     Ok(plan.to_json())
 }
 
@@ -513,6 +571,12 @@ where
 {
     let mut results = Vec::new();
     let mut any_failed = false;
+    let mut wine_available = plan
+        .actions
+        .iter()
+        .find(|action| action.kind == ActionKind::WinePrefix)
+        .map(|action| action.available)
+        .unwrap_or(false);
     let mut winetricks_available = plan
         .actions
         .iter()
@@ -520,7 +584,14 @@ where
         .map(|action| action.available)
         .unwrap_or(false);
 
-    for action in &plan.actions {
+    let total = plan.actions.len();
+    for (index, action) in plan.actions.iter().enumerate() {
+        // Progreso para la GUI (stderr; stdout queda para el JSON final).
+        eprintln!(
+            "{} {}",
+            REPAIR_STEP_MARKER,
+            json!({ "index": index + 1, "total": total, "id": action.id, "label": action.label })
+        );
         let (status, output, error) = match action.kind {
             ActionKind::Manual => {
                 let note = action
@@ -573,6 +644,38 @@ where
                     }
                 }
             }
+            ActionKind::WinePrefix => {
+                if !wine_available {
+                    (
+                        "skipped",
+                        String::new(),
+                        "Wine no está instalado; se omite la preparación del prefijo.".to_string(),
+                    )
+                } else {
+                    let envs = prefix_envs(prefix);
+                    match runner(&action.command, &envs) {
+                        Ok(outcome) if outcome.success => {
+                            // wineboot vuelve antes de que el servidor termine
+                            // de escribir el registro: se espera a que acabe.
+                            let wineserver = crate::runner::find_wineserver_bin()
+                                .to_string_lossy()
+                                .to_string();
+                            let _ = runner(&[wineserver, "-w".to_string()], &envs);
+                            if prefix_ready(prefix) {
+                                ("ok", output_text(&outcome), String::new())
+                            } else {
+                                (
+                                    "failed",
+                                    output_text(&outcome),
+                                    "wineboot terminó pero el prefijo no quedó creado.".to_string(),
+                                )
+                            }
+                        }
+                        Ok(outcome) => ("failed", output_text(&outcome), failure_text(&outcome)),
+                        Err(e) => ("failed", String::new(), e),
+                    }
+                }
+            }
             ActionKind::Winetricks => {
                 if !winetricks_available {
                     (
@@ -612,6 +715,12 @@ where
         {
             winetricks_available = true;
         }
+        if status == "ok"
+            && action.kind == ActionKind::Packages
+            && action.packages.iter().any(|pkg| pkg == "wine")
+        {
+            wine_available = true;
+        }
 
         if status == "failed" {
             any_failed = true;
@@ -650,13 +759,14 @@ fn system_runner(command: &[String], envs: &[(String, String)]) -> Result<Comman
 /// Punto de entrada de `cli repair --apply`.
 pub fn apply(project_root: &Path) -> Result<Value, String> {
     let snapshot = snapshot(project_root);
-    let plan = build_plan(
+    let mut plan = build_plan(
         &snapshot.distro,
         &snapshot.checks,
         snapshot.d3dx11_present,
         snapshot.pkexec_present,
         snapshot.is_root,
     );
+    add_prefix_action(&mut plan, &snapshot.checks, prefix_ready(&snapshot.prefix));
     Ok(execute_with(
         &plan,
         &snapshot.prefix,
@@ -952,6 +1062,92 @@ mod tests {
             .as_str()
             .unwrap_or("")
             .contains("pkexec/polkit"));
+        assert_eq!(report["results"][1]["status"], "skipped");
+    }
+
+    #[test]
+    fn test_prefijo_listo_no_agrega_accion() {
+        let checks = all_present();
+        let mut plan = build_plan(&distro("dnf"), &checks, true, true, false);
+        add_prefix_action(&mut plan, &checks, true);
+        assert!(!plan.actions.iter().any(|a| a.id == "wine_prefix"));
+    }
+
+    #[test]
+    fn test_prefijo_va_tras_paquetes_y_antes_de_d3dx11() {
+        let checks = vec![
+            check("wine", false),
+            check("winetricks", false),
+            check("cabextract", true),
+            check("retroarch", true),
+            check("np2kai_core", true),
+        ];
+        let mut plan = build_plan(&distro("dnf"), &checks, false, true, false);
+        add_prefix_action(&mut plan, &checks, false);
+        let ids: Vec<&str> = plan.actions.iter().map(|a| a.id.as_str()).collect();
+        assert_eq!(ids, vec!["install_packages", "wine_prefix", "d3dx11"]);
+
+        let prefix_action = &plan.actions[1];
+        assert!(!prefix_action.available, "sin Wine todavía no está disponible");
+        assert!(prefix_action.note.as_deref().unwrap_or("").contains("se instalará"));
+        assert_eq!(prefix_action.command[1..], ["wineboot", "--init"]);
+    }
+
+    #[test]
+    fn test_prefijo_se_ejecuta_tras_instalar_wine_y_sin_pantalla() {
+        let checks = vec![
+            check("wine", false),
+            check("winetricks", true),
+            check("cabextract", true),
+            check("retroarch", true),
+            check("np2kai_core", true),
+        ];
+        let mut plan = build_plan(&distro("dnf"), &checks, true, true, true);
+        add_prefix_action(&mut plan, &checks, false);
+
+        let prefix = std::env::temp_dir().join(format!("repair-pfx-{}", std::process::id()));
+        std::fs::create_dir_all(&prefix).unwrap();
+        let mut calls: Vec<(Vec<String>, Vec<(String, String)>)> = Vec::new();
+        let report = execute_with(&plan, &prefix, false, true, |command, envs| {
+            calls.push((command.to_vec(), envs.to_vec()));
+            if command.iter().any(|a| a == "wineboot") {
+                std::fs::write(prefix.join("system.reg"), "").unwrap();
+            }
+            fake_success(command, envs)
+        });
+
+        assert_eq!(report["success"], true);
+        assert_eq!(report["results"][1]["id"], "wine_prefix");
+        assert_eq!(report["results"][1]["status"], "ok");
+        let (wineboot, envs) = &calls[1];
+        assert!(wineboot.iter().any(|a| a == "wineboot"));
+        let env = |k: &str| envs.iter().find(|(n, _)| n == k).map(|(_, v)| v.as_str());
+        assert_eq!(env("DISPLAY"), Some(""));
+        assert_eq!(env("WINEDLLOVERRIDES"), Some("mscoree,mshtml="));
+        assert!(calls[2].0.iter().any(|a| a == "-w"), "espera a wineserver -w");
+        let _ = std::fs::remove_dir_all(&prefix);
+    }
+
+    #[test]
+    fn test_prefijo_se_omite_si_wine_no_se_instalo() {
+        let checks = vec![
+            check("wine", false),
+            check("winetricks", true),
+            check("cabextract", true),
+            check("retroarch", true),
+            check("np2kai_core", true),
+        ];
+        let mut plan = build_plan(&distro("dnf"), &checks, true, true, true);
+        add_prefix_action(&mut plan, &checks, false);
+        let report = execute_with(&plan, Path::new("/tmp/no-pfx"), false, true, |command, _| {
+            Ok(CommandOutcome {
+                success: false,
+                code: Some(1),
+                stdout: String::new(),
+                stderr: format!("fallo {}", command.join(" ")),
+            })
+        });
+        assert_eq!(report["results"][1]["id"], "wine_prefix");
         assert_eq!(report["results"][1]["status"], "skipped");
     }
 

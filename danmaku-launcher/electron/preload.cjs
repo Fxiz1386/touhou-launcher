@@ -30,6 +30,12 @@ contextBridge.exposeInMainWorld('danmakuAPI', {
     ipcRenderer.on('update-progress', listener);
     return () => ipcRenderer.removeListener('update-progress', listener);
   },
+  onRepairProgress: (callback) => {
+    if (typeof callback !== 'function') return () => {};
+    const listener = (_event, step) => callback(step);
+    ipcRenderer.on('repair-progress', listener);
+    return () => ipcRenderer.removeListener('repair-progress', listener);
+  },
   isFirstRun: process.env.TOUHOU_FIRST_RUN_EFFECTIVE === '1',
   completeFirstRun: () => ipcRenderer.invoke('first-run-complete'),
 });

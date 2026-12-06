@@ -17,6 +17,7 @@ import type {
   DoctorReport,
   RepairPlan,
   RepairResult,
+  RepairStep,
   RepairActionResultStatus,
 } from '../types/touhou.ts';
 
@@ -54,6 +55,7 @@ export default function SystemDoctorModal({
 
   const [confirming, setConfirming] = useState(false);
   const [repairing, setRepairing] = useState(false);
+  const [repairStep, setRepairStep] = useState<RepairStep | null>(null);
   const repairingRef = useRef(false);
   // Evita preparar el plan más de una vez por apertura en primera ejecución.
   const autoPreparedRef = useRef(false);
@@ -151,6 +153,8 @@ export default function SystemDoctorModal({
     setRepairing(true);
     setRepairError(null);
     setRepairResult(null);
+    setRepairStep(null);
+    const unsubscribe = window.danmakuAPI?.onRepairProgress?.((step) => setRepairStep(step));
     try {
       if (!window.danmakuAPI?.runRepair) {
         setRepairError('El backend nativo no está disponible en este entorno.');
@@ -168,6 +172,8 @@ export default function SystemDoctorModal({
     } catch (err) {
       setRepairError(String(err));
     } finally {
+      unsubscribe?.();
+      setRepairStep(null);
       repairingRef.current = false;
       setRepairing(false);
       // Refrescamos el diagnóstico para reflejar el nuevo estado del sistema.
@@ -508,10 +514,28 @@ export default function SystemDoctorModal({
 
                 {repairing && (
                   <div className="flex items-center gap-3 rounded-xl border border-sky-500/40 bg-sky-950/30 p-4 text-sky-200">
-                    <Loader2 className="h-4 w-4 animate-spin text-sky-400" />
-                    <div>
-                      <p className="font-semibold text-sky-300">Reparación en curso…</p>
-                      <p className="text-[11px] text-sky-200/80">
+                    <Loader2 className="h-4 w-4 shrink-0 animate-spin text-sky-400" />
+                    <div className="min-w-0 flex-1">
+                      <p className="font-semibold text-sky-300">
+                        {repairStep
+                          ? `Paso ${repairStep.index} de ${repairStep.total}: ${repairStep.label}`
+                          : 'Reparación en curso…'}
+                      </p>
+                      {repairStep && (
+                        <div
+                          className="mt-2 h-1.5 w-full overflow-hidden rounded-full bg-neutral-800"
+                          role="progressbar"
+                          aria-valuemin={0}
+                          aria-valuemax={repairStep.total}
+                          aria-valuenow={repairStep.index - 1}
+                        >
+                          <div
+                            className="h-full rounded-full bg-sky-500 transition-all duration-500"
+                            style={{ width: `${((repairStep.index - 1) / repairStep.total) * 100}%` }}
+                          />
+                        </div>
+                      )}
+                      <p className="mt-1.5 text-[11px] text-sky-200/80">
                         Esto puede tardar varios minutos si el gestor de paquetes descarga
                         actualizaciones. La aplicación sigue respondiendo.
                       </p>

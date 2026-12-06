@@ -186,7 +186,7 @@ export interface DoctorReport {
   error?: string;
 }
 
-export type RepairActionKind = 'packages' | 'winetricks' | 'manual';
+export type RepairActionKind = 'packages' | 'wine_prefix' | 'winetricks' | 'manual';
 
 export interface RepairAction {
   id: string;
@@ -215,6 +215,14 @@ export interface RepairActionResult {
   status: RepairActionResultStatus;
   output: string;
   error: string;
+}
+
+/** Paso en curso de `cli repair --apply` (evento `repair-progress`). */
+export interface RepairStep {
+  index: number;
+  total: number;
+  id: string;
+  label: string;
 }
 
 export interface RepairResult {
@@ -298,6 +306,7 @@ export interface DanmakuAPI {
   getDoctor: () => Promise<DoctorReport>;
   getRepairPlan: () => Promise<RepairPlan>;
   runRepair: () => Promise<RepairResult>;
+  onRepairProgress?: (callback: (step: RepairStep) => void) => () => void;
   getUpdateInfo: () => Promise<UpdateInfo>;
   installUpdate: () => Promise<{
     success: boolean;

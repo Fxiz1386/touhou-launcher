@@ -9,6 +9,7 @@ const {
   markFirstRunDone,
 } = require('./first-run.cjs');
 const { parseLaunchOutput, isAllowedLogPath } = require('./launch-result.cjs');
+const { createRepairProgressParser } = require('./repair-progress.cjs');
 
 app.setName('Touhou Project Launcher');
 app.setAppUserModelId('touhou-launcher');
@@ -1025,7 +1026,7 @@ ipcMain.handle('get-repair-plan', async () => {
 const REPAIR_TIMEOUT_MS = 30 * 60 * 1000;
 let repairInFlight = false;
 
-ipcMain.handle('run-repair', async () => {
+ipcMain.handle('run-repair', async (event) => {
   if (repairInFlight) {
     return {
       success: false,
@@ -1042,7 +1043,7 @@ ipcMain.handle('run-repair', async () => {
     };
 
     try {
-      execFile(
+      const child = execFile(
         LAUNCHER_BIN,
         ['cli', 'repair', '--apply'],
         {
@@ -1092,6 +1093,11 @@ ipcMain.handle('run-repair', async () => {
           });
         }
       );
+      // Paso actual de la reparación → barra de progreso del modal.
+      const onStep = createRepairProgressParser((step) => {
+        if (!event.sender.isDestroyed()) event.sender.send('repair-progress', step);
+      });
+      if (child && child.stderr) child.stderr.on('data', onStep);
     } catch (exception) {
       finish({
         success: false,
