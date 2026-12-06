@@ -11,6 +11,7 @@ dist/
 touhou-launcher
 th12-launcher-bin
 TouhouKeymap.dll
+!th12-launcher/assets/TouhouKeymap.dll
 th12.desktop
 touhou.desktop
 
