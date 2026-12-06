@@ -180,6 +180,8 @@ export interface DoctorReport {
   checks: DoctorCheck[];
   d3dx11: DoctorD3dx11;
   th175_ready: boolean;
+  /** Renderizador de los juegos: DXVK (ok) o WineD3D (missing). Ausente en backends viejos. */
+  dxvk?: { status: 'ok' | 'missing'; detail: string };
   missing_required: string[];
   missing_optional: string[];
   all_required_ok: boolean;

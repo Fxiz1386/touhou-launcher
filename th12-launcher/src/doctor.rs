@@ -409,7 +409,17 @@ pub fn diagnose(project_root: &Path) -> Result<Value, String> {
         path: dll_path,
         prefix,
     };
-    Ok(build_report(&distro, &checks, &d3dx11, &effective_root))
+    let dxvk_present = crate::runner::prefix_has_dxvk(&d3dx11.prefix);
+    let mut report = build_report(&distro, &checks, &d3dx11, &effective_root);
+    report["dxvk"] = json!({
+        "status": if dxvk_present { "ok" } else { "missing" },
+        "detail": if dxvk_present {
+            "Los juegos usan DXVK (Vulkan)."
+        } else {
+            "Los juegos usan WineD3D (OpenGL): más lento. «Reparar» instala DXVK de 32 bits."
+        },
+    });
+    Ok(report)
 }
 
 #[cfg(test)]

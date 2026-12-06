@@ -385,6 +385,38 @@ export default function SystemDoctorModal({
                 </p>
               </div>
 
+              {/* DXVK: renderizador de los juegos */}
+              {report.dxvk && (
+                <div
+                  className={`rounded-xl border p-4 space-y-1.5 ${
+                    report.dxvk.status === 'ok'
+                      ? 'border-emerald-500/40 bg-emerald-950/20'
+                      : 'border-amber-500/40 bg-amber-950/20'
+                  }`}
+                >
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div className="flex items-center gap-2 font-semibold text-neutral-100">
+                      <CheckCircle2
+                        className={`h-4 w-4 ${
+                          report.dxvk.status === 'ok' ? 'text-emerald-400' : 'text-amber-400'
+                        }`}
+                      />
+                      <span>DXVK (rendimiento gráfico)</span>
+                    </div>
+                    <span
+                      className={`rounded-md border px-2 py-0.5 text-[10px] font-bold ${
+                        report.dxvk.status === 'ok'
+                          ? 'border-emerald-500/40 bg-emerald-950/40 text-emerald-300'
+                          : 'border-amber-500/40 bg-amber-950/40 text-amber-300'
+                      }`}
+                    >
+                      {report.dxvk.status === 'ok' ? 'Activo' : 'No instalado'}
+                    </span>
+                  </div>
+                  <p className="text-[11px] leading-relaxed text-neutral-300">{report.dxvk.detail}</p>
+                </div>
+              )}
+
               {/* Repair plan */}
               <div className="space-y-3 border-t border-neutral-800 pt-4">
                 <div className="flex items-center justify-between gap-3">

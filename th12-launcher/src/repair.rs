@@ -478,6 +478,42 @@ fn prefix_envs(prefix: &Path) -> Vec<(String, String)> {
     ]
 }
 
+/// Añade «Instalar DXVK» si el d3d9.dll de 32 bits del prefijo es WineD3D.
+/// Las distros solo empaquetan DXVK de 64 bits (Fedora: wine-dxvk), y todos
+/// los Touhou son de 32 bits: sin esto corren con WineD3D/OpenGL, más lento
+/// y sin el limitador de frames de DXVK.
+pub fn add_dxvk_action(plan: &mut RepairPlan, checks: &[Check], dxvk_present: bool) {
+    if dxvk_present {
+        return;
+    }
+    let winetricks_present = check_present(checks, "winetricks");
+    let winetricks_planned = plan
+        .actions
+        .iter()
+        .any(|a| a.kind == ActionKind::Packages && a.packages.iter().any(|p| p == "winetricks"));
+    let action = RepairAction {
+        id: "dxvk".to_string(),
+        label: "Instalar DXVK de 32 bits (rendimiento y fluidez de los juegos)".to_string(),
+        kind: ActionKind::Winetricks,
+        needed: true,
+        available: winetricks_present,
+        requires_root: false,
+        needs_network: true,
+        packages: Vec::new(),
+        command: vec!["winetricks".to_string(), "-q".to_string(), "dxvk".to_string()],
+        note: (!winetricks_present && winetricks_planned).then(|| {
+            "Winetricks se instalará en el paso anterior; esta acción quedará disponible después."
+                .to_string()
+        }),
+    };
+    let at = plan
+        .actions
+        .iter()
+        .position(|a| a.kind == ActionKind::Manual)
+        .unwrap_or(plan.actions.len());
+    plan.actions.insert(at, action);
+}
+
 fn prefix_ready(prefix: &Path) -> bool {
     prefix.join("system.reg").exists()
 }
@@ -527,6 +563,11 @@ pub fn plan(project_root: &Path) -> Result<Value, String> {
         snapshot.is_root,
     );
     add_prefix_action(&mut plan, &snapshot.checks, prefix_ready(&snapshot.prefix));
+    add_dxvk_action(
+        &mut plan,
+        &snapshot.checks,
+        crate::runner::prefix_has_dxvk(&snapshot.prefix),
+    );
     Ok(plan.to_json())
 }
 
@@ -733,8 +774,7 @@ where
                     (
                         "skipped",
                         String::new(),
-                        "Winetricks no está disponible; se omite la instalación de D3DX11."
-                            .to_string(),
+                        "Winetricks no está disponible; se omite este paso.".to_string(),
                     )
                 } else if action.command.is_empty() {
                     (
@@ -819,6 +859,11 @@ pub fn apply(project_root: &Path) -> Result<Value, String> {
         snapshot.is_root,
     );
     add_prefix_action(&mut plan, &snapshot.checks, prefix_ready(&snapshot.prefix));
+    add_dxvk_action(
+        &mut plan,
+        &snapshot.checks,
+        crate::runner::prefix_has_dxvk(&snapshot.prefix),
+    );
     Ok(execute_with(
         &plan,
         &snapshot.prefix,
@@ -1141,6 +1186,29 @@ mod tests {
         assert!(v["hint"].as_str().unwrap().contains("Reintentar"));
         let ok = result_json("d3dx11", "ok", String::new(), String::new());
         assert!(ok.get("reason").is_none());
+    }
+
+    #[test]
+    fn test_dxvk_tras_d3dx11_y_antes_de_manuales() {
+        let checks = vec![
+            check("wine", true),
+            check("winetricks", true),
+            check("cabextract", true),
+            check("retroarch", true),
+            check("np2kai_core", false),
+        ];
+        let mut plan = build_plan(&distro("dnf"), &checks, false, true, false);
+        add_prefix_action(&mut plan, &checks, false);
+        add_dxvk_action(&mut plan, &checks, false);
+        let ids: Vec<&str> = plan.actions.iter().map(|a| a.id.as_str()).collect();
+        assert_eq!(ids, vec!["wine_prefix", "d3dx11", "dxvk", "np2kai"]);
+        let dxvk = &plan.actions[2];
+        assert!(dxvk.available);
+        assert_eq!(dxvk.command, vec!["winetricks", "-q", "dxvk"]);
+
+        let mut ready = build_plan(&distro("dnf"), &checks, true, true, false);
+        add_dxvk_action(&mut ready, &checks, true);
+        assert!(!ready.actions.iter().any(|a| a.id == "dxvk"));
     }
 
     #[test]

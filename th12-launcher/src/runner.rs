@@ -175,8 +175,10 @@ pub fn launch_game(
     );
 
     let is_dx8 = game.era.contains("DirectX 8") || needs_d3d8(&game.id);
-    let has_dxvk = pfx_dir.join("drive_c/windows/syswow64/d3d9.dll").exists()
-        || pfx_dir.join("drive_c/windows/system32/d3d9.dll").exists();
+    // Solo cuenta un d3d9.dll que sea DXVK: el prefijo siempre trae el
+    // builtin de Wine (WineD3D), y darlo por DXVK dejaba todos los juegos en
+    // WineD3D/OpenGL sin el limitador DXVK_FRAME_RATE.
+    let has_dxvk = prefix_has_dxvk(pfx_dir);
 
     let build_cmd = |use_gamescope: bool| -> Command {
         let mut cmd = if use_gamescope {
@@ -551,6 +553,31 @@ pub fn build_wine_dll_overrides(
     parts.join(";")
 }
 
+/// `true` si el DLL es DXVK (y no el builtin de Wine que ocupa el mismo nombre).
+pub fn is_dxvk_dll(path: &Path) -> bool {
+    let Ok(bytes) = std::fs::read(path) else {
+        return false;
+    };
+    let contains = |needle: &[u8]| bytes.windows(needle.len()).any(|w| w == needle);
+    !contains(b"Wine builtin DLL") && contains(b"dxvk")
+}
+
+/// DLL de 32 bits del prefijo: `syswow64` en prefijos de 64 bits/WoW64,
+/// `system32` en prefijos puramente de 32 bits.
+pub fn prefix_dll32_dir(pfx_dir: &Path) -> PathBuf {
+    let syswow64 = pfx_dir.join("drive_c/windows/syswow64");
+    if syswow64.exists() {
+        syswow64
+    } else {
+        pfx_dir.join("drive_c/windows/system32")
+    }
+}
+
+/// Todos los Touhou son de 32 bits: lo que importa es el `d3d9.dll` de 32 bits.
+pub fn prefix_has_dxvk(pfx_dir: &Path) -> bool {
+    is_dxvk_dll(&prefix_dll32_dir(pfx_dir).join("d3d9.dll"))
+}
+
 pub fn ensure_wine_prefix_initialized(pfx_dir: &Path) {
     if !pfx_dir.join("system.reg").exists() {
         let _ = std::fs::create_dir_all(pfx_dir);
@@ -573,32 +600,23 @@ pub fn ensure_wine_prefix_initialized(pfx_dir: &Path) {
             .output();
     }
 
-    // Copiar DLLs de DXVK si están disponibles en el sistema
-    let syswow64 = pfx_dir.join("drive_c/windows/syswow64");
-    let system32 = pfx_dir.join("drive_c/windows/system32");
-    let target_dir = if syswow64.exists() {
-        Some(syswow64)
-    } else if system32.exists() {
-        Some(system32)
-    } else {
-        None
-    };
-
-    if let Some(dest) = target_dir {
-        let dxvk_dirs = [
-            "/usr/share/dxvk/x32",
-            "/usr/lib/dxvk/x32",
-            "/usr/lib64/dxvk/x32",
-        ];
-        for dir in dxvk_dirs {
-            let p = Path::new(dir);
-            if p.exists() {
-                for dll in ["d3d9.dll", "d3d10core.dll", "d3d11.dll", "dxgi.dll"] {
-                    let src = p.join(dll);
-                    let dst = dest.join(dll);
-                    if src.exists() && !dst.exists() {
-                        let _ = std::fs::copy(&src, &dst);
-                    }
+    // DXVK de 32 bits del sistema o del paquete (AppImage/Flatpak exportan
+    // DXVK_PATH). Reemplaza el builtin de Wine, pero nunca otra copia de DXVK.
+    let dest = prefix_dll32_dir(pfx_dir);
+    if dest.exists() {
+        let mut dxvk_dirs: Vec<PathBuf> = Vec::new();
+        if let Ok(p) = env::var("DXVK_PATH") {
+            dxvk_dirs.push(PathBuf::from(p).join("x32"));
+        }
+        for dir in ["/usr/share/dxvk/x32", "/usr/lib/dxvk/x32", "/usr/lib64/dxvk/x32"] {
+            dxvk_dirs.push(PathBuf::from(dir));
+        }
+        if let Some(src_dir) = dxvk_dirs.iter().find(|d| is_dxvk_dll(&d.join("d3d9.dll"))) {
+            for dll in ["d3d9.dll", "d3d10core.dll", "d3d11.dll", "dxgi.dll"] {
+                let src = src_dir.join(dll);
+                let dst = dest.join(dll);
+                if src.exists() && !is_dxvk_dll(&dst) {
+                    let _ = std::fs::copy(&src, &dst);
                 }
             }
         }
@@ -608,6 +626,26 @@ pub fn ensure_wine_prefix_initialized(pfx_dir: &Path) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn test_detecta_dxvk_real_y_no_el_builtin_de_wine() {
+        let dir = std::env::temp_dir().join(format!("dxvk-detect-{}", std::process::id()));
+        let wow = dir.join("drive_c/windows/syswow64");
+        std::fs::create_dir_all(&wow).unwrap();
+        std::fs::create_dir_all(dir.join("drive_c/windows/system32")).unwrap();
+
+        std::fs::write(wow.join("d3d9.dll"), b"MZ...Wine builtin DLL...d3d9").unwrap();
+        assert!(!prefix_has_dxvk(&dir), "el builtin de Wine no es DXVK");
+
+        std::fs::write(wow.join("d3d9.dll"), b"MZ...dxvk-d3d9 v3.2...").unwrap();
+        assert!(prefix_has_dxvk(&dir));
+
+        // Un DXVK de 64 bits en system32 no cuenta: los juegos son de 32 bits.
+        std::fs::write(wow.join("d3d9.dll"), b"MZ...Wine builtin DLL...").unwrap();
+        std::fs::write(dir.join("drive_c/windows/system32/d3d9.dll"), b"dxvk").unwrap();
+        assert!(!prefix_has_dxvk(&dir));
+        let _ = std::fs::remove_dir_all(&dir);
+    }
 
     #[test]
     fn test_cierre_inmediato_umbral() {
