@@ -7,6 +7,7 @@ import { useState, useEffect, useMemo, useCallback, useRef } from 'react';
 import { Download, ExternalLink } from 'lucide-react';
 import Navbar from './components/Navbar.tsx';
 import UpdateBanner from './components/UpdateBanner.tsx';
+import LaunchErrorBanner from './components/LaunchErrorBanner.tsx';
 import DanmakuCanvas, { type DanmakuMode } from './components/DanmakuCanvas.tsx';
 import LibraryToolbar from './components/LibraryToolbar.tsx';
 import GameGridView from './components/GameGridView.tsx';
@@ -21,7 +22,7 @@ import ThemeSelectorModal from './components/ThemeSelectorModal.tsx';
 import SystemDoctorModal from './components/SystemDoctorModal.tsx';
 import { useGamepad } from './hooks/useGamepad.ts';
 import { INITIAL_TOUHOU_GAMES } from './data/touhouDatabase.ts';
-import type { TouhouGame, TouhouEra, GameDifficulty, RustIpcLog } from './types/touhou.ts';
+import type { TouhouGame, TouhouEra, GameDifficulty, RustIpcLog, LaunchFailure } from './types/touhou.ts';
 import {
   filterGames,
   sortGames,
@@ -88,6 +89,7 @@ export default function App() {
   // Process execution state
   const [runningGameId, setRunningGameId] = useState<string | null>(null);
   const [runningSeconds, setRunningSeconds] = useState(0);
+  const [launchFailure, setLaunchFailure] = useState<LaunchFailure | null>(null);
 
   // Danmaku ambient canvas mode
   const [danmakuMode, setDanmakuMode] = useState<DanmakuMode>('sakura');
@@ -315,6 +317,7 @@ export default function App() {
       return;
     }
 
+    setLaunchFailure(null);
     setRunningGameId(game.id);
     setRunningSeconds(0);
 
@@ -329,9 +332,18 @@ export default function App() {
           displayMode,
           language,
         });
-        addIpcLog('launch_game', { gameId: game.id }, res);
+        addIpcLog('launch_game', { gameId: game.id }, { ...res });
+        if (!res.success) {
+          setLaunchFailure({
+            gameTitle: `${game.code} ${game.titleRomaji}`,
+            error: res.error ?? 'El juego no pudo iniciarse.',
+            logPath: res.logPath ?? null,
+            logTail: res.logTail ?? '',
+          });
+        }
       } catch (err) {
         addIpcLog('launch_game', { gameId: game.id }, { error: String(err) });
+        setLaunchFailure({ gameTitle: `${game.code} ${game.titleRomaji}`, error: String(err), logPath: null, logTail: '' });
       } finally {
         setRunningGameId(null);
         await refreshGamesStatus();
@@ -493,6 +505,17 @@ export default function App() {
       />
 
       <UpdateBanner />
+
+      {launchFailure && (
+        <LaunchErrorBanner
+          failure={launchFailure}
+          onDismiss={() => setLaunchFailure(null)}
+          onOpenSystemDoctor={() => {
+            setLaunchFailure(null);
+            setIsSystemDoctorOpen(true);
+          }}
+        />
+      )}
 
       {/* Onboarding Moriya Shrine Banner if no games installed */}
       {installedCount === 0 && (

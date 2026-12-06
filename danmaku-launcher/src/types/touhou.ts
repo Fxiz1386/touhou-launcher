@@ -245,9 +245,27 @@ export interface UpdateProgress {
   error?: string;
 }
 
+/** Resultado de `launch-game` (ver electron/launch-result.cjs). */
+export interface LaunchResult {
+  success: boolean;
+  output?: string;
+  error?: string;
+  logPath?: string | null;
+  logTail?: string;
+}
+
+/** Fallo de lanzamiento que la GUI muestra en LaunchErrorBanner. */
+export interface LaunchFailure {
+  gameTitle: string;
+  error: string;
+  logPath: string | null;
+  logTail: string;
+}
+
 export interface DanmakuAPI {
   getGamesStatus: () => Promise<BackendGameStatus[]>;
-  launchGame: (payload: { gameId: string; displayMode?: string; language?: string }) => Promise<{ success: boolean; output?: string; error?: string }>;
+  launchGame: (payload: { gameId: string; displayMode?: string; language?: string }) => Promise<LaunchResult>;
+  openLaunchLog?: (logPath: string) => Promise<{ success: boolean; error?: string }>;
   saveConfig: (payload: {
     gameId: string;
     color32?: boolean;

@@ -1,0 +1,42 @@
+'use strict';
+
+const test = require('node:test');
+const assert = require('node:assert');
+const { parseLaunchOutput, isAllowedLogPath } = require('./launch-result.cjs');
+
+test('éxito: toma la última línea JSON', () => {
+  const r = parseLaunchOutput('ruido\n{"success":true,"session_seconds":42}\n');
+  assert.strictEqual(r.success, true);
+  assert.strictEqual(r.session.session_seconds, 42);
+});
+
+test('fallo: expone error, log y cola', () => {
+  const r = parseLaunchOutput(
+    '{"success":false,"error":"th10 se cerró","log_path":"/d/logs/th10.log","log_tail":"err:module"}'
+  );
+  assert.deepStrictEqual(r, {
+    success: false,
+    error: 'th10 se cerró',
+    logPath: '/d/logs/th10.log',
+    logTail: 'err:module',
+  });
+});
+
+test('sin JSON: fallo con el final de stderr', () => {
+  const r = parseLaunchOutput('', 'a\nb\nwine: could not load ntdll.so');
+  assert.strictEqual(r.success, false);
+  assert.match(r.error, /ntdll\.so/);
+});
+
+test('sin nada: mensaje genérico', () => {
+  assert.match(parseLaunchOutput('', '').error, /no devolvió resultado/);
+});
+
+test('solo se permiten logs dentro de <proyecto>/logs', () => {
+  assert.ok(isAllowedLogPath('/p', '/p/logs/th10.log'));
+  assert.ok(!isAllowedLogPath('/p', '/p/logs/../launcher_settings.json'));
+  assert.ok(!isAllowedLogPath('/p', '/etc/passwd'));
+  assert.ok(!isAllowedLogPath('/p', '/p/logs/x.sh'));
+  assert.ok(!isAllowedLogPath('/p', '/p/logsx/th10.log'));
+  assert.ok(!isAllowedLogPath('/p', null));
+});

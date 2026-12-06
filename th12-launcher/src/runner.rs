@@ -50,7 +50,12 @@ pub fn launch_game(
 ) -> Result<u64, String> {
     // 0. Desviar entregas PC-98 (TH01-TH05 o .hdi) a RetroArch + np2kai antes de tocar Wine/THCrap
     if crate::core::pc98::is_pc98_game(game.id, game_dir) {
-        return crate::core::pc98::launch_pc98_game(game, game_dir, config);
+        return crate::core::pc98::launch_pc98_game(
+            game,
+            game_dir,
+            config,
+            &launch_log_path(pfx_dir, game.id),
+        );
     }
 
     // 1. Ensure the prefix exists first: TH13+ read their config from
@@ -153,7 +158,6 @@ pub fn launch_game(
     // avoiding the GNOME top bar and desktop wallpaper while retaining sharp FSR or integer scaling.
     let is_fullscreen = config.display_mode == "fullscreen_fsr" || config.display_mode == "fullscreen_int";
     let gamescope_opt = find_gamescope_bin();
-    let has_gamescope = gamescope_opt.is_some();
     let wine_path = find_wine_bin();
     let wineserver_path = find_wineserver_bin();
     let wine_str = wine_path.to_string_lossy().to_string();
@@ -163,76 +167,103 @@ pub fn launch_game(
 
     let (game_w, game_h) = gamescope_resolution(&game.id);
 
+    // Conserva el código de salida de Wine (`wait $PID`) para el diagnóstico.
     let runner_script = format!(
-        r#""{wine}" "$@" & PID=$!; sleep 1.2; while kill -0 $PID 2>/dev/null || pidof -q "東方紅魔郷.exe" "vpatch.exe" "th06.exe" "th06e.exe" "th075.exe" "th105.exe" "th123.exe" "th135.exe" "th145.exe" "th155.exe" "th175.exe" "th12.exe" "th12 (thpatch-en).exe" "th07.exe" "th08.exe" "th09.exe" "th095.exe" "th10.exe" "th11.exe" "th125.exe" "th128.exe" "th13.exe" "th14.exe" "th143.exe" "th15.exe" "th16.exe" "th165.exe" "th17.exe" "th18.exe" "th185.exe" "th19.exe" "th20.exe" "custom.exe"; do sleep 0.5; done; "{wineserver}" -w 2>/dev/null || true; "{wineserver}" -k 2>/dev/null || true"#,
+        r#""{wine}" "$@" & PID=$!; sleep 1.2; while kill -0 $PID 2>/dev/null || pidof -q "東方紅魔郷.exe" "vpatch.exe" "th06.exe" "th06e.exe" "th075.exe" "th105.exe" "th123.exe" "th135.exe" "th145.exe" "th155.exe" "th175.exe" "th12.exe" "th12 (thpatch-en).exe" "th07.exe" "th08.exe" "th09.exe" "th095.exe" "th10.exe" "th11.exe" "th125.exe" "th128.exe" "th13.exe" "th14.exe" "th143.exe" "th15.exe" "th16.exe" "th165.exe" "th17.exe" "th18.exe" "th185.exe" "th19.exe" "th20.exe" "custom.exe"; do sleep 0.5; done; wait $PID 2>/dev/null; RC=$?; "{wineserver}" -w 2>/dev/null || true; "{wineserver}" -k 2>/dev/null || true; exit $RC"#,
         wine = wine_str,
         wineserver = wineserver_str
     );
-
-    let mut cmd = if is_fullscreen && has_gamescope && mode != "config" {
-        let mut gs = Command::new(gamescope_opt.unwrap());
-        gs.arg("-w")
-            .arg(game_w.to_string())
-            .arg("-h")
-            .arg(game_h.to_string())
-            .arg("-W")
-            .arg(screen_w.to_string())
-            .arg("-H")
-            .arg(screen_h.to_string())
-            .arg("-f")
-            .arg("--force-windows-fullscreen");
-
-        if config.display_mode == "fullscreen_int" {
-            gs.arg("-S").arg("integer").arg("-F").arg("nearest");
-        } else {
-            gs.arg("-S").arg("fit").arg("-F").arg("fsr");
-        }
-
-        gs.arg("--")
-            .arg("bash")
-            .arg("-c")
-            .arg(&runner_script)
-            .arg("_");
-
-        for arg in wine_args {
-            gs.arg(arg);
-        }
-        gs
-    } else {
-        let mut b = Command::new("bash");
-        b.arg("-c")
-            .arg(&runner_script)
-            .arg("_");
-        for arg in wine_args {
-            b.arg(arg);
-        }
-        b
-    };
-
-    cmd.current_dir(game_dir)
-        .env("WINEPREFIX", pfx_dir)
-        .env("WINEDEBUG", "-all")
-        .env("WINEFSYNC", "1")
-        .env("WINEESYNC", "1")
-        .env("PULSE_LATENCY_MSEC", "30");
 
     let is_dx8 = game.era.contains("DirectX 8") || needs_d3d8(&game.id);
     let has_dxvk = pfx_dir.join("drive_c/windows/syswow64/d3d9.dll").exists()
         || pfx_dir.join("drive_c/windows/system32/d3d9.dll").exists();
 
-    cmd.env(
-        "WINEDLLOVERRIDES",
-        build_wine_dll_overrides(is_dx8, has_dxvk, input_shim),
-    );
-    if is_dx8 || has_dxvk {
-        cmd.env("DXVK_FRAME_RATE", "60");
-    }
+    let build_cmd = |use_gamescope: bool| -> Command {
+        let mut cmd = if use_gamescope {
+            let mut gs = Command::new(gamescope_opt.as_ref().expect("gamescope resuelto"));
+            gs.arg("-w")
+                .arg(game_w.to_string())
+                .arg("-h")
+                .arg(game_h.to_string())
+                .arg("-W")
+                .arg(screen_w.to_string())
+                .arg("-H")
+                .arg(screen_h.to_string())
+                .arg("-f")
+                .arg("--force-windows-fullscreen");
 
-    let start_time = std::time::Instant::now();
-    let mut child = cmd.spawn().map_err(|e| format!("Error ejecutando juego: {}", e))?;
-    let _ = child.wait();
-    let elapsed = start_time.elapsed().as_secs();
-    Ok(elapsed)
+            if config.display_mode == "fullscreen_int" {
+                gs.arg("-S").arg("integer").arg("-F").arg("nearest");
+            } else {
+                gs.arg("-S").arg("fit").arg("-F").arg("fsr");
+            }
+
+            gs.arg("--").arg("bash").arg("-c").arg(&runner_script).arg("_");
+            gs
+        } else {
+            let mut b = Command::new("bash");
+            b.arg("-c").arg(&runner_script).arg("_");
+            b
+        };
+        cmd.args(&wine_args);
+
+        cmd.current_dir(game_dir)
+            .env("WINEPREFIX", pfx_dir)
+            // Solo errores (err:): sin el ruido de fixme/trace, pero con lo
+            // que explica un cierre (DLL faltante, excepción, audio).
+            .env("WINEDEBUG", "-all,err+all")
+            .env("WINEFSYNC", "1")
+            .env("WINEESYNC", "1")
+            .env("PULSE_LATENCY_MSEC", "30");
+        cmd.env(
+            "WINEDLLOVERRIDES",
+            build_wine_dll_overrides(is_dx8, has_dxvk, input_shim),
+        );
+        if is_dx8 || has_dxvk {
+            cmd.env("DXVK_FRAME_RATE", "60");
+        }
+        cmd
+    };
+
+    // 3. Fullscreen va dentro de Gamescope (pantalla completa real sin la
+    // barra de GNOME). Si Gamescope no puede arrancar en este equipo (GPU,
+    // sesión, permisos), el juego se cae al instante: se reintenta una vez
+    // sin Gamescope antes de dar el error.
+    let mut use_gamescope = is_fullscreen && gamescope_opt.is_some() && mode != "config";
+    let log_path = launch_log_path(pfx_dir, game.id);
+    let mut log = LaunchLog::create(&log_path, game.id, mode, &config.display_mode);
+
+    loop {
+        log.note(&format!(
+            "Lanzando {} (gamescope: {})",
+            wine_args.join(" "),
+            if use_gamescope { "sí" } else { "no" }
+        ));
+        let mut cmd = build_cmd(use_gamescope);
+        log.attach(&mut cmd);
+
+        let start_time = std::time::Instant::now();
+        let mut child = cmd.spawn().map_err(|e| format!("Error ejecutando juego: {}", e))?;
+        let status = child.wait().ok();
+        let elapsed = start_time.elapsed().as_secs();
+        let code = status.and_then(|s| s.code());
+        log.note(&format!(
+            "Terminó tras {} s (código {})",
+            elapsed,
+            code.map(|c| c.to_string()).unwrap_or_else(|| "señal".to_string())
+        ));
+
+        // El configurador (custom.exe) se cierra rápido a propósito.
+        if mode == "config" || !is_early_exit(elapsed) {
+            return Ok(elapsed);
+        }
+        if use_gamescope {
+            log.note("Cierre inmediato bajo Gamescope; se reintenta sin Gamescope.");
+            use_gamescope = false;
+            continue;
+        }
+        return Err(early_exit_message(game.title, elapsed, code, &log_path));
+    }
 }
 
 /// Nested Gamescope resolution. The game itself is configured to true
@@ -240,6 +271,82 @@ pub fn launch_game(
 /// TH10-TH12/TH20 use the 640x480 mode 0, TH13-TH19 use the desktop-sized
 /// 1280x960 mode, and the widescreen fighting spin-offs use 1280x720.
 /// Gamescope then scales this surface to the monitor (FSR or integer).
+/// Un juego que se cierra antes de esto no llegó a jugarse: se trata como
+/// fallo de arranque (Wine roto, DLL faltante, Gamescope incompatible…).
+pub const EARLY_EXIT_SECS: u64 = 5;
+
+pub fn is_early_exit(elapsed_secs: u64) -> bool {
+    elapsed_secs < EARLY_EXIT_SECS
+}
+
+/// `<raíz>/logs/<juego>.log`, junto a `pfx/` (la raíz de datos del launcher).
+pub fn launch_log_path(pfx_dir: &Path, game_id: &str) -> PathBuf {
+    pfx_dir
+        .parent()
+        .unwrap_or_else(|| Path::new("."))
+        .join("logs")
+        .join(format!("{}.log", game_id))
+}
+
+/// Últimas `n` líneas no vacías del log, para mostrarlas en la GUI.
+pub fn log_tail(path: &Path, n: usize) -> String {
+    let content = std::fs::read_to_string(path).unwrap_or_default();
+    let lines: Vec<&str> = content.lines().filter(|l| !l.trim().is_empty()).collect();
+    lines[lines.len().saturating_sub(n)..].join("\n")
+}
+
+pub fn early_exit_message(title: &str, elapsed: u64, code: Option<i32>, log_path: &Path) -> String {
+    let code_txt = match code {
+        Some(c) => format!(" (código {})", c),
+        None => String::new(),
+    };
+    format!(
+        "{} se cerró a los {} s de abrirse{}. Revisa el diagnóstico del sistema («Sistema») o el log: {}",
+        title,
+        elapsed,
+        code_txt,
+        log_path.display()
+    )
+}
+
+/// Log por juego: se trunca en cada lanzamiento y recibe stdout/stderr del
+/// proceso. Si no se puede crear, el lanzamiento sigue sin log.
+pub struct LaunchLog {
+    file: Option<std::fs::File>,
+}
+
+impl LaunchLog {
+    pub fn create(path: &Path, game_id: &str, mode: &str, display: &str) -> Self {
+        if let Some(parent) = path.parent() {
+            let _ = std::fs::create_dir_all(parent);
+        }
+        let file = std::fs::File::create(path).ok();
+        let mut log = LaunchLog { file };
+        log.note(&format!(
+            "Lanzamiento de {} (modo {}, pantalla {})",
+            game_id,
+            mode,
+            display
+        ));
+        log
+    }
+
+    pub fn note(&mut self, msg: &str) {
+        use std::io::Write;
+        if let Some(f) = self.file.as_mut() {
+            let _ = writeln!(f, "[launcher] {}", msg);
+        }
+    }
+
+    pub fn attach(&self, cmd: &mut Command) {
+        if let Some(f) = self.file.as_ref() {
+            if let (Ok(out), Ok(err)) = (f.try_clone(), f.try_clone()) {
+                cmd.stdout(out).stderr(err);
+            }
+        }
+    }
+}
+
 pub fn gamescope_resolution(game_id: &str) -> (u32, u32) {
     match game_id {
         // PC-98 (TH01-TH05) and classic Windows titles (TH06-TH09.5,
@@ -501,6 +608,52 @@ pub fn ensure_wine_prefix_initialized(pfx_dir: &Path) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn test_cierre_inmediato_umbral() {
+        assert!(is_early_exit(0));
+        assert!(is_early_exit(EARLY_EXIT_SECS - 1));
+        assert!(!is_early_exit(EARLY_EXIT_SECS));
+    }
+
+    #[test]
+    fn test_log_por_juego_junto_al_prefijo() {
+        assert_eq!(
+            launch_log_path(Path::new("/datos/touhou/pfx"), "th10"),
+            PathBuf::from("/datos/touhou/logs/th10.log")
+        );
+    }
+
+    #[test]
+    fn test_launch_log_captura_salida_y_cola() {
+        let dir = std::env::temp_dir().join(format!("launchlog-{}", std::process::id()));
+        let path = dir.join("logs/th99.log");
+        let mut log = LaunchLog::create(&path, "th99", "en", "window_960");
+        let mut cmd = Command::new("sh");
+        cmd.arg("-c").arg("echo salida; echo err:module:falta >&2");
+        log.attach(&mut cmd);
+        cmd.status().unwrap();
+        log.note("fin");
+
+        let content = std::fs::read_to_string(&path).unwrap();
+        assert!(content.contains("Lanzamiento de th99"));
+        assert!(content.contains("salida"));
+        assert!(content.contains("err:module:falta"));
+        assert_eq!(log_tail(&path, 2), "err:module:falta\n[launcher] fin");
+
+        // Cada lanzamiento empieza un log limpio.
+        LaunchLog::create(&path, "th99", "en", "window_960");
+        assert!(!std::fs::read_to_string(&path).unwrap().contains("salida"));
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn test_mensaje_de_cierre_inmediato() {
+        let msg = early_exit_message("Touhou 10", 1, Some(53), Path::new("/x/logs/th10.log"));
+        assert!(msg.contains("Touhou 10 se cerró a los 1 s"));
+        assert!(msg.contains("código 53"));
+        assert!(msg.contains("/x/logs/th10.log"));
+    }
 
     #[test]
     fn test_binary_loads_distingue_binario_roto() {

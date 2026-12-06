@@ -273,7 +273,8 @@ fn run_cli(args: &[String]) -> Result<(), slint::PlatformError> {
                     settings.set_config(cfg.clone());
                     let _ = settings.save(&settings_path);
 
-                    println!("Launching {} in mode {} ({})", def.title, mode, lang);
+                    // stderr: stdout queda reservado al JSON final que lee la GUI.
+                    eprintln!("Launching {} in mode {} ({})", def.title, mode, lang);
                     match runner::launch_game(def, &dir, &pfx_dir, lang, &cfg) {
                         Ok(elapsed) => {
                             let (file_score, file_playtime) = score::scan_game_score_and_playtime(def, &dir, &pfx_dir);
@@ -302,14 +303,15 @@ fn run_cli(args: &[String]) -> Result<(), slint::PlatformError> {
                             }));
                         }
                         Err(e) => {
-                            eprintln!("Launch error: {}", e);
+                            let log_path = runner::launch_log_path(&pfx_dir, game_id);
+                            launch_failure(&e, Some(&log_path));
                         }
                     }
                 } else {
-                    eprintln!("Game {} is not installed", game_id);
+                    launch_failure(&format!("{} no está instalado.", def.title), None);
                 }
             } else {
-                eprintln!("Unknown game {}", game_id);
+                launch_failure(&format!("Juego desconocido: {}", game_id), None);
             }
         }
         "install" => {
@@ -574,6 +576,22 @@ fn run_cli(args: &[String]) -> Result<(), slint::PlatformError> {
         }
     }
     Ok(())
+}
+
+/// Fallo de `cli launch`: JSON en stdout (lo lee la GUI) y código 1.
+fn launch_failure(error: &str, log_path: Option<&Path>) -> ! {
+    eprintln!("Launch error: {}", error);
+    let log_tail = log_path.map(|p| runner::log_tail(p, 15)).unwrap_or_default();
+    println!(
+        "{}",
+        serde_json::json!({
+            "success": false,
+            "error": error,
+            "log_path": log_path.map(|p| p.display().to_string()),
+            "log_tail": log_tail,
+        })
+    );
+    std::process::exit(1);
 }
 
 fn main() -> Result<(), slint::PlatformError> {

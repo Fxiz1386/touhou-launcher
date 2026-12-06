@@ -243,6 +243,7 @@ pub fn launch_pc98_game(
     game: &GameDef,
     game_dir: &Path,
     config: &GameConfig,
+    log_path: &Path,
 ) -> Result<u64, String> {
     let hdi_path = find_hdi_file(game_dir).ok_or_else(|| {
         format!(
@@ -274,58 +275,90 @@ pub fn launch_pc98_game(
     // incompatibles de esas rutas, así que se limpia solo para su proceso:
     // en modo directo con env_remove y, bajo Gamescope, con `env -u` para no
     // alterar el entorno de Gamescope (que puede necesitar el bundle).
-    let mut cmd = if is_fullscreen && gamescope_opt.is_some() {
-        let (screen_w, screen_h) = detect_screen_resolution();
-        let mut gs = Command::new(gamescope_opt.unwrap());
-        gs.arg("-w")
-            .arg("640")
-            .arg("-h")
-            .arg("400")
-            .arg("-W")
-            .arg(screen_w.to_string())
-            .arg("-H")
-            .arg(screen_h.to_string())
-            .arg("-f")
-            .arg("--force-windows-fullscreen");
+    let build_cmd = |use_gamescope: bool| -> Command {
+        let mut cmd = if use_gamescope {
+            let (screen_w, screen_h) = detect_screen_resolution();
+            let mut gs = Command::new(gamescope_opt.as_ref().expect("gamescope resuelto"));
+            gs.arg("-w")
+                .arg("640")
+                .arg("-h")
+                .arg("400")
+                .arg("-W")
+                .arg(screen_w.to_string())
+                .arg("-H")
+                .arg(screen_h.to_string())
+                .arg("-f")
+                .arg("--force-windows-fullscreen");
 
-        if config.display_mode == "fullscreen_int" {
-            gs.arg("-S").arg("integer").arg("-F").arg("nearest");
+            if config.display_mode == "fullscreen_int" {
+                gs.arg("-S").arg("integer").arg("-F").arg("nearest");
+            } else {
+                gs.arg("-S").arg("fit").arg("-F").arg("fsr");
+            }
+
+            gs.arg("--")
+                .arg("env")
+                .arg("-u")
+                .arg("LD_LIBRARY_PATH")
+                .arg(&retroarch_bin)
+                .arg("-f")
+                .arg("-L")
+                .arg(&core_path)
+                .arg("--config")
+                .arg(&cfg_path)
+                .arg(&hdi_path);
+            gs
         } else {
-            gs.arg("-S").arg("fit").arg("-F").arg("fsr");
-        }
-
-        gs.arg("--")
-            .arg("env")
-            .arg("-u")
-            .arg("LD_LIBRARY_PATH")
-            .arg(&retroarch_bin)
-            .arg("-f")
-            .arg("-L")
-            .arg(&core_path)
-            .arg("--config")
-            .arg(&cfg_path)
-            .arg(&hdi_path);
-        gs
-    } else {
-        let mut ra = Command::new(&retroarch_bin);
-        ra.env_remove("LD_LIBRARY_PATH")
-            .arg("-f")
-            .arg("-L")
-            .arg(&core_path)
-            .arg("--config")
-            .arg(&cfg_path)
-            .arg(&hdi_path);
-        ra
+            let mut ra = Command::new(&retroarch_bin);
+            ra.env_remove("LD_LIBRARY_PATH")
+                .arg("-f")
+                .arg("-L")
+                .arg(&core_path)
+                .arg("--config")
+                .arg(&cfg_path)
+                .arg(&hdi_path);
+            ra
+        };
+        cmd.current_dir(game_dir);
+        cmd
     };
 
-    cmd.current_dir(game_dir);
+    // Igual que en Wine: log por juego y, si RetroArch se cierra al instante
+    // bajo Gamescope, un reintento sin él antes de reportar el error.
+    let mut use_gamescope = is_fullscreen && gamescope_opt.is_some();
+    let mut log = crate::runner::LaunchLog::create(log_path, game.id, "pc98", &config.display_mode);
+    loop {
+        log.note(&format!(
+            "Lanzando RetroArch {} con {} (gamescope: {})",
+            retroarch_bin.display(),
+            hdi_path.display(),
+            if use_gamescope { "sí" } else { "no" }
+        ));
+        let mut cmd = build_cmd(use_gamescope);
+        log.attach(&mut cmd);
 
-    let start_time = std::time::Instant::now();
-    let mut child = cmd
-        .spawn()
-        .map_err(|e| format!("Error ejecutando RetroArch (PC-98): {}", e))?;
-    let _ = child.wait();
-    Ok(start_time.elapsed().as_secs())
+        let start_time = std::time::Instant::now();
+        let mut child = cmd
+            .spawn()
+            .map_err(|e| format!("Error ejecutando RetroArch (PC-98): {}", e))?;
+        let code = child.wait().ok().and_then(|s| s.code());
+        let elapsed = start_time.elapsed().as_secs();
+        log.note(&format!(
+            "Terminó tras {} s (código {})",
+            elapsed,
+            code.map(|c| c.to_string()).unwrap_or_else(|| "señal".to_string())
+        ));
+
+        if !crate::runner::is_early_exit(elapsed) {
+            return Ok(elapsed);
+        }
+        if use_gamescope {
+            log.note("Cierre inmediato bajo Gamescope; se reintenta sin Gamescope.");
+            use_gamescope = false;
+            continue;
+        }
+        return Err(crate::runner::early_exit_message(game.title, elapsed, code, log_path));
+    }
 }
 
 #[cfg(test)]

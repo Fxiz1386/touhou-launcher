@@ -8,6 +8,7 @@ const {
   firstRunMarkerPath,
   markFirstRunDone,
 } = require('./first-run.cjs');
+const { parseLaunchOutput, isAllowedLogPath } = require('./launch-result.cjs');
 
 app.setName('Touhou Project Launcher');
 app.setAppUserModelId('touhou-launcher');
@@ -725,12 +726,22 @@ ipcMain.handle('launch-game', async (_event, payload) => {
     if (language === 'en_US' || language === 'en') backendLang = 'en';
     if (language === 'ja_JP' || language === 'ja') backendLang = 'ja';
 
-    const { stdout } = await runCli(['launch', gameId, backendMode, backendLang]);
-    return { success: true, output: stdout };
+    const { stdout, stderr } = await runCli(['launch', gameId, backendMode, backendLang]);
+    const result = parseLaunchOutput(stdout, stderr);
+    if (!result.success) console.error('launch-game falló:', result.error);
+    return result;
   } catch (err) {
     console.error('launch-game error:', err);
-    return { success: false, error: String(err) };
+    return { success: false, error: String(err), logPath: null, logTail: '' };
   }
+});
+
+ipcMain.handle('open-launch-log', async (_event, logPath) => {
+  if (!isAllowedLogPath(PROJECT_DIR, logPath) || !fs.existsSync(logPath)) {
+    return { success: false, error: 'Log no disponible' };
+  }
+  const error = await shell.openPath(logPath);
+  return error ? { success: false, error } : { success: true };
 });
 
 ipcMain.handle('save-config', async (_event, payload) => {

@@ -1,0 +1,51 @@
+'use strict';
+
+const path = require('path');
+
+/**
+ * Interpreta la salida de `touhou-launcher cli launch`. El backend imprime
+ * una línea JSON final (éxito o fallo); cualquier otra línea se ignora.
+ * Sin JSON reconocible se trata como fallo con el texto disponible.
+ */
+function parseLaunchOutput(stdout, stderr = '') {
+  const lines = String(stdout || '')
+    .split('\n')
+    .map((l) => l.trim())
+    .filter(Boolean);
+
+  for (let i = lines.length - 1; i >= 0; i -= 1) {
+    if (!lines[i].startsWith('{')) continue;
+    try {
+      const data = JSON.parse(lines[i]);
+      if (data && typeof data.success === 'boolean') {
+        if (data.success) return { success: true, output: lines[i], session: data };
+        return {
+          success: false,
+          error: String(data.error || 'El juego no pudo iniciarse.'),
+          logPath: typeof data.log_path === 'string' ? data.log_path : null,
+          logTail: typeof data.log_tail === 'string' ? data.log_tail : '',
+        };
+      }
+    } catch {
+      // línea que no es JSON: se sigue buscando
+    }
+  }
+
+  const detail = String(stderr || '').trim().split('\n').slice(-5).join('\n');
+  return {
+    success: false,
+    error: detail || 'El backend no devolvió resultado al lanzar el juego.',
+    logPath: null,
+    logTail: '',
+  };
+}
+
+/** Solo se abren logs dentro de `<proyecto>/logs/` y con extensión .log. */
+function isAllowedLogPath(projectDir, candidate) {
+  if (!projectDir || typeof candidate !== 'string' || !candidate) return false;
+  const logsDir = path.resolve(projectDir, 'logs');
+  const resolved = path.resolve(candidate);
+  return resolved.startsWith(logsDir + path.sep) && resolved.endsWith('.log');
+}
+
+module.exports = { parseLaunchOutput, isAllowedLogPath };
