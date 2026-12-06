@@ -92,8 +92,7 @@ REPORT="logs/qa-$(date +%Y%m%d-%H%M).md"
 {
     echo "# Sesión QA $(date '+%Y-%m-%d %H:%M')"
     echo
-    # Ojo: el backend sin `cli` abre la GUI Slint de respaldo; nunca se le
-    # llama aquí sin `cli`. La versión se toma del commit actual.
+    # La versión se toma del commit actual (el backend no tiene --version).
     echo "Modo \`$MODE\`, idioma \`$LANG_CODE\`, commit \`$(git rev-parse --short HEAD 2>/dev/null || echo '?')\`."
     echo
     echo "| ID | Veredicto | Render | Saltos (recreaciones) | Buffer | Nota |"

@@ -10,6 +10,9 @@ pub struct GameDef {
     pub signatures: &'static [&'static str],
     pub main_exes: &'static [&'static str],
     pub custom_exe: &'static str,
+    /// Texto del catálogo. Lo mostraba la antigua GUI Slint; la GUI actual
+    /// tiene sus propias descripciones. Se conserva como dato del catálogo.
+    #[allow(dead_code)]
     pub description: &'static str,
 }
 

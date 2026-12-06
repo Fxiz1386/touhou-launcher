@@ -155,10 +155,5 @@ if [ -n "${ELECTRON_BIN}" ] && [ -x "${ELECTRON_BIN}" ]; then
         "${APP_DIR}" "$@"
 fi
 
-# Fallback al launcher nativo Slint si Electron no se encuentra
-if [ -x "${TOUHOU_LAUNCHER_BIN}" ]; then
-    exec "${TOUHOU_LAUNCHER_BIN}" "$@"
-fi
-
 echo "Error: No se pudo encontrar un punto de entrada ejecutable válido en el paquete AppImage." >&2
 exit 1

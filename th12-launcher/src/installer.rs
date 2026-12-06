@@ -1727,29 +1727,6 @@ pub fn dir_size(path: &Path) -> u64 {
     total
 }
 
-pub fn format_size(bytes: u64) -> String {
-    if bytes >= 1024 * 1024 * 1024 {
-        format!("{:.1} GB", bytes as f64 / (1024.0 * 1024.0 * 1024.0))
-    } else if bytes >= 1024 * 1024 {
-        format!("{:.0} MB", bytes as f64 / (1024.0 * 1024.0))
-    } else if bytes >= 1024 {
-        format!("{:.0} KB", bytes as f64 / 1024.0)
-    } else {
-        format!("{} B", bytes)
-    }
-}
-
-pub fn get_game_dir_size(game: &GameDef, games_dir: &Path) -> (u64, String) {
-    let status = crate::models::GameStatus::check(game, games_dir);
-    if let Some(dir) = status.path {
-        let real_path = fs::canonicalize(&dir).unwrap_or(dir);
-        let bytes = dir_size(&real_path);
-        (bytes, format_size(bytes))
-    } else {
-        (0, "0 MB".to_string())
-    }
-}
-
 pub fn backup_saves(game: &GameDef, game_dir: &Path, backups_dir: &Path) -> Result<usize, String> {
     let dest_dir = backups_dir.join(game.id);
     fs::create_dir_all(&dest_dir).map_err(|e| format!("Error creando carpeta backup: {}", e))?;

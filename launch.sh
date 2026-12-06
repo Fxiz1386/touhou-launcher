@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Lanzador de Touhou Project para Linux (DanmakuLauncher)
+# Lanzador de Touhou Project para Linux (interfaz danmaku-launcher + backend touhou-launcher)
 set -e
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -41,12 +41,8 @@ if [ -f "${SCRIPT_DIR}/danmaku-launcher/dist/index.html" ] && [ -x "$ELECTRON_BI
     exec "$GUI_BIN" --no-sandbox --no-zygote --class=touhou-launcher --name=touhou-launcher "${SCRIPT_DIR}/danmaku-launcher" "$@"
 fi
 
-# Native Slint GUI launcher (built from th12-launcher/ source)
-# Ensure we use the freshly built binary from th12-launcher/ source,
-# not the legacy th12-launcher-bin prebuilt.
-if [ -x "${SCRIPT_DIR}/touhou-launcher" ]; then
-    exec "${SCRIPT_DIR}/touhou-launcher" "$@"
-fi
-
-# Last resort: legacy prebuilt binary
-exec "${SCRIPT_DIR}/th12-launcher-bin" "$@"
+# La antigua GUI Slint se retiró: sin la interfaz Electron compilada no hay
+# nada que abrir. Se explica cómo prepararla en lugar de fallar en silencio.
+echo "La interfaz no está compilada (danmaku-launcher/dist o Electron no encontrados)." >&2
+echo "Ejecuta ./install.sh y vuelve a abrir ./launch.sh." >&2
+exit 1

@@ -69,5 +69,6 @@ if [ -x "${ELECTRON_BIN}" ]; then
         /app/share/danmaku-launcher "$@"
 fi
 
-# Fallback al launcher nativo Slint
-exec "${TOUHOU_LAUNCHER_BIN}" "$@"
+# La antigua GUI Slint se retiró: sin Electron no hay interfaz que abrir.
+echo "Error: no se encontró la interfaz (Electron) dentro del Flatpak." >&2
+exit 1
