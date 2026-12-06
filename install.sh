@@ -225,7 +225,6 @@ chmod +x "$DIR/launch.sh"
 [ -f "$DIR/update.sh" ] && chmod +x "$DIR/update.sh"
 [ -f "$DIR/uninstall.sh" ] && chmod +x "$DIR/uninstall.sh"
 chmod +x "$DIR/touhou-launcher"
-[ -f "$DIR/th12-launcher-bin" ] && chmod +x "$DIR/th12-launcher-bin"
 
 # 5. Directorios de trabajo
 echo "[5/6] Creando carpetas de datos..."

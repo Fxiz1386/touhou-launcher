@@ -157,7 +157,6 @@ if command -v cargo >/dev/null 2>&1 && [ -d "$DIR/th12-launcher" ]; then
     echo "Compilando nueva versión de Rust en release..."
     (cd "$DIR/th12-launcher" && cargo build --release)
     cp "$DIR/th12-launcher/target/release/th12-launcher" "$DIR/touhou-launcher"
-    # th12-launcher-bin queda intacto: es el binario de emergencia (último recurso).
 fi
 
 # 3. Actualizar dependencias y compilar frontend con respaldo/restauración de dist
@@ -168,7 +167,6 @@ update_frontend 1
 echo "[4/4] Actualizando permisos y accesos directos..."
 chmod +x "$DIR/launch.sh" "$DIR/install.sh" "$DIR/update.sh" "$DIR/uninstall.sh"
 [ -f "$DIR/touhou-launcher" ] && chmod +x "$DIR/touhou-launcher"
-[ -f "$DIR/th12-launcher-bin" ] && chmod +x "$DIR/th12-launcher-bin"
 
 # Actualizar el icono y acceso directo de escritorio (sin repetir la interfaz)
 "$DIR/install.sh" --skip-deps --skip-frontend 2>/dev/null || true
