@@ -487,7 +487,8 @@ fn appdata_cfg_paths(game_id: &str, pfx_dir: &Path) -> Vec<PathBuf> {
 
 /// Applies the game configuration directly to the respective game's configuration files.
 ///
-/// Kept for callers that only know the game directory (and for unit tests).
+/// Solo para los tests: el lanzamiento usa `apply_game_config_in_prefix`.
+#[cfg(test)]
 pub fn apply_game_config(config: &GameConfig, game_dir: &Path) -> Result<(), String> {
     apply_game_config_in_prefix(config, game_dir, None)
 }

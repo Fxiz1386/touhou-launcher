@@ -13,10 +13,6 @@ pub struct InstallResult {
     pub files_extracted: usize,
 }
 
-pub fn detect_game_in_zip(zip_path: &Path) -> Result<Option<&'static GameDef>, String> {
-    detect_game_in_archive(zip_path)
-}
-
 pub fn detect_game_in_archive(path: &Path) -> Result<Option<&'static GameDef>, String> {
     let name_lower = path.file_name()
         .and_then(|n| n.to_str())

@@ -293,7 +293,7 @@ pub fn build_checks(manager: &str) -> Vec<Check> {
             Some(p) => redact_path(p, None),
             None => "No se encontró np2kai_libretro.so".to_string(),
         },
-        fix: install_command(manager, &["libretro-np2kai"]),
+        fix: crate::repair::NP2KAI_HINT.to_string(),
     };
     checks.push(np2kai);
 

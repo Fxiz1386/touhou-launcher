@@ -48,32 +48,32 @@ const PACKAGE_MAP: &[(&str, &str, &str)] = &[
     ("dnf", "gamescope", "gamescope"),
     ("dnf", "retroarch", "retroarch"),
     ("dnf", "7z", "7zip"),
-    ("dnf", "np2kai_core", "libretro-np2kai"),
     ("zypper", "wine", "wine"),
     ("zypper", "winetricks", "winetricks"),
     ("zypper", "cabextract", "cabextract"),
     ("zypper", "gamescope", "gamescope"),
     ("zypper", "retroarch", "retroarch"),
     ("zypper", "7z", "7zip"),
-    ("zypper", "np2kai_core", "libretro-np2kai"),
     ("apt-get", "wine", "wine"),
     ("apt-get", "winetricks", "winetricks"),
     ("apt-get", "cabextract", "cabextract"),
     ("apt-get", "gamescope", "gamescope"),
     ("apt-get", "retroarch", "retroarch"),
     ("apt-get", "7z", "7zip"),
-    ("apt-get", "np2kai_core", "libretro-np2kai"),
     ("pacman", "wine", "wine"),
     ("pacman", "winetricks", "winetricks"),
     ("pacman", "cabextract", "cabextract"),
     ("pacman", "gamescope", "gamescope"),
     ("pacman", "retroarch", "retroarch"),
     ("pacman", "7z", "7zip"),
-    ("pacman", "np2kai_core", "libretro-np2kai"),
 ];
 
 /// Prefijo de las líneas de progreso que `cli repair --apply` emite en stderr.
 pub const REPAIR_STEP_MARKER: &str = "TOUHOU_REPAIR_STEP";
+
+/// El núcleo np2kai viene dentro del AppImage; ninguna distro mayor lo
+/// empaqueta con un nombre fiable (`libretro-np2kai` no existe en Fedora).
+pub const NP2KAI_HINT: &str = "Viene incluido en el AppImage. Si falta, instálalo desde RetroArch: Menú principal → Online Updater → Core Downloader → «NEC - PC-98 (Neko Project II Kai)».";
 
 /// Tipo de acción del plan.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -378,7 +378,7 @@ pub fn build_plan(
             "np2kai_core",
             "np2kai",
             "Instalar core np2kai (solo PC-98)",
-            "El core no está garantizado como paquete del sistema; instálalo desde RetroArch (Online Updater) o con el paquete libretro-np2kai si existe en tu distribución.",
+            NP2KAI_HINT,
         ));
     }
 
