@@ -115,7 +115,7 @@ exactamente como antes.
 Desde esta carpeta:
 
 ```sh
-cd "/home/fxiz/Documents/TH12 Port/th12-launcher/input-shim"
+cd "th12-launcher/input-shim"
 cc -std=c99 -Wall -Wextra -Werror translate.c test_translate.c -o test-translate
 ./test-translate
 ```
@@ -201,7 +201,7 @@ export WINEPREFIX=/tmp/opencode/shim-pfx
 export WINEDLLOVERRIDES='dinput8=n,b'
 export WINEDEBUG=-all
 
-cd "/home/fxiz/Documents/TH12 Port/th12-launcher/input-shim/build"
+cd "th12-launcher/input-shim/build"
 cp ../build/dinput8.dll . 2>/dev/null || true
 
 # INI temporal para demostrar el parser (D -> V, O desactivada):

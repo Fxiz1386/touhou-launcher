@@ -63,3 +63,8 @@ staging/
 /CHANGELOG.md
 /docs/
 /specs/
+
+# Configuración local de agentes y bases de datos locales
+opencode.json
+*.db
+*.sqlite
