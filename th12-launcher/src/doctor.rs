@@ -129,6 +129,22 @@ pub fn install_command(manager: &str, packages: &[&str]) -> String {
     }
 }
 
+/// Comando de reparación de un check, con los nombres de paquete de cada
+/// familia de distros (QA 2026-12-06 en contenedores Debian/Ubuntu):
+///
+/// * Debian/Ubuntu: los Touhou son de 32 bits y `apt install wine` solo trae
+///   la parte de 64 si no está activada la arquitectura i386.
+/// * Debian 12 / Ubuntu 22.04 no tienen el paquete `7zip`: es `p7zip-full`.
+pub fn fix_for(id: &str, manager: &str, packages: &[&str]) -> String {
+    match (id, manager) {
+        ("wine", "apt-get") => "sudo dpkg --add-architecture i386 && sudo apt-get update && \
+sudo apt-get install -y wine wine64 wine32:i386"
+            .to_string(),
+        ("7z", "apt-get") => install_command(manager, &["p7zip-full"]),
+        _ => install_command(manager, packages),
+    }
+}
+
 /// Detecta el gestor de paquetes disponible en `PATH`.
 pub fn detect_package_manager() -> String {
     detect_package_manager_with(|candidate| locate_tool(candidate).is_some())
@@ -222,7 +238,7 @@ fn tool_check(
         required,
         present,
         detail,
-        fix: install_command(manager, packages),
+        fix: fix_for(id, manager, packages),
     }
 }
 
@@ -456,6 +472,20 @@ VERSION_ID=43
         let (id, name) = parse_os_release("NAME=Algo\n");
         assert_eq!(id, "unknown");
         assert_eq!(name, "Distribución desconocida");
+    }
+
+    #[test]
+    fn test_fix_por_distro_debian_ubuntu() {
+        let wine = fix_for("wine", "apt-get", &["wine"]);
+        assert!(wine.contains("dpkg --add-architecture i386"), "{wine}");
+        assert!(wine.contains("wine32:i386"), "{wine}");
+        assert_eq!(fix_for("7z", "apt-get", &["7zip"]), "sudo apt-get install -y p7zip-full");
+        // Las demás familias conservan sus nombres.
+        assert_eq!(fix_for("wine", "dnf", &["wine"]), "sudo dnf install -y wine");
+        assert_eq!(fix_for("7z", "pacman", &["7zip"]), "sudo pacman -S --needed --noconfirm 7zip");
+        let checks = build_checks("apt-get");
+        let wine_check = checks.iter().find(|c| c.id == "wine").unwrap();
+        assert!(wine_check.fix.contains("wine32:i386"));
     }
 
     #[test]
