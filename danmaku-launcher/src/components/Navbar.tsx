@@ -1,5 +1,5 @@
-import { Gamepad2, Sparkles, Terminal, FolderArchive, Archive, Play, Flame, Palette, Sun, Moon, Clock, Wrench } from 'lucide-react';
-import type { DanmakuMode } from './DanmakuCanvas.tsx';
+import { Gamepad2, Sparkles, Terminal, FolderArchive, Archive, Play, Flame, Sun, Moon, Wrench } from 'lucide-react';
+import { DANMAKU_MODE_LABELS, type DanmakuMode } from './DanmakuCanvas.tsx';
 import type { ThemeMode, EffectiveTheme } from '../utils/themeLogic.ts';
 
 interface NavbarProps {
@@ -41,17 +41,42 @@ export default function Navbar({
     <header className="sticky top-0 z-30 flex h-16 w-full items-center justify-between gap-8 border-b border-neutral-800 bg-neutral-950/85 px-6 backdrop-blur-md">
       {/* Zone 1: Single text wordmark */}
       <div className="flex items-center gap-3 shrink-0">
-        <div className="group flex items-center gap-2.5 text-left">
+        <div
+          tabIndex={0}
+          aria-describedby="launcher-disclaimer"
+          className="group relative flex items-center gap-2.5 text-left rounded-lg outline-none focus-visible:ring-2 focus-visible:ring-rose-400 cursor-help"
+        >
           <div className="flex h-9 w-9 items-center justify-center rounded-lg bg-gradient-to-br from-rose-600 to-red-800 text-white shadow-md shadow-rose-900/30 ring-1 ring-rose-400/30 group-hover:scale-105 transition-transform">
             <Flame className="h-5 w-5" />
           </div>
           <div className="flex flex-col">
             <span className="font-sans text-base font-bold tracking-tight text-neutral-100 whitespace-nowrap">
-              DANMAKU LAUNCHER
+              TOUHOU LAUNCHER
             </span>
             <span className="text-[10px] font-mono text-neutral-400 -mt-1 tracking-wider uppercase">
-              東方PROJECT · RUST CORE
+              東方PROJECT · PARA LINUX · FAN-MADE
             </span>
+          </div>
+
+          {/* Aviso legal / créditos a ZUN: aparece al pasar el ratón o al enfocar con teclado. */}
+          <div
+            id="launcher-disclaimer"
+            role="tooltip"
+            className="pointer-events-none invisible absolute left-0 top-full z-50 mt-3 w-80 rounded-xl border border-neutral-700 bg-neutral-900/95 p-4 text-xs leading-relaxed text-neutral-300 opacity-0 shadow-2xl shadow-black/60 backdrop-blur-md transition-opacity duration-150 group-hover:visible group-hover:opacity-100 group-focus-visible:visible group-focus-visible:opacity-100"
+          >
+            <p className="mb-2 font-semibold text-neutral-100">Launcher no oficial, hecho por fans</p>
+            <p>
+              Este proyecto <strong className="text-neutral-100">no está afiliado ni respaldado</strong> por
+              ZUN ni por Team Shanghai Alice.
+            </p>
+            <p className="mt-2">
+              Touhou Project, sus juegos, personajes, música e ilustraciones son obra de{' '}
+              <strong className="text-rose-300">ZUN (上海アリス幻樂団)</strong>, que conserva todos sus derechos.
+            </p>
+            <p className="mt-2">
+              El launcher no incluye ni distribuye ningún juego: usa tus propias copias. Si te gusta Touhou, apoya a
+              ZUN comprando sus juegos originales.
+            </p>
           </div>
         </div>
       </div>
@@ -107,27 +132,17 @@ export default function Navbar({
         {/* Theme mode button */}
         <button
           onClick={onOpenThemeSelector}
-          title={`Tema: ${themeMode === 'auto' ? `Automático (${effectiveTheme})` : themeMode}`}
+          title={`Tema: ${effectiveTheme === 'light' ? 'Claro' : 'Oscuro'}`}
           aria-label="Cambiar tema de la interfaz"
           className="flex items-center gap-1.5 rounded-lg border border-neutral-800 bg-neutral-900/60 hover:text-neutral-200 px-2.5 py-1.5 text-xs text-neutral-400 transition-colors"
         >
-          {themeMode === 'auto' ? (
-            <Clock className="h-3.5 w-3.5 text-sky-400" />
-          ) : effectiveTheme === 'zun_pastel' ? (
-            <Palette className="h-3.5 w-3.5 text-pink-400" />
-          ) : effectiveTheme === 'light' ? (
+          {effectiveTheme === 'light' ? (
             <Sun className="h-3.5 w-3.5 text-amber-400" />
           ) : (
             <Moon className="h-3.5 w-3.5 text-rose-400" />
           )}
           <span className="hidden lg:inline text-[11px] font-medium">
-            {themeMode === 'auto'
-              ? `Auto: ${effectiveTheme === 'zun_pastel' ? 'Pastel' : 'Noche'}`
-              : effectiveTheme === 'zun_pastel'
-              ? 'ZUN Pastel'
-              : effectiveTheme === 'light'
-              ? 'Diurno'
-              : 'Noche'}
+            {effectiveTheme === 'light' ? 'Claro' : 'Oscuro'}
           </span>
         </button>
 
@@ -149,8 +164,8 @@ export default function Navbar({
         {/* Danmaku particle toggle */}
         <button
           onClick={onToggleDanmaku}
-          title={`Efectos Danmaku: ${danmakuMode}`}
-          aria-label={`Cambiar modo de partículas Danmaku, actual: ${danmakuMode}`}
+          title={`Fondo animado: ${DANMAKU_MODE_LABELS[danmakuMode]} (clic para cambiar)`}
+          aria-label={`Cambiar fondo animado, actual: ${DANMAKU_MODE_LABELS[danmakuMode]}`}
           className={`rounded-lg border p-1.5 text-xs transition-colors ${
             danmakuMode !== 'off'
               ? 'border-rose-500/40 bg-rose-950/30 text-rose-300'

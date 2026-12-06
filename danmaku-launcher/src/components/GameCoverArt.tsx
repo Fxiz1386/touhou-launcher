@@ -1,18 +1,16 @@
 import { useState } from 'react';
-import { Sparkles, Moon, Sun, Ghost, Flame, Heart } from 'lucide-react';
+import { Sparkles, Moon, Sun, Ghost, Flame } from 'lucide-react';
 import type { TouhouGame } from '../types/touhou.ts';
 
 interface GameCoverArtProps {
   game: TouhouGame;
   size?: 'large' | 'compact' | 'thumb';
-  onToggleFavorite?: (e: React.MouseEvent) => void;
   showBadges?: boolean;
 }
 
 export default function GameCoverArt({
   game,
   size = 'large',
-  onToggleFavorite,
   showBadges = true,
 }: GameCoverArtProps) {
   const [imageError, setImageError] = useState(false);
@@ -88,32 +86,26 @@ export default function GameCoverArt({
       <div className="absolute inset-x-0 top-0 h-16 bg-gradient-to-b from-black/80 via-black/40 to-transparent pointer-events-none" />
       <div className="absolute inset-x-0 bottom-0 h-24 bg-gradient-to-t from-black/95 via-black/75 to-transparent pointer-events-none" />
 
-      {/* Top badges & Favorite button */}
-      <div className={`relative z-10 flex items-center justify-between ${isCompact ? 'p-1.5' : 'p-3'}`}>
-        <div className="flex items-center gap-1.5">
-          <span className="rounded-md bg-black/75 px-1.5 py-0.5 font-mono text-[9px] font-bold tracking-wider text-neutral-100 backdrop-blur-md border border-white/15 shadow">
+      {/* Top badges (el corazón de favoritos vive en GameGridView, por encima del overlay de hover) */}
+      <div className={`relative z-10 flex items-start justify-between ${isCompact ? '' : 'pr-10'} ${isCompact ? 'p-1.5' : 'p-3'}`}>
+        {/* flex-wrap: si la portada es estrecha la insignia baja de línea en vez de chocar con el corazón. */}
+        <div className="flex min-w-0 flex-wrap items-center gap-1.5">
+          <span className="shrink-0 rounded-md bg-black/75 px-1.5 py-0.5 font-mono text-[9px] font-bold tracking-wider text-neutral-100 backdrop-blur-md border border-white/15 shadow">
             {game.code}
           </span>
-          {showBadges && game.installed && !isCompact && (
-            <span className="rounded-md bg-emerald-950/90 px-1.5 py-0.5 text-[10px] font-semibold text-emerald-300 border border-emerald-500/40 backdrop-blur-sm shadow">
-              Instalado
-            </span>
+          {showBadges && !isCompact && (
+            game.installed ? (
+              <span className="shrink-0 rounded-md bg-emerald-950/90 px-1.5 py-0.5 text-[10px] font-semibold text-emerald-300 border border-emerald-500/40 backdrop-blur-sm shadow">
+                Instalado
+              </span>
+            ) : (
+              <span className="shrink-0 rounded-md bg-amber-950/90 px-1.5 py-0.5 text-[10px] font-semibold text-amber-300 border border-amber-500/40 backdrop-blur-sm shadow">
+                No instalado
+              </span>
+            )
           )}
         </div>
 
-        {onToggleFavorite && (
-          <button
-            onClick={onToggleFavorite}
-            aria-label={game.isFavorite ? 'Quitar de favoritos' : 'Añadir a favoritos'}
-            className="rounded-full bg-black/60 p-1 text-neutral-300 backdrop-blur-md hover:bg-black/85 hover:text-rose-400 transition-colors shadow"
-          >
-            <Heart
-              className={`h-3.5 w-3.5 ${
-                game.isFavorite ? 'fill-rose-500 text-rose-500' : 'text-neutral-400'
-              }`}
-            />
-          </button>
-        )}
       </div>
 
       {/* Bottom metadata */}

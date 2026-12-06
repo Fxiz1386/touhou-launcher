@@ -122,7 +122,7 @@ export default function GameDetailView({
     <div className="flex h-full flex-col overflow-y-auto bg-neutral-950/60">
       {/* Header: portada, identidad del juego y estado */}
       <div
-        className={`relative w-full border-b border-neutral-800 bg-gradient-to-r ${game.bannerGradient} p-5 sm:p-6`}
+        className={`banner-hero relative w-full border-b border-neutral-800 bg-gradient-to-r ${game.bannerGradient} p-5 sm:p-6`}
       >
         <div className="flex items-start gap-4 sm:gap-5 min-w-0">
           <div className="w-24 sm:w-28 shrink-0 rounded-lg overflow-hidden border border-white/10 shadow-2xl">

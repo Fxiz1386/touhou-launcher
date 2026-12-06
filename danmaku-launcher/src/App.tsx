@@ -8,7 +8,7 @@ import { Download, ExternalLink } from 'lucide-react';
 import Navbar from './components/Navbar.tsx';
 import UpdateBanner from './components/UpdateBanner.tsx';
 import LaunchErrorBanner from './components/LaunchErrorBanner.tsx';
-import DanmakuCanvas, { type DanmakuMode } from './components/DanmakuCanvas.tsx';
+import DanmakuCanvas, { DANMAKU_MODE_ORDER, type DanmakuMode } from './components/DanmakuCanvas.tsx';
 import LibraryToolbar from './components/LibraryToolbar.tsx';
 import GameGridView from './components/GameGridView.tsx';
 import GameListView from './components/GameListView.tsx';
@@ -21,8 +21,9 @@ import GamepadHelpModal from './components/GamepadHelpModal.tsx';
 import ThemeSelectorModal from './components/ThemeSelectorModal.tsx';
 import SystemDoctorModal from './components/SystemDoctorModal.tsx';
 import { useGamepad } from './hooks/useGamepad.ts';
+import { appendLauncherEntries } from './utils/logConsole.ts';
 import { INITIAL_TOUHOU_GAMES } from './data/touhouDatabase.ts';
-import type { TouhouGame, TouhouEra, GameDifficulty, RustIpcLog, LaunchFailure } from './types/touhou.ts';
+import type { TouhouGame, TouhouEra, GameDifficulty, RustIpcLog, LauncherLogEntry, LaunchFailure } from './types/touhou.ts';
 import {
   filterGames,
   sortGames,
@@ -31,7 +32,13 @@ import {
   mergeBackendStatus,
   resolveQuickLaunchGame,
 } from './utils/launcherLogic.ts';
-import { type ThemeMode, type EffectiveTheme, resolveEffectiveTheme } from './utils/themeLogic.ts';
+import {
+  type ThemeMode,
+  type EffectiveTheme,
+  resolveEffectiveTheme,
+  parseStoredThemeMode,
+  THEME_STORAGE_KEY,
+} from './utils/themeLogic.ts';
 
 export default function App() {
   // Navigation & View states
@@ -88,7 +95,21 @@ export default function App() {
   const [launchFailure, setLaunchFailure] = useState<LaunchFailure | null>(null);
 
   // Danmaku ambient canvas mode
-  const [danmakuMode, setDanmakuMode] = useState<DanmakuMode>('sakura');
+  const [danmakuMode, setDanmakuMode] = useState<DanmakuMode>(() => {
+    try {
+      const saved = localStorage.getItem('danmaku_background_mode') as DanmakuMode | null;
+      return saved && DANMAKU_MODE_ORDER.includes(saved) ? saved : 'sakura';
+    } catch {
+      return 'sakura';
+    }
+  });
+  useEffect(() => {
+    try {
+      localStorage.setItem('danmaku_background_mode', danmakuMode);
+    } catch {
+      // Sin almacenamiento: el modo vale solo para esta sesión.
+    }
+  }, [danmakuMode]);
 
   // Modals state
   const [isZipInstallerOpen, setIsZipInstallerOpen] = useState(false);
@@ -117,34 +138,26 @@ export default function App() {
     setIsFirstRun(false);
   }, [isFirstRun]);
 
-  // Theme mode & Local time synchronization
+  // Tema: Oscuro por defecto o Claro, elegido a mano (migra 'auto'/'zun_pastel').
   const [themeMode, setThemeMode] = useState<ThemeMode>(() => {
-    return (localStorage.getItem('danmaku_theme_mode') as ThemeMode) || 'auto';
+    try {
+      return parseStoredThemeMode(localStorage.getItem(THEME_STORAGE_KEY));
+    } catch {
+      return parseStoredThemeMode(null);
+    }
   });
+  const effectiveTheme: EffectiveTheme = resolveEffectiveTheme(themeMode);
 
-  const [effectiveTheme, setEffectiveTheme] = useState<EffectiveTheme>(() =>
-    resolveEffectiveTheme(themeMode)
-  );
-
-  // Auto time check and HTML class sync
+  // Sincroniza la clase del <html> y guarda la preferencia.
   useEffect(() => {
-    localStorage.setItem('danmaku_theme_mode', themeMode);
-    const updateTheme = () => {
-      const resolved = resolveEffectiveTheme(themeMode);
-      setEffectiveTheme(resolved);
-
-      document.documentElement.setAttribute('data-theme', resolved);
-      if (resolved === 'dark') {
-        document.documentElement.classList.add('dark');
-      } else {
-        document.documentElement.classList.remove('dark');
-      }
-    };
-
-    updateTheme();
-    const timer = setInterval(updateTheme, 60000);
-    return () => clearInterval(timer);
-  }, [themeMode]);
+    try {
+      localStorage.setItem(THEME_STORAGE_KEY, themeMode);
+    } catch {
+      // Sin almacenamiento: el tema vale solo para esta sesión.
+    }
+    document.documentElement.setAttribute('data-theme', effectiveTheme);
+    document.documentElement.classList.toggle('dark', effectiveTheme === 'dark');
+  }, [themeMode, effectiveTheme]);
 
   // IPC communication log
   // Registro de llamadas reales al backend (antes empezaba con una entrada inventada).
@@ -162,6 +175,7 @@ export default function App() {
         {
           id,
           timestamp: new Date().toLocaleTimeString(),
+          createdAt: Date.now(),
           command,
           payload,
           response,
@@ -173,6 +187,26 @@ export default function App() {
     },
     []
   );
+
+  // Registro propio del launcher (proceso principal): historial + entradas en vivo.
+  const [launcherLog, setLauncherLog] = useState<LauncherLogEntry[]>([]);
+  const [launcherLogPath, setLauncherLogPath] = useState<string | null>(null);
+  const [homeDir, setHomeDir] = useState<string | null>(null);
+  useEffect(() => {
+    const api = window.danmakuAPI;
+    if (!api?.onLauncherLog) return;
+    const unsubscribe = api.onLauncherLog((entry) =>
+      setLauncherLog((prev) => appendLauncherEntries(prev, [entry]))
+    );
+    api.getLauncherLog?.()
+      .then(({ entries, filePath, home }) => {
+        setLauncherLog((prev) => appendLauncherEntries(entries, prev));
+        setLauncherLogPath(filePath);
+        setHomeDir(home ?? null);
+      })
+      .catch(() => {});
+    return unsubscribe;
+  }, []);
 
   const updateIpcLog = useCallback(
     (
@@ -261,6 +295,8 @@ export default function App() {
     gameToUninstall !== null;
 
   const { gamepadConnected, gamepadName } = useGamepad({
+    // Durante la partida el mando es del juego: el launcher no lo escucha.
+    enabled: runningGameId === null,
     onNavigateNext: () => {
       if (!anyModalOpen) handleGamepadNavigateNext();
     },
@@ -332,14 +368,18 @@ export default function App() {
 
     const { displayMode, language } = resolveLaunchOptions(game.config);
 
-    addIpcLog('launch_game', { gameId: game.id, displayMode, language }, { status: 'running_wine' });
+    // Una sola entrada por partida: «en curso» y se completa al cerrar el juego.
+    const logId = addIpcLog('launch_game', { gameId: game.id, displayMode, language }, {}, 'running');
     try {
       const res = await window.danmakuAPI.launchGame({
         gameId: game.id,
         displayMode,
         language,
+        // Nombre e icono de la ventana del juego en el dock.
+        title: `${game.code} · ${game.titleEnglish}`,
+        coverKey: game.code.replace('.', '_'),
       });
-      addIpcLog('launch_game', { gameId: game.id }, { ...res });
+      updateIpcLog(logId, { response: { ...res }, status: res.success ? 'success' : 'error' });
       if (!res.success) {
         setLaunchFailure({
           gameTitle: `${game.code} ${game.titleRomaji}`,
@@ -349,7 +389,7 @@ export default function App() {
         });
       }
     } catch (err) {
-      addIpcLog('launch_game', { gameId: game.id }, { error: String(err) });
+      updateIpcLog(logId, { response: { error: String(err) }, status: 'error' });
       setLaunchFailure({ gameTitle: `${game.code} ${game.titleRomaji}`, error: String(err), logPath: null, logTail: '' });
     } finally {
       // Al terminar el proceso: liberar el estado y refrescar tiempo/récord.
@@ -362,12 +402,12 @@ export default function App() {
   const handleStopGame = async (gameId: string) => {
     if (window.danmakuAPI?.stopGame) {
       try {
-        await window.danmakuAPI.stopGame(gameId);
+        const res = await window.danmakuAPI.stopGame(gameId);
+        addIpcLog('stop_game', { gameId }, { ...res });
       } catch (e) {
-        console.warn('Reaper stop game error:', e);
+        addIpcLog('stop_game', { gameId }, { error: String(e) }, 'error');
       }
     }
-    addIpcLog('stop_game', { game_id: gameId }, { requested: true });
     setRunningGameId(null);
     await refreshGamesStatus();
   };
@@ -475,9 +515,8 @@ export default function App() {
 
   // Cycle danmaku mode
   const handleCycleDanmaku = () => {
-    const modes: DanmakuMode[] = ['sakura', 'danmaku', 'minimal', 'off'];
-    const nextIdx = (modes.indexOf(danmakuMode) + 1) % modes.length;
-    setDanmakuMode(modes[nextIdx]);
+    const nextIdx = (DANMAKU_MODE_ORDER.indexOf(danmakuMode) + 1) % DANMAKU_MODE_ORDER.length;
+    setDanmakuMode(DANMAKU_MODE_ORDER[nextIdx]);
   };
 
   // Quick launch helper: sigue al juego seleccionado, nunca al último jugado.
@@ -489,7 +528,7 @@ export default function App() {
   return (
     <div className={`relative min-h-screen w-full bg-neutral-950 text-neutral-100 flex flex-col font-sans selection:bg-rose-600 selection:text-white theme-${effectiveTheme} lg:h-screen lg:overflow-hidden`}>
       {/* Danmaku Ambient Background Canvas */}
-      <DanmakuCanvas mode={danmakuMode} />
+      <DanmakuCanvas mode={danmakuMode} theme={effectiveTheme} paused={runningGameId !== null} />
 
       {/* Top Navigation Bar */}
       <Navbar
@@ -528,7 +567,7 @@ export default function App() {
 
       {/* Onboarding Moriya Shrine Banner if no games installed */}
       {installedCount === 0 && (
-        <div className="mx-6 mb-4 flex flex-col md:flex-row items-center justify-between gap-4 rounded-xl border border-rose-500/30 bg-gradient-to-r from-rose-950/60 via-neutral-900 to-neutral-900 p-4 shadow-lg backdrop-blur-md">
+        <div className="welcome-banner mx-6 mb-4 flex flex-col md:flex-row items-center justify-between gap-4 rounded-xl border border-rose-500/30 bg-gradient-to-r from-rose-950/60 via-neutral-900 to-neutral-900 p-4 shadow-lg backdrop-blur-md">
           <div className="flex items-center gap-3.5">
             <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-rose-600/20 text-rose-400">
               <Download className="h-5 w-5" />
@@ -637,7 +676,7 @@ export default function App() {
         {selectedGame && (
           <aside
             aria-label="Panel de configuración y ejecución del juego"
-            className="w-full lg:w-[600px] xl:w-[720px] shrink-0 border-t lg:border-t-0 border-neutral-800 flex flex-col bg-neutral-950/90 backdrop-blur-md lg:min-h-0 lg:overflow-hidden"
+            className="w-full lg:w-[clamp(560px,40vw,820px)] shrink-0 border-t lg:border-t-0 border-neutral-800 flex flex-col bg-neutral-950/90 backdrop-blur-md lg:min-h-0 lg:overflow-hidden"
           >
             <GameDetailView
               game={selectedGame}
@@ -682,7 +721,13 @@ export default function App() {
         isOpen={isRustBridgeOpen}
         onClose={() => setIsRustBridgeOpen(false)}
         ipcLogs={ipcLogs}
-        onClearLogs={() => setIpcLogs([])}
+        launcherLog={launcherLog}
+        launcherLogPath={launcherLogPath}
+        homeDir={homeDir}
+        onClearLogs={() => {
+          setIpcLogs([]);
+          setLauncherLog([]);
+        }}
       />
 
       <GamepadHelpModal
@@ -696,7 +741,6 @@ export default function App() {
         isOpen={isThemeSelectorOpen}
         onClose={() => setIsThemeSelectorOpen(false)}
         currentMode={themeMode}
-        effectiveTheme={effectiveTheme}
         onSelectMode={(mode) => setThemeMode(mode)}
       />
 

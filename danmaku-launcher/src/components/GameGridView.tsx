@@ -1,4 +1,4 @@
-import { Play, Settings2, Download, Clock, Trophy } from 'lucide-react';
+import { Play, Settings2, Download, Clock, Trophy, Heart } from 'lucide-react';
 import type { TouhouGame } from '../types/touhou.ts';
 import GameCoverArt from './GameCoverArt.tsx';
 import { formatPlaytime, formatScore } from '../utils/launcherLogic.ts';
@@ -32,7 +32,7 @@ export default function GameGridView({
   }
 
   return (
-    <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-3 xl:grid-cols-4 gap-4 p-5">
+    <div className="grid grid-cols-[repeat(auto-fill,minmax(165px,1fr))] gap-4 p-5">
       {games.map((game) => {
         const isSelected = selectedGameId === game.id;
         const isRunning = runningGameId === game.id;
@@ -49,14 +49,7 @@ export default function GameGridView({
           >
             {/* Box Cover */}
             <div className="relative">
-              <GameCoverArt
-                game={game}
-                size="large"
-                onToggleFavorite={(e) => {
-                  e.stopPropagation();
-                  onToggleFavorite(game.id);
-                }}
-              />
+              <GameCoverArt game={game} size="large" />
 
               {/* Running indicator overlay */}
               {isRunning && (
@@ -96,6 +89,26 @@ export default function GameGridView({
                   )}
                 </div>
               )}
+
+              {/* Favorito: hermano del overlay de hover y con z mayor, para que
+                  siga visible y clicable cuando aparece el botón JUGAR. */}
+              <button
+                type="button"
+                onClick={(e) => {
+                  e.stopPropagation();
+                  onToggleFavorite(game.id);
+                }}
+                aria-pressed={game.isFavorite}
+                aria-label={game.isFavorite ? 'Quitar de favoritos' : 'Añadir a favoritos'}
+                title={game.isFavorite ? 'Quitar de favoritos' : 'Añadir a favoritos'}
+                className="absolute right-3 top-3 z-30 rounded-full bg-black/60 p-1.5 backdrop-blur-md shadow transition-all hover:bg-black/85 hover:scale-110 active:scale-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-rose-400"
+              >
+                <Heart
+                  className={`h-3.5 w-3.5 transition-colors ${
+                    game.isFavorite ? 'fill-rose-500 text-rose-500' : 'text-neutral-300 hover:text-rose-400'
+                  }`}
+                />
+              </button>
             </div>
 
             {/* Bottom info summary */}

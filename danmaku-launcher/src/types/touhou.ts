@@ -91,6 +91,8 @@ export interface TouhouGame {
 export interface RustIpcLog {
   id: string;
   timestamp: string;
+  /** Momento de creación en ms (orden y filtros de la consola). */
+  createdAt?: number;
   command: string;
   payload: Record<string, unknown>;
   response: Record<string, unknown>;
@@ -278,10 +280,29 @@ export interface LaunchFailure {
   logTail: string;
 }
 
+/** Entrada del registro propio del launcher (proceso principal de Electron). */
+export interface LauncherLogEntry {
+  id: string;
+  /** ISO 8601. */
+  time: string;
+  level: 'debug' | 'info' | 'warn' | 'error';
+  source: 'launcher' | 'backend' | 'ui';
+  message: string;
+  detail?: unknown;
+}
+
 export interface DanmakuAPI {
   getGamesStatus: () => Promise<BackendGameStatus[]>;
-  launchGame: (payload: { gameId: string; displayMode?: string; language?: string }) => Promise<LaunchResult>;
+  launchGame: (payload: {
+    gameId: string;
+    displayMode?: string;
+    language?: string;
+    title?: string;
+    coverKey?: string;
+  }) => Promise<LaunchResult>;
   openLaunchLog?: (logPath: string) => Promise<{ success: boolean; error?: string }>;
+  getLauncherLog?: () => Promise<{ entries: LauncherLogEntry[]; filePath: string | null; home?: string }>;
+  onLauncherLog?: (callback: (entry: LauncherLogEntry) => void) => () => void;
   saveConfig: (payload: {
     gameId: string;
     color32?: boolean;
