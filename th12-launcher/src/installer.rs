@@ -1728,6 +1728,18 @@ pub fn uninstall_game(game: &GameDef, games_dir: &Path, root_dir: &Path, keep_sa
     let dir = status.path.ok_or_else(|| format!("{} no está instalado.", game.title))?;
 
     let real_path = fs::canonicalize(&dir).unwrap_or_else(|_| dir.clone());
+
+    // Nunca borrar fuera de la carpeta de datos del launcher: GameStatus
+    // también detecta instalaciones ajenas (p. ej. TH06 de Steam).
+    let root_real = fs::canonicalize(root_dir).unwrap_or_else(|_| root_dir.to_path_buf());
+    if !real_path.starts_with(&root_real) || real_path == root_real {
+        return Err(format!(
+            "{} está instalado fuera del launcher ({}); no se borra automáticamente.",
+            game.title,
+            real_path.display()
+        ));
+    }
+
     let bytes_freed = dir_size(&real_path);
 
     if keep_saves {

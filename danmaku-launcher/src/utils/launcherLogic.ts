@@ -5,6 +5,25 @@ export const DEFAULT_LAUNCH_DISPLAY_MODE = 'fullscreen_fsr';
 export const DEFAULT_LAUNCH_LANGUAGE = 'en';
 
 /**
+ * Opciones con las que «Jugar» lanza un juego: las guardadas en su panel de
+ * Ajustes y, si no hay, los defaults (FSR + inglés). Antes se lanzaba siempre
+ * con los defaults y el backend los grababa encima de lo elegido.
+ */
+export function resolveLaunchOptions(config: Partial<TouhouGame['config']> | undefined): {
+  displayMode: string;
+  language: string;
+} {
+  const validModes = ['fullscreen_fsr', 'fullscreen_int', 'window_640', 'window_960', 'window_1280'];
+  const displayMode =
+    config?.displayMode && validModes.includes(config.displayMode)
+      ? config.displayMode
+      : DEFAULT_LAUNCH_DISPLAY_MODE;
+  const language =
+    config?.thcrapLanguage === 'es_ES' ? 'es' : config?.thcrapLanguage === 'ja_JP' ? 'ja' : DEFAULT_LAUNCH_LANGUAGE;
+  return { displayMode, language };
+}
+
+/**
  * Filter touhou games based on query string, selected era, favorites filter, and installation status
  */
 export function filterGames(

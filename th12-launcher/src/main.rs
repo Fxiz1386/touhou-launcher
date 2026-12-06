@@ -404,25 +404,25 @@ fn run_cli(args: &[String]) -> Result<(), slint::PlatformError> {
         "uninstall" => {
             let game_id = args.get(1).map(|s| s.as_str()).unwrap_or("");
             let keep_saves = args.get(2).map(|s| s == "true" || s == "1").unwrap_or(true);
-            if let Some(def) = find_game_def(game_id) {
-                let status = GameStatus::check(def, &games_dir);
-                if let Some(dir) = status.path {
-                    if keep_saves {
-                        let backup = root.join("saves_backup").join(game_id);
-                        let _ = std::fs::create_dir_all(&backup);
-                        if let Ok(entries) = std::fs::read_dir(&dir) {
-                            for e in entries.flatten() {
-                                let name = e.file_name().to_string_lossy().to_string();
-                                if name.ends_with(".dat") || name.ends_with(".rpy") {
-                                    let _ = std::fs::copy(e.path(), backup.join(&name));
-                                }
-                            }
-                        }
-                    }
-                    let _ = std::fs::remove_dir_all(&dir);
-                    println!("{}", serde_json::json!({ "success": true }));
-                } else {
-                    eprintln!("Game not installed");
+            // Misma lógica que la GUI Slint: respaldo en `backups/<id>` (de
+            // donde la instalación restaura), con `replay/`, y sin tocar
+            // carpetas fuera del launcher.
+            let result = match find_game_def(game_id) {
+                Some(def) => installer::uninstall_game(def, &games_dir, &root, keep_saves),
+                None => Err(format!("Juego desconocido: {}", game_id)),
+            };
+            match result {
+                Ok(bytes) => println!(
+                    "{}",
+                    serde_json::json!({
+                        "success": true,
+                        "bytes_freed": bytes,
+                        "saves_backup": keep_saves.then(|| root.join("backups").join(game_id).display().to_string()),
+                    })
+                ),
+                Err(e) => {
+                    println!("{}", serde_json::json!({ "success": false, "error": e }));
+                    std::process::exit(1);
                 }
             }
         }

@@ -72,7 +72,7 @@ export default function UninstallModal({
                   Conservar partidas y replays (Recomendado)
                 </span>
                 <p className="text-neutral-400 text-[11px] leading-relaxed">
-                  Mantiene tus récords, puntuaciones altas y archivos <code className="text-rose-300">.rpy</code> en <code className="text-neutral-300">~/.local/share/touhou/saves/</code> para cuando reinstales el juego.
+                  Copia tus puntuaciones (<code className="text-rose-300">score*.dat</code>) y la carpeta <code className="text-rose-300">replay/</code> a <code className="text-neutral-300">backups/</code> en la carpeta de datos del launcher. Se restauran solas al reinstalar el juego.
                 </p>
               </div>
             </label>
@@ -98,7 +98,7 @@ export default function UninstallModal({
                   Borrado total (Eliminar partidas y replays)
                 </span>
                 <p className="text-neutral-400 text-[11px] leading-relaxed">
-                  Elimina todos los archivos del juego, saves y configuraciones sin dejar rastro en disco.
+                  Elimina la carpeta del juego con sus partidas y replays, sin copia de seguridad. En TH12.5 y TH13 en adelante, las puntuaciones y la configuración guardadas en el prefijo de Wine (AppData) se conservan.
                 </p>
               </div>
             </label>

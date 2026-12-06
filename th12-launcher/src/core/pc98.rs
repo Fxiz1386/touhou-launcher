@@ -327,6 +327,7 @@ pub fn launch_pc98_game(
     // bajo Gamescope, un reintento sin él antes de reportar el error.
     let mut use_gamescope = is_fullscreen && gamescope_opt.is_some();
     let mut log = crate::runner::LaunchLog::create(log_path, game.id, "pc98", &config.display_mode);
+    let _ = crate::runner::take_stop_request(log_path); // marca vieja de otra sesión
     loop {
         log.note(&format!(
             "Lanzando RetroArch {} con {} (gamescope: {})",
@@ -350,6 +351,10 @@ pub fn launch_pc98_game(
         ));
 
         if !crate::runner::is_early_exit(elapsed) {
+            return Ok(elapsed);
+        }
+        if crate::runner::take_stop_request(log_path) {
+            log.note("Detenido por el usuario.");
             return Ok(elapsed);
         }
         if use_gamescope {

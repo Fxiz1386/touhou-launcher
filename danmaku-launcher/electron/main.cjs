@@ -968,6 +968,15 @@ ipcMain.handle('stop-game', async () => {
         wineserverBin = 'wineserver';
       }
     }
+    // Marca para el backend: un cierre rápido pedido aquí no es un fallo de
+    // arranque (sin ella, detener en <5 s relanzaba el juego sin Gamescope).
+    try {
+      const logsDir = path.join(PROJECT_DIR, 'logs');
+      fs.mkdirSync(logsDir, { recursive: true });
+      fs.writeFileSync(path.join(logsDir, '.stop-requested'), new Date().toISOString());
+    } catch (err) {
+      console.warn('stop-game: no se pudo escribir la marca de parada:', err);
+    }
     // Solo el prefijo del launcher: sin WINEPREFIX, `wineserver -k` apuntaba a
     // ~/.wine y no detenía el juego. Gamescope se cierra solo al terminar su
     // hijo; antes un `killall gamescope` mataba también sesiones ajenas (Steam).

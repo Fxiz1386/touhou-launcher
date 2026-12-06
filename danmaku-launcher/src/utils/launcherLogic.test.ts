@@ -12,6 +12,7 @@ import {
   resolveQuickLaunchGame,
   DEFAULT_LAUNCH_DISPLAY_MODE,
   DEFAULT_LAUNCH_LANGUAGE,
+  resolveLaunchOptions,
 } from './launcherLogic.ts';
 import type { TouhouGame, BackendGameStatus } from '../types/touhou.ts';
 
@@ -390,3 +391,16 @@ test('sortGames sorts games by number including spin-offs and TH19/TH20', () => 
   assert.deepEqual(sorted.map(g => g.id), ['th06', 'th095', 'th128', 'th19', 'th20']);
 });
 
+
+test('resolveLaunchOptions usa lo guardado en Ajustes y cae a FSR + inglés', () => {
+  assert.deepEqual(resolveLaunchOptions(undefined), { displayMode: 'fullscreen_fsr', language: 'en' });
+  assert.deepEqual(
+    resolveLaunchOptions({ displayMode: 'window_960', thcrapLanguage: 'es_ES' }),
+    { displayMode: 'window_960', language: 'es' }
+  );
+  assert.deepEqual(
+    resolveLaunchOptions({ displayMode: '1920x1080_Pillarbox', thcrapLanguage: 'none' }),
+    { displayMode: 'fullscreen_fsr', language: 'en' }
+  );
+  assert.equal(resolveLaunchOptions({ thcrapLanguage: 'ja_JP' }).language, 'ja');
+});

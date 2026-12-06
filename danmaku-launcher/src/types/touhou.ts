@@ -271,6 +271,8 @@ export interface LaunchResult {
 /** Fallo de lanzamiento que la GUI muestra en LaunchErrorBanner. */
 export interface LaunchFailure {
   gameTitle: string;
+  /** Frase tras el título; por defecto «no pudo iniciarse». */
+  heading?: string;
   error: string;
   logPath: string | null;
   logTail: string;

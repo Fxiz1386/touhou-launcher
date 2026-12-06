@@ -28,10 +28,9 @@ import {
   sortGames,
   type SortMode,
   createRustLaunchPayload,
+  resolveLaunchOptions,
   mergeBackendStatus,
   resolveQuickLaunchGame,
-  DEFAULT_LAUNCH_DISPLAY_MODE,
-  DEFAULT_LAUNCH_LANGUAGE,
 } from './utils/launcherLogic.ts';
 import { type ThemeMode, type EffectiveTheme, resolveEffectiveTheme } from './utils/themeLogic.ts';
 
@@ -151,16 +150,8 @@ export default function App() {
   }, [themeMode]);
 
   // IPC communication log
-  const [ipcLogs, setIpcLogs] = useState<RustIpcLog[]>([
-    {
-      id: 'log_0',
-      timestamp: new Date().toLocaleTimeString(),
-      command: 'init_system_runtime',
-      payload: { platform: 'linux_wayland', wine_version: '9.0_staging', gamescope: true },
-      response: { status: 'ready', detected_games: 3 },
-      status: 'success',
-    },
-  ]);
+  // Registro de llamadas reales al backend (antes empezaba con una entrada inventada).
+  const [ipcLogs, setIpcLogs] = useState<RustIpcLog[]>([]);
 
   const addIpcLog = useCallback(
     (
@@ -317,12 +308,14 @@ export default function App() {
       return;
     }
 
+    // Un solo juego a la vez: el temporizador y «Detener» siguen a uno.
+    if (runningGameId) return;
+
     setLaunchFailure(null);
     setRunningGameId(game.id);
     setRunningSeconds(0);
 
-    const displayMode = DEFAULT_LAUNCH_DISPLAY_MODE;
-    const language = DEFAULT_LAUNCH_LANGUAGE;
+    const { displayMode, language } = resolveLaunchOptions(game.config);
 
     if (window.danmakuAPI) {
       addIpcLog('launch_game', { gameId: game.id, displayMode, language }, { status: 'running_wine' });
@@ -366,11 +359,7 @@ export default function App() {
         console.warn('Reaper stop game error:', e);
       }
     }
-    addIpcLog(
-      'reaper_kill_zombies',
-      { game_id: gameId },
-      { exit_code: 0, reaper_status: 'all_wine_processes_cleaned' }
-    );
+    addIpcLog('stop_game', { game_id: gameId }, { requested: true });
     setRunningGameId(null);
     await refreshGamesStatus();
   };
@@ -396,7 +385,7 @@ export default function App() {
       const displayMode = updatedConfig.displayMode || (updatedConfig.fullscreen ? 'fullscreen_fsr' : updatedConfig.resolution);
       const language = updatedConfig.thcrapLanguage === 'es_ES' ? 'es' : updatedConfig.thcrapLanguage === 'ja_JP' ? 'ja' : 'en';
       try {
-        await window.danmakuAPI.saveConfig({
+        const res = await window.danmakuAPI.saveConfig({
           gameId,
           color32: updatedConfig.color32 ?? true,
           fps60: updatedConfig.fps60Lock,
@@ -406,7 +395,12 @@ export default function App() {
           displayMode,
           language,
         });
-        addIpcLog('write_binary_cfg', { gameId, config: updatedConfig }, { success: true });
+        addIpcLog(
+          'write_binary_cfg',
+          { gameId, config: updatedConfig },
+          { ...res },
+          res?.success === false ? 'error' : 'success'
+        );
       } catch (err) {
         addIpcLog('write_binary_cfg', { gameId }, { error: String(err) });
       }
@@ -422,8 +416,18 @@ export default function App() {
   const handleConfirmUninstall = async (gameId: string, keepSaves: boolean) => {
     if (window.danmakuAPI) {
       try {
-        await window.danmakuAPI.uninstallGame({ gameId, keepSaves });
-        addIpcLog('uninstall_game', { gameId, keepSaves }, { success: true });
+        const res = await window.danmakuAPI.uninstallGame({ gameId, keepSaves });
+        addIpcLog('uninstall_game', { gameId, keepSaves }, { ...res }, res.success ? 'success' : 'error');
+        if (!res.success) {
+          const target = games.find((g) => g.id === gameId);
+          setLaunchFailure({
+            gameTitle: target ? `${target.code} ${target.titleRomaji}` : gameId,
+            heading: 'no se pudo desinstalar',
+            error: res.error ?? 'El backend no confirmó la desinstalación.',
+            logPath: null,
+            logTail: '',
+          });
+        }
         await refreshGamesStatus();
       } catch (err) {
         addIpcLog('uninstall_game', { gameId }, { error: String(err) });

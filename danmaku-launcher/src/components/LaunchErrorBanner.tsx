@@ -34,7 +34,7 @@ export default function LaunchErrorBanner({ failure, onDismiss, onOpenSystemDoct
         </div>
         <div className="min-w-0 flex-1">
           <p className="text-sm font-semibold text-neutral-100">
-            {failure.gameTitle} no pudo iniciarse
+            {failure.gameTitle} {failure.heading ?? 'no pudo iniciarse'}
           </p>
           <p className="mt-0.5 break-words text-xs text-neutral-400">{failure.error}</p>
 

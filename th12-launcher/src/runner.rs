@@ -234,6 +234,7 @@ pub fn launch_game(
     let mut use_gamescope = is_fullscreen && gamescope_opt.is_some() && mode != "config";
     let log_path = launch_log_path(pfx_dir, game.id);
     let mut log = LaunchLog::create(&log_path, game.id, mode, &config.display_mode);
+    let _ = take_stop_request(&log_path); // marca vieja de otra sesión
 
     loop {
         log.note(&format!(
@@ -259,6 +260,10 @@ pub fn launch_game(
         if mode == "config" || !is_early_exit(elapsed) {
             return Ok(elapsed);
         }
+        if take_stop_request(&log_path) {
+            log.note("Detenido por el usuario.");
+            return Ok(elapsed);
+        }
         if use_gamescope {
             log.note("Cierre inmediato bajo Gamescope; se reintenta sin Gamescope.");
             use_gamescope = false;
@@ -279,6 +284,20 @@ pub const EARLY_EXIT_SECS: u64 = 5;
 
 pub fn is_early_exit(elapsed_secs: u64) -> bool {
     elapsed_secs < EARLY_EXIT_SECS
+}
+
+/// Marca que deja la GUI al pulsar «Detener» (`<raíz>/logs/.stop-requested`):
+/// un cierre rápido pedido por el usuario no es un fallo ni se reintenta.
+pub fn stop_marker_path(log_path: &Path) -> PathBuf {
+    log_path
+        .parent()
+        .unwrap_or_else(|| Path::new("."))
+        .join(".stop-requested")
+}
+
+/// Consume la marca de parada; `true` si el usuario pidió detener el juego.
+pub fn take_stop_request(log_path: &Path) -> bool {
+    std::fs::remove_file(stop_marker_path(log_path)).is_ok()
 }
 
 /// `<raíz>/logs/<juego>.log`, junto a `pfx/` (la raíz de datos del launcher).
