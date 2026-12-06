@@ -135,14 +135,19 @@ if [ -d "${ROOT_DIR}/danmaku-launcher/node_modules" ]; then
 fi
 
 echo "=== Empaquetando RetroArch y núcleo np2kai (PC-98) ==="
-# RetroArch: binario del sistema (obligatorio para PC-98).
-RETROARCH_SRC="$(which retroarch 2>/dev/null || true)"
-if [ -z "${RETROARCH_SRC}" ] || [ ! -x "${RETROARCH_SRC}" ]; then
-    echo "Error: no se encontró el binario 'retroarch' en PATH; es obligatorio para empaquetar PC-98." >&2
-    exit 1
+# RetroArch: NO se empaqueta por defecto. El binario solo depende de Qt6,
+# mbedtls, libass, ffmpeg… que un escritorio limpio no trae (exit 127). Se usa
+# el del sistema (`cli repair` lo instala). BUNDLE_RETROARCH=1 lo copia igual
+# (útil solo para pruebas locales); el núcleo np2kai sí se empaqueta siempre.
+if [ "${BUNDLE_RETROARCH:-0}" = "1" ]; then
+    RETROARCH_SRC="$(command -v retroarch 2>/dev/null || true)"
+    if [ -n "${RETROARCH_SRC}" ] && [ -x "${RETROARCH_SRC}" ]; then
+        cp "$(readlink -f "${RETROARCH_SRC}")" "${APP_DIR}/usr/bin/retroarch"
+        chmod +x "${APP_DIR}/usr/bin/retroarch"
+    fi
+else
+    echo "RetroArch no empaquetado por defecto; se usará el del sistema. BUNDLE_RETROARCH=1 para incluirlo."
 fi
-cp "${RETROARCH_SRC}" "${APP_DIR}/usr/bin/retroarch"
-chmod +x "${APP_DIR}/usr/bin/retroarch"
 
 # Núcleo np2kai: PC98_CORE_SRC > runtime del usuario > rutas del sistema.
 NP2KAI_CORE_SRC=""

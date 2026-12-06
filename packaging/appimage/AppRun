@@ -46,7 +46,7 @@ export LD_LIBRARY_PATH="${APPDIR}/usr/lib:${APPDIR}/usr/lib64:${APPDIR}/usr/lib/
 if [ -f "${APPDIR}/usr/bin/touhou-launcher" ]; then
     export TOUHOU_LAUNCHER_BIN="${APPDIR}/usr/bin/touhou-launcher"
 else
-    export TOUHOU_LAUNCHER_BIN="$(which touhou-launcher 2>/dev/null || echo "touhou-launcher")"
+    export TOUHOU_LAUNCHER_BIN="$(command -v touhou-launcher 2>/dev/null || echo "touhou-launcher")"
 fi
 
 # Wine empaquetado: solo se usa si está COMPLETO (binario + ntdll.so). Un Wine
@@ -91,10 +91,11 @@ if [ -d "${APPDIR}/usr/share/dxvk" ]; then
 fi
 
 # RetroArch + núcleo np2kai empaquetados para PC-98 (TH01–TH05)
-if [ -f "${APPDIR}/usr/bin/retroarch" ]; then
+# Igual que gamescope: solo se usa el empaquetado si sus bibliotecas resuelven.
+if [ -f "${APPDIR}/usr/bin/retroarch" ] && ! ldd "${APPDIR}/usr/bin/retroarch" 2>/dev/null | grep -q "not found"; then
     export RETROARCH_BIN="${APPDIR}/usr/bin/retroarch"
 else
-    export RETROARCH_BIN="$(which retroarch 2>/dev/null || true)"
+    export RETROARCH_BIN="$(command -v retroarch 2>/dev/null || true)"
 fi
 
 if [ -f "${APPDIR}/usr/share/libretro/cores/np2kai_libretro.so" ]; then
@@ -135,7 +136,7 @@ if [ -f "${APPDIR}/usr/bin/electron" ]; then
 elif [ -f "${APPDIR}/usr/lib/danmaku-launcher/electron" ]; then
     ELECTRON_BIN="${APPDIR}/usr/lib/danmaku-launcher/electron"
 else
-    ELECTRON_BIN="$(which electron 2>/dev/null || true)"
+    ELECTRON_BIN="$(command -v electron 2>/dev/null || true)"
 fi
 
 APP_DIR="${APPDIR}/usr/share/danmaku-launcher"

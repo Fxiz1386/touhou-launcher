@@ -69,25 +69,25 @@ fn which_binary(name: &str) -> Option<PathBuf> {
 /// 3. `command -v retroarch` (`PATH`).
 /// 4. `/usr/bin/retroarch`.
 pub fn find_retroarch_bin() -> Option<PathBuf> {
+    // Un RetroArch copiado sin sus bibliotecas (Qt6, mbedtls, libass…) existe
+    // pero no arranca (exit 127): solo se acepta un binario que cargue.
+    let mut candidates: Vec<PathBuf> = Vec::new();
     if let Ok(bin) = env::var("RETROARCH_BIN") {
         if !bin.trim().is_empty() {
-            return Some(PathBuf::from(bin));
+            candidates.push(PathBuf::from(bin));
         }
     }
-
     if let Ok(appdir) = env::var("APPDIR") {
-        let bundled = PathBuf::from(appdir).join("usr/bin/retroarch");
-        if bundled.is_file() {
-            return Some(bundled);
-        }
+        candidates.push(PathBuf::from(appdir).join("usr/bin/retroarch"));
     }
-
     if let Some(path) = which_binary("retroarch") {
-        return Some(path);
+        candidates.push(path);
     }
+    candidates.push(PathBuf::from("/usr/bin/retroarch"));
 
-    let system = PathBuf::from("/usr/bin/retroarch");
-    system.is_file().then_some(system)
+    candidates
+        .into_iter()
+        .find(|p| p.is_file() && crate::runner::binary_loads(p))
 }
 
 /// Busca el core `np2kai_libretro.so`.
@@ -395,19 +395,25 @@ mod tests {
         }
     }
 
+    fn write_script(path: &Path, code: i32) {
+        use std::os::unix::fs::PermissionsExt;
+        fs::write(path, format!("#!/bin/sh\nexit {code}\n")).unwrap();
+        fs::set_permissions(path, fs::Permissions::from_mode(0o755)).unwrap();
+    }
+
     #[test]
     fn test_find_retroarch_bin_prioriza_env_y_appdir() {
         let _guard = ENV_LOCK.lock().unwrap_or_else(|e| e.into_inner());
 
         let env_dir = make_temp_dir("pc98_ra_env");
         let env_bin = env_dir.join("retroarch-env");
-        fs::write(&env_bin, b"bin").unwrap();
+        write_script(&env_bin, 0);
 
         let appdir = make_temp_dir("pc98_ra_appdir");
         let bundled_dir = appdir.join("usr/bin");
         fs::create_dir_all(&bundled_dir).unwrap();
         let bundled_bin = bundled_dir.join("retroarch");
-        fs::write(&bundled_bin, b"bin").unwrap();
+        write_script(&bundled_bin, 0);
 
         env::set_var("RETROARCH_BIN", &env_bin);
         env::set_var("APPDIR", &appdir);
@@ -422,6 +428,14 @@ mod tests {
             find_retroarch_bin().as_deref(),
             Some(bundled_bin.as_path()),
             "APPDIR debe resolver el RetroArch empaquetado"
+        );
+
+        // Un bundle al que le faltan bibliotecas (exit 127) se descarta.
+        write_script(&bundled_bin, 127);
+        assert_ne!(
+            find_retroarch_bin().as_deref(),
+            Some(bundled_bin.as_path()),
+            "un RetroArch que no carga no debe aceptarse"
         );
 
         env::remove_var("APPDIR");
