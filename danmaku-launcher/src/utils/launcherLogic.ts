@@ -267,6 +267,52 @@ export function getDifficultyZunFlavor(diff: GameDifficulty): { subtitle: string
 }
 
 /** Qué controles del panel de Ajustes tienen efecto real para un juego. */
+export interface DisplayModeOption {
+  id: string;
+  label: string;
+}
+
+const DEFAULT_DISPLAY_MODES: DisplayModeOption[] = [
+  { id: 'fullscreen_fsr', label: 'Pantalla completa (FSR)' },
+  { id: 'fullscreen_int', label: 'Pantalla completa (píxeles enteros)' },
+  { id: 'window_1280', label: 'Ventana 1280×960' },
+  { id: 'window_960', label: 'Ventana 960×720' },
+  { id: 'window_640', label: 'Ventana 640×480' },
+];
+
+/** Juegos 16:9 cuya ventana tiene un único tamaño nativo (1280×720) y cuyo
+ * `window_mode` escribe config.rs. */
+const NATIVE_720P_WINDOW_IDS = ['th135', 'th145'];
+
+/**
+ * Modos de pantalla que tienen sentido para un juego. TH13.5 y TH14.5 solo tienen su
+ * ventana nativa 1280×720: los tamaños 4:3 no existen en ellos, así que se
+ * ofrece una única ventana (guardada como `window_1280`).
+ */
+export function displayModesFor(gameId: string): DisplayModeOption[] {
+  if (NATIVE_720P_WINDOW_IDS.includes(gameId)) {
+    return [
+      DEFAULT_DISPLAY_MODES[0],
+      DEFAULT_DISPLAY_MODES[1],
+      { id: 'window_1280', label: 'Ventana 1280×720' },
+    ];
+  }
+  return DEFAULT_DISPLAY_MODES;
+}
+
+/**
+ * Valor del selector para un modo guardado: si el juego no ofrece ese modo
+ * (p. ej. `window_640` en TH14.5), se muestra la ventana equivalente.
+ */
+export function resolveDisplayModeOption(gameId: string, mode: string): string {
+  const modes = displayModesFor(gameId);
+  if (modes.some((m) => m.id === mode)) return mode;
+  if (mode.startsWith('window')) {
+    return modes.find((m) => m.id.startsWith('window'))?.id ?? modes[0].id;
+  }
+  return modes[0].id;
+}
+
 export interface SupportedConfigFields {
   displayMode: boolean;
   language: boolean;
@@ -307,6 +353,15 @@ export function supportedConfigFields(gameId: string): SupportedConfigFields {
   };
   const noCfg = { bgmVolume: false, seVolume: false, padDeadzone: false, color32: false, fps60Lock: false };
 
+  if (NATIVE_720P_WINDOW_IDS.includes(gameId)) {
+    // config.rs solo escribe `window_mode` en system.dat (pantalla completa o
+    // la ventana nativa 1280×720); el resto se ajusta dentro del juego.
+    return {
+      ...all,
+      ...noCfg,
+      note: 'Este juego solo admite el modo de pantalla (pantalla completa o su ventana nativa 1280×720) y el idioma; el resto se ajusta dentro del juego.',
+    };
+  }
   if (!CFG_WRITER_IDS.includes(gameId)) {
     return {
       ...all,

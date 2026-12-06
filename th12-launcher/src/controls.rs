@@ -107,22 +107,28 @@ const TH135_ACTIONS: &[(&str, &str)] = &[
     ("Disparo", "Z o J"),
     ("Bomba", "X o K"),
     ("Especial", "C o L"),
-    ("Extras", "A / S / D o U / I / O"),
+    ("Extras", "U / I / O"),
     (
         "Nota",
-        "Coexistencia activa: flechas + Z/X/C siguen funcionando (QA 2026-12-05)",
+        "Coexistencia activa: flechas + Z/X/C siguen funcionando; A/S/D mueven, así que los extras van en U/I/O (QA 2026-12-05)",
     ),
 ];
 
-/// TH14.5 factory gameplay keys (menus stay hardcoded on arrows/Z/X/C).
+/// TH14.5 runs the Bloque B `dinput8` coexistence layer (TASOFRO_DEFAULT_MAP):
+/// W/A/S/D → arrows, J/K/L → Z/X/C, U/I → A/S. Physical A/S now move, so the
+/// card and dash actions live on U/I (QA 2026-12-06: WASD/JKL confirmed).
+/// Menus stay hardcoded on arrows/Z/X/C.
 const TH145_ACTIONS: &[(&str, &str)] = &[
-    ("Golpe", "Z"),
-    ("Disparo", "X"),
-    ("Especial", "C"),
-    ("Carta", "A"),
-    ("Dash/Vuelo", "S"),
+    ("Golpe", "Z o J"),
+    ("Disparo", "X o K"),
+    ("Especial", "C o L"),
+    ("Carta", "U"),
+    ("Dash/Vuelo", "I"),
     ("Pausa", "Esc"),
-    FIGHTING_NOTE,
+    (
+        "Nota",
+        "Coexistencia activa: flechas + Z/X/C siguen funcionando; A/S/D mueven, así que Carta y Dash van en U/I (QA 2026-12-06)",
+    ),
 ];
 
 /// TH15.5 factory `key@` values measured from the original 7z.
@@ -175,7 +181,7 @@ static TABLE: &[(&str, GameControls)] = &[
     ("th105", GameControls { movement: "Flechas", actions: TH105_ACTIONS }),
     ("th123", GameControls { movement: "Flechas", actions: TH105_ACTIONS }),
     ("th135", GameControls { movement: "Flechas o W/A/S/D", actions: TH135_ACTIONS }),
-    ("th145", GameControls { movement: "Flechas", actions: TH145_ACTIONS }),
+    ("th145", GameControls { movement: "Flechas o W/A/S/D", actions: TH145_ACTIONS }),
     ("th155", GameControls { movement: "Flechas", actions: TH155_ACTIONS }),
     ("th175", GameControls { movement: "Flechas", actions: TH175_ACTIONS }),
 ];
@@ -210,7 +216,6 @@ mod tests {
         let expected = [
             ("th105", "Flechas", "Teclas de fábrica", "Z / X / C / A / S / D"),
             ("th123", "Flechas", "Teclas de fábrica", "Z / X / C / A / S / D"),
-            ("th145", "Flechas", "Golpe", "Z"),
             ("th155", "Flechas", "Teclas de fábrica", "Z / X / C / A / S"),
         ];
         for (id, movement, action, keys) in expected {
@@ -234,7 +239,7 @@ mod tests {
             ("Disparo", "Z o J"),
             ("Bomba", "X o K"),
             ("Especial", "C o L"),
-            ("Extras", "A / S / D o U / I / O"),
+            ("Extras", "U / I / O"),
         ] {
             assert!(
                 th135.actions.iter().any(|(n, v)| *n == name && *v == value),
@@ -242,11 +247,30 @@ mod tests {
                 th135.actions
             );
         }
-        assert!(
-            !th135.actions.iter().any(|row| *row == FIGHTING_NOTE),
-            "th135 no debe conservar la nota pendiente de Bloque B: {:?}",
-            th135.actions
-        );
+
+        // TH14.5 uses the same shim map (QA 2026-12-06).
+        let th145 = controls_for("th145").expect("fila th145");
+        assert_eq!(th145.movement, "Flechas o W/A/S/D");
+        for (name, value) in [
+            ("Golpe", "Z o J"),
+            ("Disparo", "X o K"),
+            ("Especial", "C o L"),
+            ("Carta", "U"),
+            ("Dash/Vuelo", "I"),
+        ] {
+            assert!(
+                th145.actions.iter().any(|(n, v)| *n == name && *v == value),
+                "th145 no muestra {name} = {value}: {:?}",
+                th145.actions
+            );
+        }
+        for (id, controls) in [("th135", th135), ("th145", th145)] {
+            assert!(
+                !controls.actions.iter().any(|row| *row == FIGHTING_NOTE),
+                "{id} no debe conservar la nota pendiente de Bloque B: {:?}",
+                controls.actions
+            );
+        }
         assert_eq!(TH175_ACTIONS.last().copied(), Some(("Nota", "Mapeo moderno pendiente de QA")));
 
         let th075 = controls_for("th075").expect("fila th075");

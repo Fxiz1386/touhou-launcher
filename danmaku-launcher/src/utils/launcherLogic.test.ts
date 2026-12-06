@@ -13,6 +13,8 @@ import {
   DEFAULT_LAUNCH_LANGUAGE,
   resolveLaunchOptions,
   supportedConfigFields,
+  displayModesFor,
+  resolveDisplayModeOption,
 } from './launcherLogic.ts';
 import type { TouhouGame, BackendGameStatus } from '../types/touhou.ts';
 
@@ -390,6 +392,24 @@ test('resolveLaunchOptions usa lo guardado en Ajustes y cae a FSR + inglés', ()
     { displayMode: 'fullscreen_fsr', language: 'en' }
   );
   assert.equal(resolveLaunchOptions({ thcrapLanguage: 'ja_JP' }).language, 'ja');
+});
+
+test('displayModesFor ofrece solo la ventana nativa 1280×720 en TH13.5/TH14.5', () => {
+  const th145 = displayModesFor('th145');
+  assert.deepEqual(th145.map((m) => m.id), ['fullscreen_fsr', 'fullscreen_int', 'window_1280']);
+  assert.equal(th145[2].label, 'Ventana 1280×720');
+  assert.equal(displayModesFor('th12').length, 5);
+  assert.equal(displayModesFor('th12')[2].label, 'Ventana 1280×960');
+
+  // Un modo guardado que el juego no ofrece se muestra como su equivalente.
+  assert.equal(resolveDisplayModeOption('th145', 'window_640'), 'window_1280');
+  assert.equal(resolveDisplayModeOption('th145', 'window_960'), 'window_1280');
+  assert.equal(resolveDisplayModeOption('th145', 'fullscreen_int'), 'fullscreen_int');
+  assert.equal(resolveDisplayModeOption('th12', 'window_640'), 'window_640');
+  assert.ok(supportedConfigFields('th145').note?.includes('1280×720'));
+  // TH13.5 comparte el escritor de window_mode (QA 2026-12-06).
+  assert.deepEqual(displayModesFor('th135').map((m) => m.id), ['fullscreen_fsr', 'fullscreen_int', 'window_1280']);
+  assert.ok(supportedConfigFields('th135').note?.includes('1280×720'));
 });
 
 test('supportedConfigFields refleja los escritores reales de config.rs', () => {

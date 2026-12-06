@@ -12,7 +12,13 @@ import {
   AlertTriangle,
 } from 'lucide-react';
 import type { TouhouGame, GameDifficulty, GameConfig } from '../types/touhou.ts';
-import { formatPlaytime, formatScore, supportedConfigFields } from '../utils/launcherLogic.ts';
+import {
+  displayModesFor,
+  formatPlaytime,
+  formatScore,
+  resolveDisplayModeOption,
+  supportedConfigFields,
+} from '../utils/launcherLogic.ts';
 import GameCoverArt from './GameCoverArt.tsx';
 
 interface GameDetailViewProps {
@@ -27,14 +33,6 @@ interface GameDetailViewProps {
   onOpenDirectory: (gameId: string) => void;
   onUninstallPrompt: (game: TouhouGame) => void;
 }
-
-const DISPLAY_MODES = [
-  { id: 'fullscreen_fsr', label: 'Pantalla completa (FSR)' },
-  { id: 'fullscreen_int', label: 'Pantalla completa (píxeles enteros)' },
-  { id: 'window_1280', label: 'Ventana 1280×960' },
-  { id: 'window_960', label: 'Ventana 960×720' },
-  { id: 'window_640', label: 'Ventana 640×480' },
-];
 
 function eraLabel(era: TouhouGame['era']): string {
   switch (era) {
@@ -114,8 +112,11 @@ export default function GameDetailView({
     if (ok) window.setTimeout(() => setSavedNotice(null), 2500);
   };
 
-  const currentDisplayMode =
-    draft.displayMode || (draft.fullscreen ? 'fullscreen_fsr' : 'window_1280');
+  const displayModes = displayModesFor(game.id);
+  const currentDisplayMode = resolveDisplayModeOption(
+    game.id,
+    draft.displayMode || (draft.fullscreen ? 'fullscreen_fsr' : 'window_1280'),
+  );
 
   return (
     <div className="flex h-full flex-col overflow-y-auto bg-neutral-950/60">
@@ -290,7 +291,7 @@ export default function GameDetailView({
                   onChange={(e) => handleDisplayModeChange(e.target.value)}
                   className="w-full rounded-lg border border-neutral-700 bg-neutral-950 px-3 py-2 text-xs text-neutral-100 focus:border-rose-500 focus:outline-none disabled:opacity-40"
                 >
-                  {DISPLAY_MODES.map((mode) => (
+                  {displayModes.map((mode) => (
                     <option key={mode.id} value={mode.id}>
                       {mode.label}
                     </option>

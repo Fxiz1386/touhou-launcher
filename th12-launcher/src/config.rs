@@ -524,6 +524,10 @@ pub fn apply_game_config_in_prefix(
         // 0xC0 and its own version DWORD).
         "th19" => apply_th19_config(config, game_dir, pfx_dir),
         "th20" => apply_th20_config(config, game_dir, pfx_dir),
+        // TH13.5/TH14.5 only get their window/fullscreen flag in
+        // `system.dat`; every other byte (controls, vsync, network) stays as
+        // the game wrote it.
+        "th135" | "th145" => apply_tasofro_window_config(config, game_dir),
         // Fighting games and titles with a different config layout are left
         // untouched; writing the TH12 header into them was the root cause of
         // the invalid-config dialog on several deliveries.
@@ -1247,10 +1251,216 @@ fn apply_th095_config(config: &GameConfig, game_dir: &Path) -> Result<(), String
     Ok(())
 }
 
+/// Squirrel-serialized key `window_mode` (string tag + u32 length 11) followed
+/// by the integer tag that precedes its i32 value in the TH13.5/TH14.5
+/// `system.dat` (same layout in both, measured 2026-12-06).
+const TASOFRO_WINDOW_MODE_KEY: &[u8] = b"\x10\x00\x00\x08\x0b\x00\x00\x00window_mode\x02\x00\x00\x05";
+
+/// `window_mode` value for the launcher display mode: 1 = fullscreen,
+/// 0 = windowed (both games only have a native 1280x720 window).
+///
+/// QA 2026-12-06 (TH13.5 and TH14.5): with `window_mode = 0` inside
+/// Gamescope, Wine's title bar shrank the client area to 1280x700 and DXVK
+/// recreated the swapchain dozens of times per match (visible screen jumps).
+/// With 1 the buffer is 1280x720, there are no recreations and Gamescope can
+/// flip directly.
+fn tasofro_window_mode(display_mode: &str) -> i32 {
+    if display_mode.starts_with("fullscreen") {
+        1
+    } else {
+        0
+    }
+}
+
+/// Sets `window_mode` inside a decompressed TH13.5/TH14.5 `system.dat`. Returns
+/// `Ok(true)` only when the value changed. A missing or repeated key is an
+/// unknown layout and is never written.
+fn patch_tasofro_window_mode(raw: &mut [u8], value: i32) -> Result<bool, String> {
+    let key = TASOFRO_WINDOW_MODE_KEY;
+    let mut found = raw.windows(key.len()).enumerate().filter(|(_, w)| *w == key).map(|(i, _)| i);
+    let Some(pos) = found.next() else {
+        return Err("system.dat sin clave window_mode".to_string());
+    };
+    if found.next().is_some() {
+        return Err("system.dat con window_mode repetido".to_string());
+    }
+    let at = pos + key.len();
+    if at + 4 > raw.len() {
+        return Err("system.dat truncado en window_mode".to_string());
+    }
+    let bytes = value.to_le_bytes();
+    if raw[at..at + 4] == bytes {
+        return Ok(false);
+    }
+    raw[at..at + 4].copy_from_slice(&bytes);
+    Ok(true)
+}
+
+/// Writes only the TH13.5/TH14.5 window/fullscreen flag. The file is never
+/// created (the game writes it when its options are saved) and an unknown
+/// layout is skipped with a warning instead of blocking the launch.
+fn apply_tasofro_window_config(config: &GameConfig, game_dir: &Path) -> Result<(), String> {
+    use std::io::{Read, Write};
+
+    let path = game_dir.join("system.dat");
+    let Ok(data) = fs::read(&path) else {
+        return Ok(());
+    };
+    let skip = |reason: String| {
+        eprintln!("Aviso: {} no se ajusta: {}", path.display(), reason);
+        Ok(())
+    };
+    if data.len() < 5 {
+        return skip("archivo demasiado corto".to_string());
+    }
+    let header = u32::from_le_bytes([data[0], data[1], data[2], data[3]]);
+    let mut raw = Vec::new();
+    if let Err(e) = flate2::read::ZlibDecoder::new(&data[4..]).read_to_end(&mut raw) {
+        return skip(format!("zlib inválido: {}", e));
+    }
+    // The shipped file stores the compressed length; keep whichever
+    // convention the file already uses.
+    let header_is_raw = if header as usize == data.len() - 4 {
+        false
+    } else if header as usize == raw.len() {
+        true
+    } else {
+        return skip(format!("cabecera desconocida ({})", header));
+    };
+
+    match patch_tasofro_window_mode(&mut raw, tasofro_window_mode(&config.display_mode)) {
+        Ok(false) => return Ok(()),
+        Ok(true) => {}
+        Err(reason) => return skip(reason),
+    }
+
+    let mut encoder = flate2::write::ZlibEncoder::new(Vec::new(), flate2::Compression::default());
+    encoder
+        .write_all(&raw)
+        .map_err(|e| format!("Error comprimiendo system.dat: {}", e))?;
+    let compressed = encoder
+        .finish()
+        .map_err(|e| format!("Error comprimiendo system.dat: {}", e))?;
+    let header_len = if header_is_raw { raw.len() } else { compressed.len() } as u32;
+    let mut out = header_len.to_le_bytes().to_vec();
+    out.extend_from_slice(&compressed);
+
+    // Atomic replace: a crash mid-write must not leave the game without its
+    // settings file.
+    let tmp = game_dir.join("system.dat.launcher-tmp");
+    fs::write(&tmp, &out).map_err(|e| format!("Error guardando {}: {}", tmp.display(), e))?;
+    fs::rename(&tmp, &path).map_err(|e| {
+        let _ = fs::remove_file(&tmp);
+        format!("Error guardando {}: {}", path.display(), e)
+    })?;
+    Ok(())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
     use std::fs;
+
+    /// Minimal TH13.5/TH14.5 `system.dat` payload around the real `window_mode` key.
+    fn tasofro_raw(window_mode: i32) -> Vec<u8> {
+        let mut raw = b"\x10\x00\x00\x08\x05\x00\x00\x00vsync\x02\x00\x00\x05\x00\x00\x00\x00".to_vec();
+        raw.extend_from_slice(TASOFRO_WINDOW_MODE_KEY);
+        raw.extend_from_slice(&window_mode.to_le_bytes());
+        raw.extend_from_slice(b"\x10\x00\x00\x08\x08\x00\x00\x00show_fps\x02\x00\x00\x05\x01\x00\x00\x00");
+        raw
+    }
+
+    fn tasofro_file(raw: &[u8], header_is_raw: bool) -> Vec<u8> {
+        use std::io::Write;
+        let mut enc = flate2::write::ZlibEncoder::new(Vec::new(), flate2::Compression::default());
+        enc.write_all(raw).unwrap();
+        let compressed = enc.finish().unwrap();
+        let len = if header_is_raw { raw.len() } else { compressed.len() } as u32;
+        let mut out = len.to_le_bytes().to_vec();
+        out.extend_from_slice(&compressed);
+        out
+    }
+
+    fn tasofro_read(path: &Path) -> (u32, usize, Vec<u8>) {
+        use std::io::Read;
+        let data = fs::read(path).unwrap();
+        let mut raw = Vec::new();
+        flate2::read::ZlibDecoder::new(&data[4..]).read_to_end(&mut raw).unwrap();
+        (u32::from_le_bytes([data[0], data[1], data[2], data[3]]), data.len() - 4, raw)
+    }
+
+    #[test]
+    fn tasofro_fullscreen_sets_window_mode_and_keeps_everything_else() {
+        let dir = std::env::temp_dir().join(format!("th145-wm-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&dir);
+        fs::create_dir_all(&dir).unwrap();
+        let path = dir.join("system.dat");
+        fs::write(&path, tasofro_file(&tasofro_raw(0), false)).unwrap();
+
+        // TH13.5 shares the layout and the writer.
+        let mut th135 = GameConfig::default_for("th135");
+        th135.display_mode = "fullscreen_fsr".into();
+        apply_game_config(&th135, &dir).expect("th135 fullscreen");
+        assert_eq!(tasofro_read(&path).2, tasofro_raw(1), "th135 usa el mismo escritor");
+        th135.display_mode = "window_1280".into();
+        apply_game_config(&th135, &dir).expect("th135 window");
+        assert_eq!(tasofro_read(&path).2, tasofro_raw(0));
+
+        let mut config = GameConfig::default_for("th145");
+        config.display_mode = "fullscreen_int".into();
+        apply_game_config(&config, &dir).expect("th145 fullscreen");
+        let (header, payload, raw) = tasofro_read(&path);
+        assert_eq!(raw, tasofro_raw(1), "solo cambia window_mode");
+        assert_eq!(header as usize, payload, "conserva la cabecera de longitud comprimida");
+        assert!(!dir.join("system.dat.launcher-tmp").exists());
+
+        config.display_mode = "window_960".into();
+        apply_game_config(&config, &dir).expect("th145 window");
+        assert_eq!(tasofro_read(&path).2, tasofro_raw(0));
+
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn tasofro_window_keeps_raw_length_header_and_skips_unknown_or_missing_files() {
+        let dir = std::env::temp_dir().join(format!("th145-wm-raw-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&dir);
+        fs::create_dir_all(&dir).unwrap();
+        let path = dir.join("system.dat");
+        let config = GameConfig::default_for("th145"); // fullscreen_fsr
+
+        // Missing file: never created.
+        apply_game_config(&config, &dir).expect("sin system.dat");
+        assert!(!path.exists());
+
+        // Raw-length header convention is preserved.
+        fs::write(&path, tasofro_file(&tasofro_raw(0), true)).unwrap();
+        apply_game_config(&config, &dir).expect("cabecera raw");
+        let (header, _, raw) = tasofro_read(&path);
+        assert_eq!(raw, tasofro_raw(1));
+        assert_eq!(header as usize, raw.len());
+
+        // Unknown layout (no window_mode key): skipped, file untouched, launch not blocked.
+        let unknown = tasofro_file(b"\x10\x00\x00\x08\x05\x00\x00\x00vsync\x02\x00\x00\x05\x00\x00\x00\x00", false);
+        fs::write(&path, &unknown).unwrap();
+        apply_game_config(&config, &dir).expect("formato desconocido no bloquea");
+        assert_eq!(fs::read(&path).unwrap(), unknown);
+
+        // Garbage: skipped too.
+        fs::write(&path, b"no es zlib").unwrap();
+        apply_game_config(&config, &dir).expect("basura no bloquea");
+        assert_eq!(fs::read(&path).unwrap(), b"no es zlib");
+
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn tasofro_window_mode_key_must_be_unique() {
+        let mut raw = tasofro_raw(0);
+        raw.extend_from_slice(TASOFRO_WINDOW_MODE_KEY);
+        raw.extend_from_slice(&0i32.to_le_bytes());
+        assert!(patch_tasofro_window_mode(&mut raw, 1).is_err());
+    }
 
     #[test]
     fn test_th12_config_apply() {
