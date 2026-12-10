@@ -1,10 +1,8 @@
 import { useEffect, useState, type ReactNode } from 'react';
 import {
   Check,
-  CheckCircle2,
   Download,
   FolderOpen,
-  Gamepad2,
   Keyboard,
   Loader2,
   Lock,
@@ -14,6 +12,7 @@ import {
   X,
 } from 'lucide-react';
 import ModalFrame from './ModalFrame.tsx';
+import GamepadTester from './GamepadTester.tsx';
 import { DANMAKU_MODE_LABELS, DANMAKU_MODE_ORDER } from './DanmakuCanvas.tsx';
 import { THEME_OPTIONS } from '../utils/themeLogic.ts';
 import type { LauncherPreferences, PreferenceKey } from '../types/touhou.ts';
@@ -24,8 +23,6 @@ interface Props {
   values: LauncherPreferences;
   locked: Partial<Record<PreferenceKey, boolean>>;
   onChange: <K extends PreferenceKey>(key: K, value: LauncherPreferences[K]) => void;
-  gamepadConnected: boolean;
-  gamepadName: string;
 }
 
 function Section({ title, children }: { title: string; children: ReactNode }) {
@@ -88,7 +85,7 @@ function Toggle({
  * Preferencias del launcher (no de cada juego: eso está en «Ajustes» de su
  * ficha). Cada cambio se guarda al instante en el proceso principal.
  */
-export default function PreferencesModal({ isOpen, onClose, values, locked, onChange, gamepadConnected, gamepadName }: Props) {
+export default function PreferencesModal({ isOpen, onClose, values, locked, onChange }: Props) {
   const [version, setVersion] = useState<string | null>(null);
   const [exporting, setExporting] = useState(false);
   const [exportMsg, setExportMsg] = useState<string | null>(null);
@@ -215,35 +212,7 @@ export default function PreferencesModal({ isOpen, onClose, values, locked, onCh
           </Section>
 
           <Section title="Mando">
-            <div
-              className={`flex items-center gap-2.5 rounded-xl border px-4 py-3 text-xs ${
-                gamepadConnected ? 'border-emerald-500/40 bg-emerald-950/30' : 'border-line bg-page/50'
-              }`}
-            >
-              {gamepadConnected ? (
-                <CheckCircle2 className="h-4 w-4 shrink-0 text-emerald-400" />
-              ) : (
-                <Gamepad2 className="h-4 w-4 shrink-0 text-muted" />
-              )}
-              <div className="min-w-0">
-                <div className="font-medium text-ink-2">{gamepadConnected ? 'Mando detectado' : 'Sin mando'}</div>
-                <div className="truncate font-mono text-muted">
-                  {gamepadName || 'Conecta un mando USB o Bluetooth (Xbox, DualSense, Steam Deck)'}
-                </div>
-              </div>
-            </div>
-            <div className="divide-y divide-line/80 rounded-xl border border-line bg-page/50 text-xs text-ink-soft">
-              {[
-                ['Navegar entre juegos', 'Cruceta / stick / flechas'],
-                ['Jugar el seleccionado', 'A / Cruz'],
-                ['Cerrar ventana', 'B / Círculo / Esc'],
-              ].map(([what, keys]) => (
-                <div key={what} className="flex items-center justify-between gap-3 px-3 py-2">
-                  <span>{what}</span>
-                  <span className="rounded bg-raised px-2 py-0.5 font-mono text-ink-2">{keys}</span>
-                </div>
-              ))}
-            </div>
+            <GamepadTester />
             <p className="flex items-center gap-1.5 text-xs text-muted">
               <Keyboard className="h-3.5 w-3.5" /> Las teclas de cada juego están en «Controles» de su ficha.
             </p>

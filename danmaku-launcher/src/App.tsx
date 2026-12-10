@@ -217,7 +217,7 @@ export default function App() {
     modals.open('add');
   };
 
-  const { gamepadConnected, gamepadName } = useGamepad({
+  const { gamepadConnected } = useGamepad({
     // Durante la partida el mando es del juego: el launcher no lo escucha.
     enabled: runningGameId === null,
     onNavigateNext: () => {
@@ -229,7 +229,10 @@ export default function App() {
     onSelect: () => {
       if (!anyModalOpen && selectedGame?.installed && !runningGameId) handleLaunchGame(selectedGame);
     },
-    onBack: closeModals,
+    // En Preferencias el botón B no cierra: así se puede probar en el mando (Esc sí cierra).
+    onBack: () => {
+      if (modals.openModal !== 'prefs') closeModals();
+    },
   });
 
   // Teclado: flechas recorren la biblioteca y Escape cierra el modal abierto.
@@ -425,8 +428,6 @@ export default function App() {
         values={prefs.values}
         locked={prefs.locked}
         onChange={prefs.set}
-        gamepadConnected={gamepadConnected}
-        gamepadName={gamepadName}
       />
 
       <SystemDoctorModal isOpen={modals.isOpen('doctor')} onClose={modals.close} firstRun={modals.isFirstRun} />
