@@ -20,6 +20,7 @@ import {
   supportedConfigFields,
 } from '../utils/launcherLogic.ts';
 import GameCoverArt from './GameCoverArt.tsx';
+import ControlsPanel from './ControlsPanel.tsx';
 
 interface GameDetailViewProps {
   game: TouhouGame;
@@ -244,25 +245,7 @@ export default function GameDetailView({
           <p className="mt-2 text-sm text-neutral-300 leading-relaxed">{game.synopsis}</p>
         </section>
 
-        {game.controls && (
-          <section className="rounded-xl border border-neutral-800 bg-neutral-900/70 p-5">
-            <h3 className="text-xs font-mono font-semibold uppercase text-rose-400 tracking-wider">
-              Controles
-            </h3>
-            <dl className="mt-2 space-y-1 text-xs">
-              <div className="flex gap-3">
-                <dt className="w-32 shrink-0 text-neutral-400">Movimiento</dt>
-                <dd className="text-neutral-200">{game.controls.movement}</dd>
-              </div>
-              {game.controls.actions.map((action) => (
-                <div key={action.name} className="flex gap-3">
-                  <dt className="w-32 shrink-0 text-neutral-400">{action.name}</dt>
-                  <dd className="font-mono text-neutral-200">{action.keys}</dd>
-                </div>
-              ))}
-            </dl>
-          </section>
-        )}
+        {game.controls && <ControlsPanel controls={game.controls} />}
 
         {/* Ajustes opcionales, plegados por defecto */}
         <details className="group rounded-xl border border-neutral-800 bg-neutral-900/70">
