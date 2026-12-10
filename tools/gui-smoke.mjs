@@ -140,6 +140,16 @@ try {
     await key('keyUp', 'KeyW', 'w', 87);
     await key('keyUp', 'KeyJ', 'j', 74);
 
+    // Estadísticas: se despliegan, se espera a los datos y se comprueba que no hay error.
+    const statsOpened = await ev(`(() => { const s=[...document.querySelectorAll('aside summary')].find(e=>e.textContent.includes('Estadísticas')); if(!s) return false; s.click(); s.scrollIntoView({block:'start'}); return true; })()`);
+    if (!statsOpened) fail(`${theme}: la ficha de ${GAME} no tiene «Estadísticas»`);
+    else {
+      for (let i = 0; i < 40 && (await ev(`/Leyendo puntuaciones/.test(document.body.innerText)`)); i++) await sleep(250);
+      if (await ev(`/No se pudieron cargar las estadísticas|más antiguo que la interfaz/.test(document.body.innerText)`)) fail(`${theme}: las estadísticas de ${GAME} no cargan`);
+      await sleep(200);
+      await shot(`${theme}-ficha-estadisticas`);
+    }
+
     // Vista de lista (portadas compactas) y vuelta a la cuadrícula.
     if (await openBy('Vista de lista')) {
       await sleep(400);

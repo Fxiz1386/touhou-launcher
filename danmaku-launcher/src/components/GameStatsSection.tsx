@@ -232,11 +232,12 @@ export default function GameStatsSection({ gameId, isRunning }: { gameId: string
       </summary>
 
       <div className="space-y-5 border-t border-line px-5 pb-5 pt-4">
-        {loading && !res ? (
+        {!res ? (
+          // Sin respuesta todavía = cargando (nunca un error momentáneo al desplegar).
           <p className="flex items-center gap-2 text-xs text-muted">
             <Loader2 className="h-3.5 w-3.5 animate-spin" /> Leyendo puntuaciones…
           </p>
-        ) : !res || !res.success ? (
+        ) : !res.success ? (
           <p className="text-xs text-rose-400">
             {res?.error?.includes('Unknown CLI command')
               ? 'El backend (touhou-launcher) es más antiguo que la interfaz y no conoce las estadísticas. Recompílalo o actualiza el launcher.'
