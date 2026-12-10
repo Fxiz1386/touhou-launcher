@@ -20,6 +20,7 @@ import type {
   RepairStep,
   RepairActionResultStatus,
 } from '../types/touhou.ts';
+import ModalFrame from './ModalFrame.tsx';
 
 interface SystemDoctorModalProps {
   isOpen: boolean;
@@ -187,10 +188,7 @@ export default function SystemDoctorModal({
   const hasActions = (repairPlan?.actions.length ?? 0) > 0;
 
   return (
-    <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 p-4 backdrop-blur-sm"
-      onClick={onClose}
-    >
+    <ModalFrame label="Diagnóstico y reparación del sistema" onBackdropClick={onClose}>
       <div
         role="dialog"
         aria-modal="true"
@@ -704,6 +702,6 @@ export default function SystemDoctorModal({
           </div>
         </div>
       </div>
-    </div>
+    </ModalFrame>
   );
 }

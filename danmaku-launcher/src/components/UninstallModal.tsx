@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { X, Trash2, Shield, AlertTriangle } from 'lucide-react';
 import type { TouhouGame } from '../types/touhou.ts';
+import ModalFrame from './ModalFrame.tsx';
 
 interface UninstallModalProps {
   game: TouhouGame | null;
@@ -20,7 +21,7 @@ export default function UninstallModal({
   if (!isOpen || !game) return null;
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 p-4 backdrop-blur-sm">
+    <ModalFrame label="Desinstalar juego">
       <div className="relative w-full max-w-md rounded-2xl border border-line bg-surface shadow-2xl overflow-hidden">
         {/* Header */}
         <div className="flex items-center justify-between border-b border-line px-6 py-4 bg-page/70">
@@ -125,6 +126,6 @@ export default function UninstallModal({
           </button>
         </div>
       </div>
-    </div>
+    </ModalFrame>
   );
 }

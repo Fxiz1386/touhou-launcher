@@ -41,6 +41,15 @@ export default function GameGridView({
           <div
             key={game.id}
             onClick={() => onSelectGame(game)}
+            tabIndex={0}
+            aria-label={`${game.code} ${game.titleEnglish}`}
+            aria-current={isSelected ? 'true' : undefined}
+            onKeyDown={(e) => {
+              if (e.target === e.currentTarget && (e.key === 'Enter' || e.key === ' ')) {
+                e.preventDefault();
+                onSelectGame(game);
+              }
+            }}
             className={`group relative flex flex-col rounded-xl p-2 transition-all duration-200 cursor-pointer ${
               isSelected
                 ? 'bg-raised/90 ring-2 ring-rose-500 shadow-lg shadow-rose-950/30'

@@ -1,4 +1,5 @@
 import { Gamepad2, Keyboard, X, CheckCircle2 } from 'lucide-react';
+import ModalFrame from './ModalFrame.tsx';
 
 interface GamepadHelpModalProps {
   isOpen: boolean;
@@ -16,7 +17,7 @@ export default function GamepadHelpModal({
   if (!isOpen) return null;
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/85 p-4 backdrop-blur-md">
+    <ModalFrame label="Controles y mando" blur="md">
       <div className="relative w-full max-w-lg rounded-2xl border border-line bg-surface shadow-2xl overflow-hidden">
         {/* Header */}
         <div className="flex items-center justify-between border-b border-line px-6 py-4 bg-page/80">
@@ -109,6 +110,6 @@ export default function GamepadHelpModal({
           </button>
         </div>
       </div>
-    </div>
+    </ModalFrame>
   );
 }

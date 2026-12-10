@@ -54,6 +54,15 @@ export default function GameListView({
               <tr
                 key={game.id}
                 onClick={() => onSelectGame(game)}
+                tabIndex={0}
+                aria-label={`${game.code} ${game.titleEnglish}`}
+                aria-current={isSelected ? 'true' : undefined}
+                onKeyDown={(e) => {
+                  if (e.target === e.currentTarget && (e.key === 'Enter' || e.key === ' ')) {
+                    e.preventDefault();
+                    onSelectGame(game);
+                  }
+                }}
                 className={`transition-colors cursor-pointer ${
                   isSelected
                     ? 'bg-rose-950/25 border-l-2 border-rose-500'

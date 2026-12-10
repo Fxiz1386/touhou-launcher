@@ -1,5 +1,6 @@
 import { Sun, Moon, Palette, Check, X } from 'lucide-react';
 import { THEME_OPTIONS, type ThemeMode } from '../utils/themeLogic.ts';
+import ModalFrame from './ModalFrame.tsx';
 
 interface ThemeSelectorModalProps {
   isOpen: boolean;
@@ -28,7 +29,7 @@ export default function ThemeSelectorModal({
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 p-4 backdrop-blur-sm">
+    <ModalFrame label="Tema de la interfaz">
       <div className="relative w-full max-w-lg rounded-2xl border border-line bg-surface shadow-2xl overflow-hidden">
         {/* Header */}
         <div className="flex items-center justify-between border-b border-line px-6 py-4 bg-page/80">
@@ -125,6 +126,6 @@ export default function ThemeSelectorModal({
           </button>
         </div>
       </div>
-    </div>
+    </ModalFrame>
   );
 }

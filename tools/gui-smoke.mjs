@@ -98,7 +98,7 @@ try {
       card.scrollIntoView({ block: 'center' }); card.click(); return true; })()`);
   const openBy = (label) =>
     ev(`(() => { const b = [...document.querySelectorAll('button')].find(b => b.getAttribute('aria-label') === ${JSON.stringify(label)} || b.textContent.trim() === ${JSON.stringify(label)});
-      if (!b) return false; b.click(); return true; })()`);
+      if (!b) return false; b.focus(); b.click(); return true; })()`);
   // Modal abierto: un diálogo accesible o, en su defecto, la capa fija z-50 de los modales.
   const dialogOpen = () => ev(`!!document.querySelector('[role="dialog"], div.fixed.inset-0.z-50')`);
 
@@ -120,6 +120,7 @@ try {
     await sleep(300);
     await shot(`${theme}-biblioteca`);
     if (!(await selectGame())) fail(`no se encontró ${GAME} en la biblioteca`);
+    if (!(await ev(`!!document.querySelector('[aria-current="true"][tabindex="0"]')`))) fail(`${theme}: la tarjeta seleccionada no es enfocable`);
     await sleep(500);
     // Los controles llegan con el estado del backend: se espera a que aparezcan.
     let controls = false;
@@ -152,10 +153,22 @@ try {
       // Diagnóstico y consola cargan datos del backend: se espera a que terminen.
       for (let i = 0; i < 40 && (await ev(`/Consultando|Cargando/.test(document.body.innerText)`)); i++) await sleep(250);
       await shot(`${theme}-${name}`);
+      // Accesibilidad: diálogo con nombre, foco dentro y Tab sin escaparse.
+      if (!(await ev(`!!document.querySelector('[role="dialog"][aria-modal="true"][aria-label]')`))) fail(`${theme}/${name}: sin role=dialog/aria-modal/aria-label`);
+      if (!(await ev(`!!document.querySelector('[role="dialog"]')?.contains(document.activeElement)`))) fail(`${theme}/${name}: el foco no entra en el modal`);
+      let escaped = false;
+      for (let i = 0; i < 20 && !escaped; i++) {
+        await key('keyDown', 'Tab', 'Tab', 9);
+        await key('keyUp', 'Tab', 'Tab', 9);
+        escaped = !(await ev(`!!document.querySelector('[role="dialog"]')?.contains(document.activeElement)`));
+      }
+      if (escaped) fail(`${theme}/${name}: Tab saca el foco del modal`);
       // Esc debe cerrar cualquier modal.
       await key('keyDown', 'Escape', 'Escape', 27);
       await key('keyUp', 'Escape', 'Escape', 27);
       await sleep(300);
+      const backTo = await ev(`(() => { const a = document.activeElement; return a ? (a.getAttribute('aria-label') || a.textContent.trim()) : ''; })()`);
+      if (backTo !== label) fail(`${theme}/${name}: al cerrar, el foco no vuelve al botón (está en «${backTo}»)`);
       if (await dialogOpen()) {
         fail(`${name}: Esc no lo cierra`);
         await call('Page.reload');

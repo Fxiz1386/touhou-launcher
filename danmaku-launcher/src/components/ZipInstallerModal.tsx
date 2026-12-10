@@ -1,6 +1,7 @@
 import { useState, useEffect } from 'react';
 import { X, Archive, Sparkles, CheckCircle2, ShieldCheck, FolderOpen, AlertCircle, KeyRound, Lock } from 'lucide-react';
 import type { TouhouGame, BackendDetectedZip, RustIpcLog } from '../types/touhou.ts';
+import ModalFrame from './ModalFrame.tsx';
 
 interface ZipInstallerModalProps {
   isOpen: boolean;
@@ -230,7 +231,7 @@ export default function ZipInstallerModal({
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 p-4 backdrop-blur-sm">
+    <ModalFrame label="Instalador de archivos">
       <div className="relative w-full max-w-lg rounded-2xl border border-line bg-surface shadow-2xl overflow-hidden">
         {/* Header */}
         <div className="flex items-center justify-between border-b border-line px-6 py-4 bg-page/70">
@@ -493,6 +494,6 @@ export default function ZipInstallerModal({
           )}
         </div>
       </div>
-    </div>
+    </ModalFrame>
   );
 }

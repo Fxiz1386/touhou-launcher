@@ -10,6 +10,7 @@ import {
   Download,
 } from 'lucide-react';
 import type { BundleImportResult } from '../types/touhou.ts';
+import ModalFrame from './ModalFrame.tsx';
 
 interface BundleImportModalProps {
   isOpen: boolean;
@@ -138,7 +139,7 @@ export default function BundleImportModal({
   const failedPackages = result?.failed || [];
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 p-4 backdrop-blur-sm">
+    <ModalFrame label="Importar juegos">
       <div className="relative w-full max-w-lg rounded-2xl border border-line bg-surface shadow-2xl overflow-hidden">
         {/* Header */}
         <div className="flex items-center justify-between border-b border-line px-6 py-4 bg-page/70">
@@ -368,6 +369,6 @@ export default function BundleImportModal({
           )}
         </div>
       </div>
-    </div>
+    </ModalFrame>
   );
 }

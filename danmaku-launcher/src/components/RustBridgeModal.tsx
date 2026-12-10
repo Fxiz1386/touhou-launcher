@@ -24,6 +24,7 @@ import {
   formatForCopy,
   mergeEntries,
 } from '../utils/logConsole.ts';
+import ModalFrame from './ModalFrame.tsx';
 
 interface RustBridgeModalProps {
   isOpen: boolean;
@@ -178,7 +179,7 @@ export default function RustBridgeModal({
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/85 p-4 backdrop-blur-md">
+    <ModalFrame label="Consola de registros" blur="md">
       <div className="relative flex max-h-[90vh] w-full max-w-5xl flex-col overflow-hidden rounded-2xl border border-line bg-surface shadow-2xl">
         {/* Cabecera */}
         <div className="flex items-center justify-between gap-3 border-b border-line bg-page/90 px-6 py-4">
@@ -333,6 +334,6 @@ export default function RustBridgeModal({
           </div>
         </div>
       </div>
-    </div>
+    </ModalFrame>
   );
 }

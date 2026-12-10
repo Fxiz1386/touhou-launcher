@@ -61,6 +61,12 @@
     transition: background-color 0.3s ease, color 0.3s ease;
   }
 
+  /* Foco visible en toda la interfaz (teclado y mando), nunca con el ratón. */
+  :focus-visible {
+    outline: 2px solid var(--color-rose-400);
+    outline-offset: 2px;
+  }
+
   /* Custom scrollbar for game launcher */
   ::-webkit-scrollbar {
     width: 6px;
