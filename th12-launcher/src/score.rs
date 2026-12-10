@@ -46,11 +46,15 @@ impl<'a> BitReader<'a> {
 }
 
 pub fn decrypt_th_crypt(data: &[u8], body_size: usize) -> Vec<u8> {
-    let mut key: u8 = 0xAC;
-    let step: u8 = 0x35;
-    let block: usize = 0x10;
+    decrypt_th_crypt_with(data, body_size, 0xAC, 0x35, 0x10, body_size)
+}
+
+/// ThCrypt genérico: TH10+ usa (0xAC, 0x35, 0x10, todo el cuerpo) y TH08
+/// (0x59, 0x79, 0x100, 0xC00) antes de su XOR clásico.
+pub fn decrypt_th_crypt_with(data: &[u8], body_size: usize, key: u8, step: u8, block: usize, limit: usize) -> Vec<u8> {
+    let mut key = key;
     let mut size = body_size;
-    let mut limit = body_size;
+    let mut limit = limit;
 
     let mut out = vec![0u8; data.len()];
     let mut addup = size % block;
@@ -88,14 +92,17 @@ pub fn decrypt_th_crypt(data: &[u8], body_size: usize) -> Vec<u8> {
             }
         }
 
-        limit -= cur_block;
+        limit = limit.saturating_sub(cur_block);
         size -= cur_block;
         in_offset += cur_block;
         out_offset += cur_block;
     }
 
-    if addup > 0 && in_offset + addup <= data.len() && out_offset + addup <= out.len() {
-        out[out_offset..out_offset + addup].copy_from_slice(&data[in_offset..in_offset + addup]);
+    // Lo que queda sin descifrar (el resto de bloque, o todo lo que pasa del
+    // límite en TH08) se copia tal cual.
+    if in_offset < data.len() && out_offset < out.len() {
+        let n = (data.len() - in_offset).min(out.len() - out_offset);
+        out[out_offset..out_offset + n].copy_from_slice(&data[in_offset..in_offset + n]);
     }
 
     out
