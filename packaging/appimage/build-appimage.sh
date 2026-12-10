@@ -239,11 +239,18 @@ fi
 
 # Extraer DLLs de DXVK desde el prefijo local de referencia si están presentes
 if [ -d "${ROOT_DIR}/pfx/drive_c/windows/syswow64" ]; then
-    for dll in d3d9.dll dxgi.dll d3d11.dll; do
-        if [ -f "${ROOT_DIR}/pfx/drive_c/windows/syswow64/${dll}" ]; then
-            cp "${ROOT_DIR}/pfx/drive_c/windows/syswow64/${dll}" "${APP_DIR}/usr/share/dxvk/${dll}"
+    # El backend busca DXVK_PATH/x32 (estructura de DXVK): sin la subcarpeta
+    # las DLL se empaquetaban pero nunca se instalaban en el prefijo.
+    mkdir -p "${APP_DIR}/usr/share/dxvk/x32"
+    for dll in d3d9.dll d3d10core.dll dxgi.dll d3d11.dll; do
+        src="${ROOT_DIR}/pfx/drive_c/windows/syswow64/${dll}"
+        if [ -f "${src}" ] && grep -qa dxvk "${src}"; then
+            cp "${src}" "${APP_DIR}/usr/share/dxvk/x32/${dll}"
         fi
     done
+    if [ ! -f "${APP_DIR}/usr/share/dxvk/x32/d3d9.dll" ]; then
+        echo "AVISO: el prefijo de referencia no tiene DXVK de 32 bits; el AppImage irá sin DXVK." >&2
+    fi
 fi
 
 # Gamescope: NO se empaqueta por defecto. Copiar solo el binario deja sin

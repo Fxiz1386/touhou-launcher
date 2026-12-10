@@ -263,6 +263,20 @@ pub fn launch_game(
     let log_path = launch_log_path(pfx_dir, game.id);
     let mut log = LaunchLog::create(&log_path, game.id, mode, &config.display_mode);
     let _ = take_stop_request(&log_path); // marca vieja de otra sesión
+    // Resumen único de cómo se lanza: sin esto el log no dice si el juego va
+    // por DXVK o por WineD3D, que es lo primero que hay que saber ante tirones.
+    for line in launch_summary(&LaunchSummary {
+        wine_version: wine_version(&wine_path),
+        is_dx8,
+        has_dxvk,
+        dll_overrides: build_wine_dll_overrides(is_dx8, has_dxvk, input_shim),
+        gamescope: gamescope_opt.as_ref().map(|p| p.display().to_string()),
+        fullscreen: is_fullscreen,
+        game_res: (game_w, game_h),
+        screen_res: (screen_w, screen_h),
+    }) {
+        log.note(&line);
+    }
 
     loop {
         log.note(&format!(
@@ -383,6 +397,58 @@ pub fn stop_marker_path(log_path: &Path) -> PathBuf {
 /// Consume la marca de parada; `true` si el usuario pidió detener el juego.
 pub fn take_stop_request(log_path: &Path) -> bool {
     std::fs::remove_file(stop_marker_path(log_path)).is_ok()
+}
+
+/// Datos de un lanzamiento que se vuelcan al log del juego.
+pub struct LaunchSummary {
+    pub wine_version: String,
+    pub is_dx8: bool,
+    pub has_dxvk: bool,
+    pub dll_overrides: String,
+    pub gamescope: Option<String>,
+    pub fullscreen: bool,
+    pub game_res: (u32, u32),
+    pub screen_res: (u32, u32),
+}
+
+/// Líneas del resumen de lanzamiento (función pura para poder probarla).
+pub fn launch_summary(s: &LaunchSummary) -> Vec<String> {
+    let render = match (s.is_dx8, s.has_dxvk) {
+        (true, true) => "Direct3D 8 → d3d8to9 → DXVK (Vulkan)",
+        (true, false) => "Direct3D 8 → d3d8to9 → WineD3D (OpenGL). AVISO: sin DXVK de 32 bits; puede ir lento. Usa «Reparar» en Sistema.",
+        (false, true) => "DXVK (Vulkan)",
+        (false, false) => "WineD3D (OpenGL). AVISO: sin DXVK de 32 bits; puede ir lento. Usa «Reparar» en Sistema.",
+    };
+    let gamescope = match (&s.gamescope, s.fullscreen) {
+        (Some(p), true) => format!("sí ({})", p),
+        (None, true) => "no encontrado: pantalla completa sin Gamescope".to_string(),
+        (_, false) => "no (modo ventana)".to_string(),
+    };
+    vec![
+        format!("Wine: {}", s.wine_version),
+        format!("Render: {}", render),
+        format!("WINEDLLOVERRIDES: {}", s.dll_overrides),
+        format!(
+            "Limitador DXVK_FRAME_RATE: {}",
+            if s.is_dx8 || s.has_dxvk { "60" } else { "no" }
+        ),
+        format!("Gamescope: {}", gamescope),
+        format!(
+            "Resolución: juego {}x{}, pantalla {}x{}",
+            s.game_res.0, s.game_res.1, s.screen_res.0, s.screen_res.1
+        ),
+    ]
+}
+
+/// `wine --version`, o «desconocida» si no responde.
+fn wine_version(wine: &Path) -> String {
+    Command::new(wine)
+        .arg("--version")
+        .output()
+        .ok()
+        .map(|o| String::from_utf8_lossy(&o.stdout).trim().to_string())
+        .filter(|v| !v.is_empty())
+        .unwrap_or_else(|| "desconocida".to_string())
 }
 
 /// `<raíz>/logs/<juego>.log`, junto a `pfx/` (la raíz de datos del launcher).
@@ -717,7 +783,10 @@ pub fn ensure_wine_prefix_initialized(pfx_dir: &Path) {
     if dest.exists() {
         let mut dxvk_dirs: Vec<PathBuf> = Vec::new();
         if let Ok(p) = env::var("DXVK_PATH") {
-            dxvk_dirs.push(PathBuf::from(p).join("x32"));
+            // x32/ es la estructura de DXVK; la carpeta plana es la de los
+            // AppImage ≤ 1.3.0, que copiaban las DLL sin subcarpeta.
+            dxvk_dirs.push(PathBuf::from(&p).join("x32"));
+            dxvk_dirs.push(PathBuf::from(p));
         }
         for dir in ["/usr/share/dxvk/x32", "/usr/lib/dxvk/x32", "/usr/lib64/dxvk/x32"] {
             dxvk_dirs.push(PathBuf::from(dir));
@@ -825,6 +894,27 @@ pub fn ensure_dinput8_com_redirect(pfx_dir: &Path) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn test_resumen_avisa_cuando_no_hay_dxvk() {
+        let base = LaunchSummary {
+            wine_version: "wine-11.0".into(),
+            is_dx8: true,
+            has_dxvk: false,
+            dll_overrides: "mscoree,mshtml=;d3d8=n,b".into(),
+            gamescope: Some("/usr/bin/gamescope".into()),
+            fullscreen: true,
+            game_res: (640, 480),
+            screen_res: (1920, 1080),
+        };
+        let lines = launch_summary(&base).join("\n");
+        assert!(lines.contains("WineD3D"));
+        assert!(lines.contains("AVISO"));
+        assert!(lines.contains("Gamescope: sí"));
+        let ok = launch_summary(&LaunchSummary { has_dxvk: true, ..base }).join("\n");
+        assert!(ok.contains("DXVK (Vulkan)"));
+        assert!(!ok.contains("AVISO"));
+    }
 
     #[test]
     fn test_detecta_dxvk_real_y_no_el_builtin_de_wine() {
