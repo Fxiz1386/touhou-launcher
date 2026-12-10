@@ -38,6 +38,7 @@ backups/
 launcher_settings.json
 *.log
 logs/qa-*.md
+logs/.stop-requested
 *.tmp
 .DS_Store
 .env
@@ -69,3 +70,6 @@ staging/
 opencode.json
 *.db
 *.sqlite
+
+# Capturas de tools/gui-smoke.mjs
+/gui-smoke/
