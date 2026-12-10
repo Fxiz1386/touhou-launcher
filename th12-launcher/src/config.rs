@@ -102,14 +102,9 @@ impl LauncherSettings {
         self.stats.insert(game_id.to_string(), stats);
     }
 
-    pub fn record_session(&mut self, game_id: &str, elapsed_seconds: u64, file_score: Option<u64>, file_playtime: Option<u64>) {
+    pub fn record_session(&mut self, game_id: &str, elapsed_seconds: u64, file_score: Option<u64>) {
         let mut entry = self.get_stats(game_id);
         entry.play_time_seconds += elapsed_seconds;
-        if let Some(f_play) = file_playtime {
-            if f_play > entry.play_time_seconds {
-                entry.play_time_seconds = f_play;
-            }
-        }
         if let Some(f_score) = file_score {
             if f_score > entry.high_score {
                 entry.high_score = f_score;
@@ -118,6 +113,17 @@ impl LauncherSettings {
         entry.last_played = Some(current_timestamp_iso());
         self.stats.insert(game_id.to_string(), entry);
     }
+}
+
+/// Tiempo jugado por encima del cual el dato es imposible (2000 h).
+pub const MAX_PLAUSIBLE_PLAY_SECONDS: u64 = 2000 * 3600;
+
+/// Corrige un tiempo jugado corrupto. Versiones ≤ 1.4.0 copiaban a las
+/// estadísticas el tiempo «leído» de score.dat, que en TH13/TH14 era basura
+/// (~3509 h). Si el valor guardado es imposible se sustituye por el total
+/// real que midió el launcher (telemetría); si no, se deja tal cual.
+pub fn heal_play_time(stored: u64, telemetry_total: Option<u64>) -> Option<u64> {
+    (stored > MAX_PLAUSIBLE_PLAY_SECONDS).then(|| telemetry_total.unwrap_or(0).min(MAX_PLAUSIBLE_PLAY_SECONDS))
 }
 
 // Default 60-byte binary template for Touhou 10 config.
@@ -1361,6 +1367,26 @@ fn apply_tasofro_window_config(config: &GameConfig, game_dir: &Path) -> Result<(
 mod tests {
     use super::*;
     use std::fs;
+
+    #[test]
+    fn test_tiempo_corrupto_se_corrige_con_la_telemetria() {
+        // 3508,9 h leídas de score.dat de TH13 + 617 s reales de sesiones.
+        assert_eq!(heal_play_time(12_632_681, Some(617)), Some(617));
+        assert_eq!(heal_play_time(12_632_681, None), Some(0));
+        // Valores plausibles no se tocan.
+        assert_eq!(heal_play_time(1_168, Some(900)), None);
+        assert_eq!(heal_play_time(MAX_PLAUSIBLE_PLAY_SECONDS, Some(1)), None);
+    }
+
+    #[test]
+    fn test_record_session_solo_suma_el_tiempo_medido() {
+        let mut s = LauncherSettings::default();
+        s.record_session("th13", 300, Some(3_136_560));
+        s.record_session("th13", 200, Some(100));
+        let st = s.get_stats("th13");
+        assert_eq!(st.play_time_seconds, 500);
+        assert_eq!(st.high_score, 3_136_560);
+    }
 
     /// Minimal TH13.5/TH14.5 `system.dat` payload around the real `window_mode` key.
     fn tasofro_raw(window_mode: i32) -> Vec<u8> {

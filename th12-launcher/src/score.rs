@@ -129,7 +129,12 @@ pub fn lzss_decompress(input: &[u8], expected_size: usize) -> Vec<u8> {
 }
 
 /// Parse modern Touhou score files (TH10 to TH19)
-/// Returns (max_score, play_time_seconds)
+/// Returns (max_score, 0).
+///
+/// El tiempo jugado NO se lee de score.dat: la disposición tras el ranking
+/// cambia entre entregas (TH13+ tiene más niveles) y se leía basura (3509 h
+/// en TH13/TH14; incluso TH10–TH12 daban 0 o tiempos menores que los reales).
+/// El tiempo exacto es el que mide el launcher en cada sesión.
 pub fn parse_modern_score_file(bytes: &[u8]) -> Option<(u64, u64)> {
     if bytes.len() < 24 {
         return None;
@@ -153,7 +158,6 @@ pub fn parse_modern_score_file(bytes: &[u8]) -> Option<(u64, u64)> {
 
     let mut offset = 0;
     let mut max_score: u64 = 0;
-    let mut total_play_time_seconds: u64 = 0;
 
     while offset + 12 <= decomp.len() {
         let sig = &decomp[offset..offset + 2];
@@ -196,19 +200,12 @@ pub fn parse_modern_score_file(bytes: &[u8]) -> Option<(u64, u64)> {
                     }
                 }
             }
-
-            // Next 8 bytes: play_count (u32), play_time_frames (u32)
-            if score_offset + 8 <= chapter_data.len() {
-                let play_time_frames = u32::from_le_bytes(chapter_data[score_offset + 4..score_offset + 8].try_into().unwrap_or([0; 4])) as u64;
-                let play_time_sec = play_time_frames / 60;
-                total_play_time_seconds += play_time_sec;
-            }
         }
 
         offset += ch_size;
     }
 
-    Some((max_score, total_play_time_seconds))
+    Some((max_score, 0))
 }
 
 /// Parse classic Touhou score files (TH06)
@@ -255,9 +252,9 @@ pub fn parse_th06_score_file(bytes: &[u8]) -> Option<(u64, u64)> {
     Some((max_score, 0))
 }
 
-/// Locates and extracts real high score and playtime for a given Touhou game.
-/// Searches both local game directory and Wine prefix ShanghaiAlice AppData.
-pub fn scan_game_score_and_playtime(game: &GameDef, game_dir: &Path, pfx_dir: &Path) -> (u64, u64) {
+/// Récord real del juego (0 si no hay score.dat legible). Busca en la carpeta
+/// del juego y en el AppData de ShanghaiAlice dentro del prefijo.
+pub fn scan_game_high_score(game: &GameDef, game_dir: &Path, pfx_dir: &Path) -> u64 {
     let mut candidates: Vec<PathBuf> = Vec::new();
 
     // 1. Local game folder
@@ -280,19 +277,19 @@ pub fn scan_game_score_and_playtime(game: &GameDef, game_dir: &Path, pfx_dir: &P
         if path.exists() {
             if let Ok(bytes) = fs::read(&path) {
                 if game.id == "th06" {
-                    if let Some(res) = parse_th06_score_file(&bytes) {
-                        if res.0 > 0 || res.1 > 0 {
-                            return res;
+                    if let Some((score, _)) = parse_th06_score_file(&bytes) {
+                        if score > 0 {
+                            return score;
                         }
                     }
-                } else if let Some(res) = parse_modern_score_file(&bytes) {
-                    return res;
+                } else if let Some((score, _)) = parse_modern_score_file(&bytes) {
+                    return score;
                 }
             }
         }
     }
 
-    (0, 0)
+    0
 }
 
 #[cfg(test)]

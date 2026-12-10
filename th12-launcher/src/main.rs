@@ -85,23 +85,33 @@ fn run_cli(args: &[String]) -> Result<(), String> {
         "status" => {
             let mut list = Vec::new();
             let mut settings_dirty = false;
+            // Solo se abre si hace falta corregir algún tiempo.
+            let mut telemetry: Option<Option<core::telemetry::TelemetryDatabase>> = None;
             for def in models::GAMES {
                 let status = GameStatus::check(def, &games_dir);
                 let cfg = settings.get_or_default(def.id);
                 let mut stats = settings.get_stats(def.id);
 
+                // Tiempo corrupto de versiones anteriores → total real de la telemetría.
+                if stats.play_time_seconds > config::MAX_PLAUSIBLE_PLAY_SECONDS {
+                    let real = telemetry
+                        .get_or_insert_with(|| core::telemetry::TelemetryDatabase::open_default().ok())
+                        .as_ref()
+                        .and_then(|db| db.get_game_stats(def.id).ok().flatten())
+                        .map(|g| g.total_play_time_seconds.max(0) as u64);
+                    if let Some(fixed) = config::heal_play_time(stats.play_time_seconds, real) {
+                        stats.play_time_seconds = fixed;
+                        settings.set_stats(def.id, stats.clone());
+                        settings_dirty = true;
+                    }
+                }
+
                 if let Some(dir) = &status.path {
-                    let (file_score, file_playtime) = score::scan_game_score_and_playtime(def, dir, &pfx_dir);
+                    let file_score = score::scan_game_high_score(def, dir, &pfx_dir);
                     if file_score > stats.high_score {
                         stats.high_score = file_score;
-                        settings_dirty = true;
-                    }
-                    if file_playtime > stats.play_time_seconds {
-                        stats.play_time_seconds = file_playtime;
-                        settings_dirty = true;
-                    }
-                    if settings_dirty {
                         settings.set_stats(def.id, stats.clone());
+                        settings_dirty = true;
                     }
                 }
 
@@ -232,8 +242,8 @@ fn run_cli(args: &[String]) -> Result<(), String> {
                     eprintln!("Launching {} in mode {} ({})", def.title, mode, lang);
                     match runner::launch_game(def, &dir, &pfx_dir, lang, &cfg) {
                         Ok(elapsed) => {
-                            let (file_score, file_playtime) = score::scan_game_score_and_playtime(def, &dir, &pfx_dir);
-                            settings.record_session(game_id, elapsed, Some(file_score), Some(file_playtime));
+                            let file_score = score::scan_game_high_score(def, &dir, &pfx_dir);
+                            settings.record_session(game_id, elapsed, Some(file_score));
                             let _ = settings.save(&settings_path);
 
                             if let Ok(db) = core::telemetry::TelemetryDatabase::open_default() {
