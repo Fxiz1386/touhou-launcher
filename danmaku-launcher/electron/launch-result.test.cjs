@@ -2,7 +2,7 @@
 
 const test = require('node:test');
 const assert = require('node:assert');
-const { parseLaunchOutput, isAllowedLogPath, launchSummaryEntries } = require('./launch-result.cjs');
+const { parseLaunchOutput, isAllowedLogPath, launchSummaryEntries, isFreshLog } = require('./launch-result.cjs');
 
 test('éxito: toma la última línea JSON', () => {
   const r = parseLaunchOutput('ruido\n{"success":true,"session_seconds":42}\n');
@@ -48,4 +48,12 @@ test('resumen: solo líneas [launcher] y AVISO como aviso', () => {
     { level: 'warn', message: 'Render: WineD3D. AVISO: sin DXVK' },
   ]);
   assert.deepStrictEqual(launchSummaryEntries(undefined), []);
+});
+
+test('log fresco: solo si se escribió durante este lanzamiento', () => {
+  const start = 1_000_000;
+  assert.strictEqual(isFreshLog(start + 5000, start), true);
+  assert.strictEqual(isFreshLog(start - 1000, start), true); // margen de 2 s
+  assert.strictEqual(isFreshLog(start - 60_000, start), false); // partida anterior
+  assert.strictEqual(isFreshLog(undefined, start), false);
 });

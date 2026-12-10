@@ -58,7 +58,12 @@ pub fn decrypt_th_crypt(data: &[u8], body_size: usize) -> Vec<u8> {
         addup = 0;
     }
     addup += size % 2;
-    size -= addup;
+    // Cuerpo más pequeño que el resto (archivo truncado o corrupto): no hay
+    // bloques que descifrar; antes esto desbordaba `size`.
+    let Some(rest) = size.checked_sub(addup) else {
+        return data.to_vec();
+    };
+    size = rest;
 
     let mut in_offset = 0;
     let mut out_offset = 0;
@@ -295,6 +300,29 @@ pub fn scan_game_high_score(game: &GameDef, game_dir: &Path, pfx_dir: &Path) -> 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn test_datos_corruptos_no_provocan_panico() {
+        let mut seed: u64 = 0x9E37_79B9;
+        let mut rnd = || {
+            seed ^= seed << 13;
+            seed ^= seed >> 7;
+            seed ^= seed << 17;
+            seed
+        };
+        for n in 0..64usize {
+            for _ in 0..20 {
+                let data: Vec<u8> = (0..n).map(|_| rnd() as u8).collect();
+                let declared = (rnd() % 80) as usize;
+                let _ = decrypt_th_crypt(&data, declared.min(n));
+                let _ = decrypt_th_crypt(&data, declared);
+                let _ = lzss_decompress(&data, declared * 10);
+                let mut file = b"TH21".to_vec();
+                file.extend_from_slice(&data);
+                let _ = parse_modern_score_file(&file);
+            }
+        }
+    }
 
     #[test]
     fn test_th12_score_file() {

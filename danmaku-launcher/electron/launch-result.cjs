@@ -65,4 +65,14 @@ function launchSummaryEntries(logText, max = 40) {
     });
 }
 
-module.exports = { parseLaunchOutput, isAllowedLogPath, launchSummaryEntries };
+/**
+ * ¿El log del juego se escribió en este lanzamiento? Si el backend falla antes
+ * de crearlo (p. ej. al aplicar la configuración), el archivo es el de la
+ * partida anterior y no debe mostrarse ni enlazarse como el actual. Se admite
+ * 2 s de margen por la resolución del sistema de archivos.
+ */
+function isFreshLog(mtimeMs, startedAt) {
+  return Number.isFinite(mtimeMs) && Number.isFinite(startedAt) && mtimeMs >= startedAt - 2000;
+}
+
+module.exports = { parseLaunchOutput, isAllowedLogPath, launchSummaryEntries, isFreshLog };

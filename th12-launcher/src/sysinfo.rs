@@ -26,8 +26,12 @@ pub fn run_with_timeout(program: &str, args: &[&str], timeout: Duration) -> Opti
         .stderr(Stdio::piped())
         .spawn()
         .ok()?;
-    let mut out = child.stdout.take()?;
-    let mut err = child.stderr.take()?;
+    let (Some(mut out), Some(mut err)) = (child.stdout.take(), child.stderr.take()) else {
+        // Sin tuberías no se puede leer: no dejar el proceso huérfano.
+        let _ = child.kill();
+        let _ = child.wait();
+        return None;
+    };
     let out_reader = std::thread::spawn(move || {
         let mut s = String::new();
         let _ = out.read_to_string(&mut s);
