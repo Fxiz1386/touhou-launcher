@@ -24,7 +24,7 @@ import { useGamepad } from './hooks/useGamepad.ts';
 import { useLibrary } from './hooks/useLibrary.ts';
 import { useLogs } from './hooks/useLogs.ts';
 import { useModals } from './hooks/useModals.ts';
-import { useDanmakuMode, useTheme } from './hooks/usePreferences.ts';
+import { usePreferences } from './hooks/usePreferences.ts';
 import type { TouhouGame, LaunchFailure } from './types/touhou.ts';
 import { resolveLaunchOptions } from './utils/launcherLogic.ts';
 
@@ -36,8 +36,8 @@ export default function App() {
   const logs = useLogs();
   const { addIpcLog, updateIpcLog } = logs;
   const modals = useModals();
-  const { themeMode, setThemeMode, effectiveTheme } = useTheme();
-  const { danmakuMode, cycleDanmakuMode } = useDanmakuMode();
+  const prefs = usePreferences();
+  const { themeMode, setThemeMode, effectiveTheme, danmakuMode, cycleDanmakuMode } = prefs;
 
   // Partida en curso: solo el id y la hora de inicio. El contador lo lleva
   // RunningTimer, así la app no se repinta entera cada segundo.

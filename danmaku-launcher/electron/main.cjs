@@ -11,9 +11,11 @@ const {
 const { parseLaunchOutput, isAllowedLogPath, launchSummaryEntries, isFreshLog } = require('./launch-result.cjs');
 const { summarizeSystem, exportFileName } = require('./system-summary.cjs');
 const { createDiscordPresence, buildActivity } = require('./discord-rpc.cjs');
+const { createPreferenceStore } = require('./preferences.cjs');
 
 // Discord Rich Presence (aplicación «Touhou Launcher»; el ID es público).
-// TOUHOU_DISCORD=0 lo desactiva; TOUHOU_DISCORD_CLIENT_ID permite otro ID.
+// Se activa con la preferencia «discordPresence» (TOUHOU_DISCORD=0 la fija a
+// desactivada); TOUHOU_DISCORD_CLIENT_ID permite otro ID.
 const DISCORD_CLIENT_ID = process.env.TOUHOU_DISCORD_CLIENT_ID || '1580719323457257726';
 const COVER_BASE_URL = 'https://raw.githubusercontent.com/Fxiz1386/touhou-launcher/main/danmaku-launcher/public/covers';
 const { createRepairProgressParser } = require('./repair-progress.cjs');
@@ -61,9 +63,23 @@ let discordPresence = { setActivity() {}, clear() {}, close() {} };
 // Registro propio del launcher: <proyecto>/logs/launcher.log + consola en vivo.
 const launcherLog = createLauncherLog({ filePath: path.join(PROJECT_DIR, 'logs', 'launcher.log') });
 captureConsole(launcherLog);
-discordPresence = createDiscordPresence({
-  clientId: process.env.TOUHOU_DISCORD === '0' ? '' : DISCORD_CLIENT_ID,
-  log: (m) => launcherLog.log('debug', 'launcher', m),
+
+// Preferencias del launcher (userData/preferences.json; ver preferences.cjs).
+const preferences = createPreferenceStore({ filePath: path.join(app.getPath('userData'), 'preferences.json') });
+const pref = (key) => preferences.get().values[key];
+
+function startDiscordPresence() {
+  discordPresence.close();
+  discordPresence = createDiscordPresence({
+    clientId: pref('discordPresence') ? DISCORD_CLIENT_ID : '',
+    log: (m) => launcherLog.log('debug', 'launcher', m),
+  });
+}
+startDiscordPresence();
+preferences.onChange((snapshot, key) => {
+  if (key === 'discordPresence') startDiscordPresence();
+  launcherLog.info('launcher', `Preferencia cambiada: ${key} = ${JSON.stringify(snapshot.values[key])}`);
+  if (logWindow && !logWindow.isDestroyed()) logWindow.webContents.send('preferences-changed', snapshot);
 });
 app.on('will-quit', () => discordPresence.close());
 // Ventana que recibe las entradas en vivo (se asigna al crear la principal).
@@ -539,7 +555,7 @@ async function resolveUpdateInfo({ force = false } = {}) {
 
 async function checkVersionAndNotify() {
   const localVersion = app.getVersion();
-  const disabled = process.env.TOUHOU_UPDATE_DISABLED === '1';
+  const disabled = !pref('checkUpdates');
   const online = isOnlineNow();
   const cachePath = getUpdateCachePath();
   // La lectura es best-effort: si la caché está corrupta o no existe, sigue.
@@ -930,7 +946,7 @@ async function runStartupSequence() {
     }
     writeStartupState({ ...priorState, justUpdatedTo: undefined });
   }
-  if (process.env.APPIMAGE && process.env.TOUHOU_UPDATE_DISABLED !== '1' && !skipAutoUpdate) {
+  if (process.env.APPIMAGE && pref('checkUpdates') && !skipAutoUpdate) {
     step('Buscando actualizaciones…', '', { blocking: true });
     const info = await resolveUpdateInfo({ force: true });
     if (info.status === 'update-available') {
@@ -1020,7 +1036,7 @@ ipcMain.handle('get-games-status', async () => {
 });
 
 function minimizeForGame() {
-  if (process.env.TOUHOU_KEEP_WINDOW === '1') return false;
+  if (!pref('minimizeOnPlay')) return false;
   if (!mainWindow || mainWindow.isDestroyed() || mainWindow.isMinimized()) return false;
   mainWindow.minimize();
   return true;
@@ -1059,7 +1075,7 @@ ipcMain.handle('launch-game', async (_event, payload) => {
     // Mientras se juega, el launcher se minimiza: Chromium deja de pintar y
     // estrangula la página (el fondo animado ya se pausa), así que no compite
     // con el juego. Sigue vivo para seguir la partida y registrar el tiempo.
-    // TOUHOU_KEEP_WINDOW=1 lo desactiva.
+    // Preferencia «minimizeOnPlay» (TOUHOU_KEEP_WINDOW=1 la fija a desactivada).
     const minimized = minimizeForGame();
     const launchStartedAt = Date.now();
     discordPresence.setActivity(
@@ -1394,6 +1410,21 @@ ipcMain.handle('open-external', async (_event, url) => {
 });
 
 // DIAGNOSTIC / REPAIR IPC HANDLERS
+// Preferencias: lectura, cambio validado en main y migración única.
+ipcMain.handle('get-preferences', () => preferences.get());
+ipcMain.handle('set-preference', (_event, key, value) => {
+  try {
+    return { success: true, ...preferences.set(String(key), value) };
+  } catch (err) {
+    return { success: false, error: String(err && err.message ? err.message : err), ...preferences.get() };
+  }
+});
+ipcMain.handle('import-preferences', (_event, values) => {
+  const imported = preferences.importMissing(values);
+  if (imported.length) launcherLog.info('launcher', `Preferencias migradas desde la interfaz: ${imported.join(', ')}`);
+  return preferences.get();
+});
+
 // Información del sistema (cli sysinfo). La primera consulta de cada sesión
 // deja un resumen y los avisos en launcher.log.
 let systemSummaryLogged = false;

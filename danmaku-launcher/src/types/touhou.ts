@@ -336,6 +336,13 @@ export interface DanmakuAPI {
   getDoctor: () => Promise<DoctorReport>;
   getSystemInfo?: () => Promise<SystemInfo>;
   getGameStats?: (gameId: string) => Promise<GameStatsResponse>;
+  getPreferences?: () => Promise<PreferencesSnapshot>;
+  setPreference?: <K extends PreferenceKey>(
+    key: K,
+    value: LauncherPreferences[K]
+  ) => Promise<PreferencesSnapshot & { success: boolean; error?: string }>;
+  importPreferences?: (values: Partial<LauncherPreferences>) => Promise<PreferencesSnapshot>;
+  onPreferencesChanged?: (callback: (snapshot: PreferencesSnapshot) => void) => () => void;
   exportLogs?: () => Promise<ExportLogsResult>;
   showExportInFolder?: () => Promise<{ success: boolean; error?: string }>;
   getRepairPlan: () => Promise<RepairPlan>;
@@ -495,4 +502,23 @@ export interface GameStatsResponse {
   sessions_weekly?: { weeks_ago: number; seconds: number; sessions: number }[];
   insights?: { kind: string; text: string }[];
   data?: GameScoreData;
+}
+
+/** Preferencias del launcher (userData/preferences.json en el proceso principal). */
+export interface LauncherPreferences {
+  theme: 'dark' | 'light';
+  background: 'sakura' | 'danmaku' | 'minimal' | 'off';
+  minimizeOnPlay: boolean;
+  discordPresence: boolean;
+  checkUpdates: boolean;
+}
+
+export type PreferenceKey = keyof LauncherPreferences;
+
+export interface PreferencesSnapshot {
+  values: LauncherPreferences;
+  /** Claves fijadas por una variable de entorno (la UI no deja cambiarlas). */
+  locked: Partial<Record<PreferenceKey, boolean>>;
+  /** Lo guardado en disco (para saber qué falta migrar). */
+  stored?: Partial<LauncherPreferences>;
 }
