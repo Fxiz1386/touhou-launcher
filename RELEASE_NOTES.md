@@ -1,16 +1,12 @@
-# Touhou Launcher v1.4.0
+# Touhou Launcher v1.4.1
 
-## Ayuda cuando algo falla
+## Correcciones
 
-- La consola de registros tiene una pestaña nueva, **Sistema**: muestra tu distro, tu GPU y su driver, Vulkan, Wine, DXVK y Gamescope, y avisa de los problemas que explican fallos o bajones de FPS. Por ejemplo, si falta el driver Vulkan de 32 bits (algo habitual en un Fedora recién instalado) o si Wine no tiene soporte de 32 bits.
-- Nuevo botón **«Exportar todo (.zip)»**: guarda en Descargas un paquete con todos los registros, el diagnóstico y la información del sistema, listo para compartir al pedir ayuda. Tu carpeta personal y tu nombre de usuario no aparecen.
-- El registro de cada juego ya no se pierde al volver a abrirlo: el de la partida anterior se conserva.
+- **Tiempo jugado**: TH13 y TH14 podían mostrar miles de horas. El launcher leía mal el archivo de puntuaciones de esos juegos. Ahora el tiempo es el que mide el propio launcher en cada partida, y si ya tenías un valor imposible se corrige solo al abrirlo.
+- El informe del sistema confundía una DLL de DXVK con una de Wine, y por eso además la volvía a copiar en cada partida. Corregido.
 
-## Interfaz
+## Novedades
 
-- Tema claro revisado: iconos que no se veían, botones ilegibles y colores sin contraste, corregidos.
-- Textos más grandes y legibles (12 px como mínimo).
-- Se puede usar entera con teclado o mando: los menús retienen el foco y se ve en todo momento dónde estás.
-- El launcher gasta menos mientras juegas: ya no se repinta entero cada segundo.
+- **«Reparar» instala el driver Vulkan de 32 bits** cuando falta (Fedora, Debian/Ubuntu, Arch y openSUSE). Sin él DXVK no puede arrancar en los Touhou y los juegos van más lentos. El Diagnóstico muestra si lo tienes, junto al estado de DXVK.
 
 Actualiza desde el propio launcher o descarga el AppImage de esta release. Tus juegos, partidas y configuración se conservan.
