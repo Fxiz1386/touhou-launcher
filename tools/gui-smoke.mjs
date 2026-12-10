@@ -108,8 +108,7 @@ try {
     ['Importar juegos', 'modal-importar'],
     ['Consola de Registros', 'modal-consola'],
     ['Abrir diagnóstico y reparación del sistema', 'modal-sistema'],
-    ['Cambiar tema de la interfaz', 'modal-tema'],
-    ['Estado del mando y controles', 'modal-mando'],
+    ['Abrir preferencias', 'modal-preferencias'],
   ];
 
   for (const theme of ['dark', 'light']) {

@@ -28,6 +28,8 @@ contextBridge.exposeInMainWorld('danmakuAPI', {
   getDoctor: () => ipcRenderer.invoke('get-doctor'),
   getSystemInfo: () => ipcRenderer.invoke('get-system-info'),
   getGameStats: (gameId) => ipcRenderer.invoke('get-game-stats', gameId),
+  getAppInfo: () => ipcRenderer.invoke('get-app-info'),
+  openDataFolder: () => ipcRenderer.invoke('open-data-folder'),
   getPreferences: () => ipcRenderer.invoke('get-preferences'),
   setPreference: (key, value) => ipcRenderer.invoke('set-preference', key, value),
   importPreferences: (values) => ipcRenderer.invoke('import-preferences', values),

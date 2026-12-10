@@ -1,23 +1,19 @@
-import { Gamepad2, Sparkles, Terminal, FolderArchive, Archive, Play, Flame, Sun, Moon, Wrench } from 'lucide-react';
-import { DANMAKU_MODE_LABELS, type DanmakuMode } from './DanmakuCanvas.tsx';
-import type { ThemeMode, EffectiveTheme } from '../utils/themeLogic.ts';
+import { Gamepad2, Terminal, FolderArchive, Archive, Play, Flame, Settings2, Wrench } from 'lucide-react';
 
 interface NavbarProps {
   onOpenLogConsole: () => void;
   onOpenZipInstaller: () => void;
   onOpenBundleImport: () => void;
-  onOpenGamepadHelp: () => void;
+  /** Preferencias del launcher (tema, fondo, al jugar, mando…). */
+  onOpenPreferences: () => void;
   gamepadConnected: boolean;
-  danmakuMode: DanmakuMode;
-  onToggleDanmaku: () => void;
+  /** Avisos importantes del sistema (punto en «Sistema»). */
+  systemWarnings: number;
   onQuickLaunch: () => void;
   /** Code of the selected game, or null when there is no valid selection. */
   quickLaunchGameName: string | null;
   /** False when the selected game is not installed (button rendered disabled). */
   quickLaunchEnabled: boolean;
-  themeMode: ThemeMode;
-  effectiveTheme: EffectiveTheme;
-  onOpenThemeSelector: () => void;
   onOpenSystemDoctor: () => void;
 }
 
@@ -25,16 +21,12 @@ export default function Navbar({
   onOpenLogConsole,
   onOpenZipInstaller,
   onOpenBundleImport,
-  onOpenGamepadHelp,
+  onOpenPreferences,
   gamepadConnected,
-  danmakuMode,
-  onToggleDanmaku,
+  systemWarnings,
   onQuickLaunch,
   quickLaunchGameName,
   quickLaunchEnabled,
-  themeMode,
-  effectiveTheme,
-  onOpenThemeSelector,
   onOpenSystemDoctor,
 }: NavbarProps) {
   return (
@@ -118,61 +110,43 @@ export default function Navbar({
 
       {/* Zone 3: 1 Primary Action + Utility Controls */}
       <div className="flex items-center gap-2.5 shrink-0">
-        {/* System diagnostic button */}
+        {/* Diagnóstico: con punto si el sistema tiene avisos */}
         <button
           onClick={onOpenSystemDoctor}
-          title="Diagnóstico y reparación del sistema"
-          aria-label="Abrir diagnóstico y reparación del sistema"
-          className="flex items-center gap-1.5 rounded-lg border border-line bg-surface/60 hover:text-ink-2 px-2.5 py-1.5 text-xs text-muted transition-colors"
+          title={systemWarnings > 0 ? `Diagnóstico: ${systemWarnings} aviso(s) del sistema` : 'Diagnóstico y reparación del sistema'}
+          aria-label={
+            systemWarnings > 0
+              ? `Abrir diagnóstico y reparación del sistema (${systemWarnings} avisos)`
+              : 'Abrir diagnóstico y reparación del sistema'
+          }
+          className="relative flex items-center gap-1.5 rounded-lg border border-line bg-surface/60 hover:text-ink-2 px-2.5 py-1.5 text-xs text-muted transition-colors"
         >
           <Wrench className="h-3.5 w-3.5 text-amber-400" />
           <span className="hidden lg:inline text-xs font-medium">Sistema</span>
-        </button>
-
-        {/* Theme mode button */}
-        <button
-          onClick={onOpenThemeSelector}
-          title={`Tema: ${effectiveTheme === 'light' ? 'Claro' : 'Oscuro'}`}
-          aria-label="Cambiar tema de la interfaz"
-          className="flex items-center gap-1.5 rounded-lg border border-line bg-surface/60 hover:text-ink-2 px-2.5 py-1.5 text-xs text-muted transition-colors"
-        >
-          {effectiveTheme === 'light' ? (
-            <Sun className="h-3.5 w-3.5 text-amber-400" />
-          ) : (
-            <Moon className="h-3.5 w-3.5 text-rose-400" />
+          {systemWarnings > 0 && (
+            <span className="absolute -right-1 -top-1 h-2.5 w-2.5 rounded-full bg-amber-400 ring-2 ring-page" aria-hidden="true" />
           )}
-          <span className="hidden lg:inline text-xs font-medium">
-            {effectiveTheme === 'light' ? 'Claro' : 'Oscuro'}
+        </button>
+
+        {/* Mando: solo como indicador cuando hay uno conectado */}
+        {gamepadConnected && (
+          <span
+            title="Mando conectado"
+            className="flex items-center gap-1.5 rounded-lg border border-emerald-500/40 bg-emerald-950/40 px-2.5 py-1.5 text-xs text-emerald-300"
+          >
+            <Gamepad2 className="h-3.5 w-3.5" />
+            <span className="sr-only">Mando conectado</span>
           </span>
-        </button>
+        )}
 
-        {/* Gamepad status indicator */}
+        {/* Preferencias del launcher */}
         <button
-          onClick={onOpenGamepadHelp}
-          title={gamepadConnected ? 'Mando conectado (Haz clic para ver mapa de botones)' : 'Conecta un mando o pulsa para ver teclas'}
-          aria-label="Estado del mando y controles"
-          className={`flex items-center gap-1.5 rounded-lg border px-2.5 py-1.5 text-xs transition-colors ${
-            gamepadConnected
-              ? 'border-emerald-500/40 bg-emerald-950/40 text-emerald-300'
-              : 'border-line bg-surface/60 text-muted hover:text-ink-2'
-          }`}
+          onClick={onOpenPreferences}
+          title="Preferencias"
+          aria-label="Abrir preferencias"
+          className="rounded-lg border border-line bg-surface/60 p-1.5 text-muted transition-colors hover:text-ink-2"
         >
-          <Gamepad2 className="h-3.5 w-3.5" />
-          <span className="hidden sm:inline font-mono">Mando</span>
-        </button>
-
-        {/* Danmaku particle toggle */}
-        <button
-          onClick={onToggleDanmaku}
-          title={`Fondo animado: ${DANMAKU_MODE_LABELS[danmakuMode]} (clic para cambiar)`}
-          aria-label={`Cambiar fondo animado, actual: ${DANMAKU_MODE_LABELS[danmakuMode]}`}
-          className={`rounded-lg border p-1.5 text-xs transition-colors ${
-            danmakuMode !== 'off'
-              ? 'border-rose-500/40 bg-rose-950/30 text-rose-300'
-              : 'border-line bg-surface/60 text-subtle hover:text-ink-soft'
-          }`}
-        >
-          <Sparkles className="h-4 w-4" />
+          <Settings2 className="h-4 w-4" />
         </button>
 
         {/* Primary Action Button (hidden when there is no valid selection) */}

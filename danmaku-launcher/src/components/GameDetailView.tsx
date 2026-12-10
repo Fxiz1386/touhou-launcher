@@ -164,11 +164,14 @@ export default function GameDetailView({
                 <span className="text-on-accent/70">Tiempo jugado:</span>
                 <strong className="text-on-accent font-mono">{formatPlaytime(game.playTimeMinutes)}</strong>
               </span>
-              <span className="inline-flex items-center gap-1.5 bg-black/40 px-2.5 py-1 rounded-md border border-white/5">
-                <Trophy className="h-3.5 w-3.5 text-amber-400" />
-                <span className="text-on-accent/70">Récord:</span>
-                <strong className="text-amber-400 font-mono">{formatScore(game.highScore)}</strong>
-              </span>
+              {/* Sin lector de puntuaciones (lucha, spin-offs, PC-98) no hay récord que mostrar. */}
+              {game.scoreSupported !== false && (
+                <span className="inline-flex items-center gap-1.5 bg-black/40 px-2.5 py-1 rounded-md border border-white/5">
+                  <Trophy className="h-3.5 w-3.5 text-amber-400" />
+                  <span className="text-on-accent/70">Récord:</span>
+                  <strong className="text-amber-400 font-mono">{formatScore(game.highScore)}</strong>
+                </span>
+              )}
             </div>
           </div>
         </div>

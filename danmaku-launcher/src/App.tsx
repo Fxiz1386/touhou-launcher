@@ -3,7 +3,7 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Download, ExternalLink } from 'lucide-react';
 import Navbar from './components/Navbar.tsx';
 import UpdateBanner from './components/UpdateBanner.tsx';
@@ -17,8 +17,7 @@ import ZipInstallerModal from './components/ZipInstallerModal.tsx';
 import BundleImportModal from './components/BundleImportModal.tsx';
 import UninstallModal from './components/UninstallModal.tsx';
 import LogConsoleModal from './components/LogConsoleModal.tsx';
-import GamepadHelpModal from './components/GamepadHelpModal.tsx';
-import ThemeSelectorModal from './components/ThemeSelectorModal.tsx';
+import PreferencesModal from './components/PreferencesModal.tsx';
 import SystemDoctorModal from './components/SystemDoctorModal.tsx';
 import { useGamepad } from './hooks/useGamepad.ts';
 import { useLibrary } from './hooks/useLibrary.ts';
@@ -27,6 +26,7 @@ import { useModals } from './hooks/useModals.ts';
 import { usePreferences } from './hooks/usePreferences.ts';
 import type { TouhouGame, LaunchFailure } from './types/touhou.ts';
 import { resolveLaunchOptions } from './utils/launcherLogic.ts';
+import { importantWarningCount } from './utils/systemInfoView.ts';
 
 const MORIYA_URL = 'https://moriyashrine.org/resources/categories/games.5/';
 
@@ -37,7 +37,28 @@ export default function App() {
   const { addIpcLog, updateIpcLog } = logs;
   const modals = useModals();
   const prefs = usePreferences();
-  const { themeMode, setThemeMode, effectiveTheme, danmakuMode, cycleDanmakuMode } = prefs;
+  const { effectiveTheme, danmakuMode } = prefs;
+
+  // Avisos del sistema (punto en «Sistema»): una sola consulta, unos segundos
+  // después de arrancar para no retrasar la apertura.
+  const [systemWarnings, setSystemWarnings] = useState(0);
+  useEffect(() => {
+    const t = window.setTimeout(() => {
+      window.danmakuAPI
+        ?.getSystemInfo?.()
+        .then((info) => setSystemWarnings(importantWarningCount(info)))
+        .catch(() => {});
+    }, 4000);
+    return () => window.clearTimeout(t);
+  }, []);
+  // Tras cerrar el Diagnóstico (quizá se reparó algo) se vuelve a comprobar.
+  const lastModal = useRef(modals.openModal);
+  useEffect(() => {
+    if (lastModal.current === 'doctor' && modals.openModal !== 'doctor') {
+      window.danmakuAPI?.getSystemInfo?.().then((info) => setSystemWarnings(importantWarningCount(info))).catch(() => {});
+    }
+    lastModal.current = modals.openModal;
+  }, [modals.openModal]);
 
   // Partida en curso: solo el id y la hora de inicio. El contador lo lleva
   // RunningTimer, así la app no se repinta entera cada segundo.
@@ -244,18 +265,14 @@ export default function App() {
         onOpenLogConsole={() => modals.open('logs')}
         onOpenZipInstaller={() => modals.open('zip')}
         onOpenBundleImport={() => modals.open('bundle')}
-        onOpenGamepadHelp={() => modals.open('gamepad')}
+        onOpenPreferences={() => modals.open('prefs')}
         gamepadConnected={gamepadConnected}
-        danmakuMode={danmakuMode}
-        onToggleDanmaku={cycleDanmakuMode}
+        systemWarnings={systemWarnings}
         onQuickLaunch={() => {
           if (quickLaunch.game && quickLaunch.canLaunch) handleLaunchGame(quickLaunch.game);
         }}
         quickLaunchGameName={quickLaunch.game?.code ?? null}
         quickLaunchEnabled={quickLaunch.canLaunch}
-        themeMode={themeMode}
-        effectiveTheme={effectiveTheme}
-        onOpenThemeSelector={() => modals.open('theme')}
         onOpenSystemDoctor={() => modals.open('doctor')}
       />
 
@@ -334,6 +351,7 @@ export default function App() {
             onViewModeChange={library.setViewMode}
             totalGamesCount={library.filteredGames.length}
             installedCount={library.installedCount}
+            catalogCount={games.length}
           />
 
           <div className="flex-1 overflow-y-auto">
@@ -414,18 +432,14 @@ export default function App() {
         onClearLogs={logs.clearLogs}
       />
 
-      <GamepadHelpModal
-        isOpen={modals.isOpen('gamepad')}
+      <PreferencesModal
+        isOpen={modals.isOpen('prefs')}
         onClose={modals.close}
+        values={prefs.values}
+        locked={prefs.locked}
+        onChange={prefs.set}
         gamepadConnected={gamepadConnected}
         gamepadName={gamepadName}
-      />
-
-      <ThemeSelectorModal
-        isOpen={modals.isOpen('theme')}
-        onClose={modals.close}
-        currentMode={themeMode}
-        onSelectMode={setThemeMode}
       />
 
       <SystemDoctorModal isOpen={modals.isOpen('doctor')} onClose={modals.close} firstRun={modals.isFirstRun} />

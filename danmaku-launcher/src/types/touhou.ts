@@ -79,6 +79,8 @@ export interface TouhouGame {
   lastPlayed: string | null;
   playTimeMinutes: number;
   highScore: number;
+  /** El backend sabe leer sus puntuaciones (si es false, no hay «Récord»). */
+  scoreSupported?: boolean;
   difficulties: GameDifficulty[];
   characters: PlayableCharacter[];
   replays: GameReplay[];
@@ -119,6 +121,7 @@ export interface BackendGameStatus {
   play_time_minutes?: number;
   play_time_seconds?: number;
   high_score?: number;
+  score_supported?: boolean;
   last_played?: string | null;
   controls?: GameControlsInfo;
 }
@@ -336,6 +339,8 @@ export interface DanmakuAPI {
   getDoctor: () => Promise<DoctorReport>;
   getSystemInfo?: () => Promise<SystemInfo>;
   getGameStats?: (gameId: string) => Promise<GameStatsResponse>;
+  getAppInfo?: () => Promise<{ version: string; dataDir: string; appImage: boolean }>;
+  openDataFolder?: () => Promise<{ success: boolean; error?: string }>;
   getPreferences?: () => Promise<PreferencesSnapshot>;
   setPreference?: <K extends PreferenceKey>(
     key: K,

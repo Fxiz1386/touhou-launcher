@@ -1,6 +1,6 @@
 // Lógica pura de los modales: solo uno abierto a la vez y reglas de cierre.
 
-export type ModalId = 'zip' | 'bundle' | 'logs' | 'gamepad' | 'theme' | 'doctor';
+export type ModalId = 'zip' | 'bundle' | 'logs' | 'prefs' | 'doctor';
 
 export interface CloseContext {
   /** Importación del bundle en curso: su modal no se puede cerrar. */

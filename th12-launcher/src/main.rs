@@ -200,6 +200,8 @@ fn run_cli(args: &[String]) -> Result<(), String> {
                     "play_time_seconds": stats.play_time_seconds,
                     "play_time_minutes": stats.play_time_seconds / 60,
                     "high_score": stats.high_score,
+                    // ¿Hay lector verificado de puntuaciones? (si no, la GUI no muestra «Récord»)
+                    "score_supported": scoredata::supports(def.id),
                     "last_played": stats.last_played,
                 });
                 // Additive field: older GUI builds simply ignore it. If a title

@@ -1410,6 +1410,17 @@ ipcMain.handle('open-external', async (_event, url) => {
 });
 
 // DIAGNOSTIC / REPAIR IPC HANDLERS
+// Datos de la app para Preferencias (versión y carpeta de datos).
+ipcMain.handle('get-app-info', () => ({
+  version: app.getVersion(),
+  dataDir: PROJECT_DIR,
+  appImage: Boolean(process.env.APPIMAGE),
+}));
+ipcMain.handle('open-data-folder', async () => {
+  const error = await shell.openPath(PROJECT_DIR);
+  return error ? { success: false, error } : { success: true };
+});
+
 // Preferencias: lectura, cambio validado en main y migración única.
 ipcMain.handle('get-preferences', () => preferences.get());
 ipcMain.handle('set-preference', (_event, key, value) => {
