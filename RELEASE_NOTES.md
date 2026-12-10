@@ -1,20 +1,16 @@
-# Touhou Launcher v1.3.1
+# Touhou Launcher v1.4.0
 
-## Rendimiento
+## Ayuda cuando algo falla
 
-- Arreglados los bajones de FPS de TH07 (y del resto de juegos DirectX 8/9) en equipos donde no se había pulsado «Reparar», como un Fedora recién instalado. El AppImage traía DXVK (Vulkan), pero nunca llegaba a instalarse y los juegos iban por WineD3D (OpenGL), más lento. Ahora se instala solo al lanzar el primer juego.
+- La consola de registros tiene una pestaña nueva, **Sistema**: muestra tu distro, tu GPU y su driver, Vulkan, Wine, DXVK y Gamescope, y avisa de los problemas que explican fallos o bajones de FPS. Por ejemplo, si falta el driver Vulkan de 32 bits (algo habitual en un Fedora recién instalado) o si Wine no tiene soporte de 32 bits.
+- Nuevo botón **«Exportar todo (.zip)»**: guarda en Descargas un paquete con todos los registros, el diagnóstico y la información del sistema, listo para compartir al pedir ayuda. Tu carpeta personal y tu nombre de usuario no aparecen.
+- El registro de cada juego ya no se pierde al volver a abrirlo: el de la partida anterior se conserva.
 
-## Controles
+## Interfaz
 
-- La ficha de cada juego muestra sus controles como teclas dibujadas. Pulsa una tecla con el launcher abierto y verás cuál se ilumina y para qué sirve en ese juego.
-
-## Registros
-
-- El registro de cada juego empieza con un resumen de cómo se lanzó: versión de Wine, motor gráfico (DXVK o WineD3D), Gamescope y resolución. Si falta DXVK, aparece un aviso.
-- La consola de registros muestra ese resumen al cerrar la partida, sin leer nada mientras juegas para no restar rendimiento.
-
-## Otros
-
-- Retirado el empaquetado Flatpak: el launcher se distribuye solo como AppImage.
+- Tema claro revisado: iconos que no se veían, botones ilegibles y colores sin contraste, corregidos.
+- Textos más grandes y legibles (12 px como mínimo).
+- Se puede usar entera con teclado o mando: los menús retienen el foco y se ve en todo momento dónde estás.
+- El launcher gasta menos mientras juegas: ya no se repinta entero cada segundo.
 
 Actualiza desde el propio launcher o descarga el AppImage de esta release. Tus juegos, partidas y configuración se conservan.
