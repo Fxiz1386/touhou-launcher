@@ -21,13 +21,15 @@ import {
 } from '../utils/launcherLogic.ts';
 import GameCoverArt from './GameCoverArt.tsx';
 import ControlsPanel from './ControlsPanel.tsx';
+import RunningTimer from './RunningTimer.tsx';
 
 interface GameDetailViewProps {
   game: TouhouGame;
   onLaunch: (game: TouhouGame, characterId: string, difficulty: GameDifficulty) => void;
   onStop: (gameId: string) => void;
   isRunning: boolean;
-  runningSeconds: number;
+  /** Inicio de la partida en curso (ms), o null si no se está jugando. */
+  runningSince: number | null;
   /** Devuelve true si el backend confirmó el guardado. */
   onUpdateConfig: (gameId: string, newConfig: Partial<TouhouGame['config']>) => Promise<boolean>;
   onInstallPrompt: (game: TouhouGame) => void;
@@ -57,7 +59,7 @@ export default function GameDetailView({
   onLaunch,
   onStop,
   isRunning,
-  runningSeconds,
+  runningSince,
   onUpdateConfig,
   onInstallPrompt,
   onOpenDirectory,
@@ -77,12 +79,6 @@ export default function GameDetailView({
     });
     setSavedNotice(null);
   }, [game.id, game.config]);
-
-  const formatTimer = (totalSeconds: number) => {
-    const mins = Math.floor(totalSeconds / 60);
-    const secs = totalSeconds % 60;
-    return `${mins.toString().padStart(2, '0')}:${secs.toString().padStart(2, '0')}`;
-  };
 
   const updateDraft = (patch: Partial<GameConfig>) => {
     setDraft((prev) => ({ ...prev, ...patch }));
@@ -187,7 +183,7 @@ export default function GameDetailView({
                     JUEGO EN EJECUCIÓN
                   </span>
                   <span className="text-xs font-mono text-emerald-400">
-                    Tiempo: {formatTimer(runningSeconds)}
+                    Tiempo: {runningSince !== null ? <RunningTimer since={runningSince} /> : '00:00'}
                   </span>
                 </div>
               </div>

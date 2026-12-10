@@ -84,7 +84,7 @@ try {
   const waitReady = async () => {
     for (let i = 0; i < 40; i++) {
       // Lista cargada y estado del backend recibido (el contador deja de ser 0).
-      if (await ev(`document.body.innerText.includes('Biblioteca') && !document.body.innerText.includes('Instalados (0)')`)) return;
+      if (await ev(`/Instalados \\([1-9]/.test(document.body.innerText)`)) return;
       await sleep(250);
     }
     console.log('aviso: sin juegos instalados o el backend no respondió');
