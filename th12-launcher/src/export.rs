@@ -66,16 +66,18 @@ fn prefix_report(pfx: &Path) -> String {
         out.push_str(&format!("[{}]\n", dir));
         for dll in ["d3d8.dll", "d3d9.dll", "d3d10core.dll", "d3d11.dll", "dxgi.dll", "dinput8.dll", "d3dx11_43.dll"] {
             let p = base.join(dll);
-            let kind = if !p.exists() {
-                "no existe".to_string()
-            } else if crate::runner::is_dxvk_dll(&p) {
-                "DXVK".to_string()
-            } else {
-                let bytes = fs::read(&p).unwrap_or_default();
-                if bytes.windows(16).any(|w| w == b"Wine builtin DLL") {
-                    "builtin de Wine".to_string()
-                } else {
-                    format!("nativa/otra ({} KB)", bytes.len() / 1024)
+            let kind = match crate::runner::dll_kind(&p) {
+                crate::runner::DllKind::Missing => "no existe".to_string(),
+                crate::runner::DllKind::Dxvk => "DXVK".to_string(),
+                crate::runner::DllKind::WineBuiltin => "builtin de Wine".to_string(),
+                crate::runner::DllKind::Native => {
+                    let kb = fs::metadata(&p).map(|m| m.len() / 1024).unwrap_or(0);
+                    // DXVK 2.x trae un d3d10core.dll sin la cadena «dxvk».
+                    if dll == "d3d10core.dll" && crate::runner::is_dxvk_dll(&base.join("d3d11.dll")) {
+                        format!("nativa ({} KB; con d3d11 de DXVK, es el módulo de DXVK)", kb)
+                    } else {
+                        format!("nativa/otra ({} KB)", kb)
+                    }
                 }
             };
             out.push_str(&format!("  {:<16} {}\n", dll, kind));

@@ -740,13 +740,43 @@ pub fn build_wine_dll_overrides(
     parts.join(";")
 }
 
+/// Qué es una DLL del prefijo.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum DllKind {
+    Missing,
+    /// DLL de Wine: llevan la firma «Wine builtin DLL» en el offset 0x40.
+    WineBuiltin,
+    Dxvk,
+    /// Nativa de otro origen (o un módulo de DXVK sin la cadena «dxvk»,
+    /// como `d3d10core.dll` de DXVK 2.x).
+    Native,
+}
+
+const WINE_BUILTIN_SIG: &[u8] = b"Wine builtin DLL";
+
+/// Firma de Wine en su posición fija de la cabecera DOS. Buscarla en todo el
+/// archivo daba falsos positivos: el `dxgi.dll` de DXVK contiene ese texto
+/// en su código (lo usa para reconocer las DLL de Wine).
+pub fn is_wine_builtin_bytes(bytes: &[u8]) -> bool {
+    bytes.get(0x40..0x50) == Some(WINE_BUILTIN_SIG)
+}
+
+pub fn dll_kind(path: &Path) -> DllKind {
+    let Ok(bytes) = std::fs::read(path) else {
+        return DllKind::Missing;
+    };
+    if is_wine_builtin_bytes(&bytes) {
+        DllKind::WineBuiltin
+    } else if bytes.windows(4).any(|w| w == b"dxvk") {
+        DllKind::Dxvk
+    } else {
+        DllKind::Native
+    }
+}
+
 /// `true` si el DLL es DXVK (y no el builtin de Wine que ocupa el mismo nombre).
 pub fn is_dxvk_dll(path: &Path) -> bool {
-    let Ok(bytes) = std::fs::read(path) else {
-        return false;
-    };
-    let contains = |needle: &[u8]| bytes.windows(needle.len()).any(|w| w == needle);
-    !contains(b"Wine builtin DLL") && contains(b"dxvk")
+    dll_kind(path) == DllKind::Dxvk
 }
 
 /// DLL de 32 bits del prefijo: `syswow64` en prefijos de 64 bits/WoW64,
@@ -938,6 +968,33 @@ mod tests {
         assert!(!ok.contains("AVISO"));
     }
 
+    /// Cabecera mínima de una DLL builtin de Wine (firma en 0x40).
+    fn fake_wine_builtin() -> Vec<u8> {
+        let mut b = vec![0u8; 0x60];
+        b[..2].copy_from_slice(b"MZ");
+        b[0x40..0x50].copy_from_slice(WINE_BUILTIN_SIG);
+        b
+    }
+
+    #[test]
+    fn test_dxgi_de_dxvk_con_el_texto_de_wine_sigue_siendo_dxvk() {
+        let dir = std::env::temp_dir().join(format!("dllkind-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        // DXVK dxgi real: cabecera DOS normal y el texto en su código.
+        let mut dxgi = vec![0u8; 0x60];
+        dxgi[..2].copy_from_slice(b"MZ");
+        dxgi[0x40..0x50].copy_from_slice(b"\x0e\x1f\xba\x0e\0\xb4\t\xcd!\xb8\x01L\xcd!Th");
+        dxgi.extend_from_slice(b"...dxvk::DxgiAdapter... Wine builtin DLL ...");
+        std::fs::write(dir.join("dxgi.dll"), &dxgi).unwrap();
+        std::fs::write(dir.join("dinput8.dll"), fake_wine_builtin()).unwrap();
+        std::fs::write(dir.join("d3d10core.dll"), b"MZ sin cadena").unwrap();
+        assert_eq!(dll_kind(&dir.join("dxgi.dll")), DllKind::Dxvk);
+        assert_eq!(dll_kind(&dir.join("dinput8.dll")), DllKind::WineBuiltin);
+        assert_eq!(dll_kind(&dir.join("d3d10core.dll")), DllKind::Native);
+        assert_eq!(dll_kind(&dir.join("no.dll")), DllKind::Missing);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
     #[test]
     fn test_detecta_dxvk_real_y_no_el_builtin_de_wine() {
         let dir = std::env::temp_dir().join(format!("dxvk-detect-{}", std::process::id()));
@@ -945,14 +1002,14 @@ mod tests {
         std::fs::create_dir_all(&wow).unwrap();
         std::fs::create_dir_all(dir.join("drive_c/windows/system32")).unwrap();
 
-        std::fs::write(wow.join("d3d9.dll"), b"MZ...Wine builtin DLL...d3d9").unwrap();
+        std::fs::write(wow.join("d3d9.dll"), fake_wine_builtin()).unwrap();
         assert!(!prefix_has_dxvk(&dir), "el builtin de Wine no es DXVK");
 
         std::fs::write(wow.join("d3d9.dll"), b"MZ...dxvk-d3d9 v3.2...").unwrap();
         assert!(prefix_has_dxvk(&dir));
 
         // Un DXVK de 64 bits en system32 no cuenta: los juegos son de 32 bits.
-        std::fs::write(wow.join("d3d9.dll"), b"MZ...Wine builtin DLL...").unwrap();
+        std::fs::write(wow.join("d3d9.dll"), fake_wine_builtin()).unwrap();
         std::fs::write(dir.join("drive_c/windows/system32/d3d9.dll"), b"dxvk").unwrap();
         assert!(!prefix_has_dxvk(&dir));
         let _ = std::fs::remove_dir_all(&dir);
