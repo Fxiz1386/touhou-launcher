@@ -1,5 +1,53 @@
 @import "tailwindcss";
 
+/*
+ * Tokens de diseño. Cada tema define las variables y Tailwind las expone como
+ * utilidades (bg-surface, text-ink, border-line…), con opacidad incluida
+ * (bg-surface/70). Los componentes migrados ya no necesitan los overrides
+ * `.theme-light .bg-neutral-*` de más abajo; esos se borran cuando no quede
+ * ningún componente con clases neutral-*.
+ */
+:root {
+  --tk-page: #0a0a0a;
+  --tk-surface: #171717;
+  --tk-raised: #262626;
+  --tk-line: #262626;
+  --tk-line-strong: #404040;
+  --tk-ink: #f5f5f5;
+  --tk-ink-2: #e5e5e5;
+  --tk-ink-soft: #d4d4d4;
+  --tk-muted: #a3a3a3;
+  --tk-subtle: #737373;
+}
+
+.theme-light {
+  --tk-page: #fbf8f3;
+  --tk-surface: #ffffff;
+  --tk-raised: #f3ede2;
+  --tk-line: #e5ded3;
+  --tk-line-strong: #d6cdbf;
+  --tk-ink: #18181b;
+  --tk-ink-2: #27272a;
+  --tk-ink-soft: #4b5563;
+  --tk-muted: #4b5563;
+  --tk-subtle: #6b7280;
+}
+
+@theme inline {
+  --color-page: var(--tk-page);
+  --color-surface: var(--tk-surface);
+  --color-raised: var(--tk-raised);
+  --color-line: var(--tk-line);
+  --color-line-strong: var(--tk-line-strong);
+  --color-ink: var(--tk-ink);
+  --color-ink-2: var(--tk-ink-2);
+  --color-ink-soft: var(--tk-ink-soft);
+  --color-muted: var(--tk-muted);
+  --color-subtle: var(--tk-subtle);
+  /* Texto sobre color (botones rosas, banner con degradado): blanco en ambos temas. */
+  --color-on-accent: #ffffff;
+}
+
 @layer base {
   body {
     font-family: 'Plus Jakarta Sans', 'Noto Sans JP', 'Hiragino Sans', 'Yu Gothic', sans-serif;

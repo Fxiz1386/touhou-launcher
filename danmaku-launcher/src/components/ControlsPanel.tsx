@@ -52,8 +52,8 @@ function KeyCap({ label, active }: { label: string; active: boolean }) {
         wide ? 'min-w-[3rem] px-2' : 'w-7'
       } ${
         active
-          ? 'translate-y-px border-rose-400 bg-rose-500 text-white shadow-[0_0_12px_rgba(244,63,94,0.55)]'
-          : 'border-neutral-800 bg-neutral-800 text-neutral-200 shadow-[0_2px_0_rgba(0,0,0,0.45)]'
+          ? 'translate-y-px border-rose-400 bg-rose-500 text-on-accent shadow-[0_0_12px_rgba(244,63,94,0.55)]'
+          : 'border-line bg-raised text-ink-2 shadow-[0_2px_0_rgba(0,0,0,0.45)]'
       }`}
     >
       {label}
@@ -97,19 +97,19 @@ function KeyGroupView({ group, pressed }: { group: KeyGroup; pressed: ReadonlySe
 function KeysView({ text, pressed }: { text: string; pressed: ReadonlySet<string> }) {
   const parsed = useMemo(() => parseKeys(text), [text]);
   if (parsed.groups.length === 0) {
-    return <span className="font-mono text-neutral-200">{text}</span>;
+    return <span className="font-mono text-ink-2">{text}</span>;
   }
   return (
     <span className="flex flex-col gap-1">
       <span className="flex flex-wrap items-center gap-2">
         {parsed.groups.map((g, i) => (
           <span key={i} className="flex items-center gap-2">
-            {i > 0 && <span className="text-[11px] text-neutral-500">o</span>}
+            {i > 0 && <span className="text-[11px] text-subtle">o</span>}
             <KeyGroupView group={g} pressed={pressed} />
           </span>
         ))}
       </span>
-      {parsed.hint && <span className="text-[11px] text-neutral-500">{parsed.hint}</span>}
+      {parsed.hint && <span className="text-[11px] text-subtle">{parsed.hint}</span>}
     </span>
   );
 }
@@ -121,10 +121,10 @@ export default function ControlsPanel({ controls }: { controls: GameControlsInfo
   const notes = rows.filter((r) => isNoteRow(r.name));
 
   return (
-    <section className="rounded-xl border border-neutral-800 bg-neutral-900/70 p-5">
+    <section className="rounded-xl border border-line bg-surface/70 p-5">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <h3 className="text-xs font-mono font-semibold uppercase text-rose-400 tracking-wider">Controles</h3>
-        <span className="flex items-center gap-1.5 text-[11px] text-neutral-500">
+        <span className="flex items-center gap-1.5 text-[11px] text-subtle">
           <Keyboard className="h-3.5 w-3.5" />
           Pulsa una tecla para probarla
         </span>
@@ -137,7 +137,7 @@ export default function ControlsPanel({ controls }: { controls: GameControlsInfo
             <div key={row.name} className="flex items-center gap-3">
               <dt
                 className={`w-32 shrink-0 transition-colors ${
-                  active ? 'font-semibold text-rose-400' : 'text-neutral-400'
+                  active ? 'font-semibold text-rose-400' : 'text-muted'
                 }`}
               >
                 {row.name}
@@ -151,7 +151,7 @@ export default function ControlsPanel({ controls }: { controls: GameControlsInfo
       </dl>
 
       {notes.map((n, i) => (
-        <p key={i} className="mt-3 flex gap-2 text-[11px] leading-relaxed text-neutral-400">
+        <p key={i} className="mt-3 flex gap-2 text-[11px] leading-relaxed text-muted">
           <Info className="mt-0.5 h-3.5 w-3.5 shrink-0 text-rose-400" />
           {n.keys}
         </p>
