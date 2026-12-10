@@ -133,85 +133,10 @@ pub fn lzss_decompress(input: &[u8], expected_size: usize) -> Vec<u8> {
     decompressed
 }
 
-/// Parse modern Touhou score files (TH10 to TH19)
-/// Returns (max_score, 0).
-///
-/// El tiempo jugado NO se lee de score.dat: la disposición tras el ranking
-/// cambia entre entregas (TH13+ tiene más niveles) y se leía basura (3509 h
-/// en TH13/TH14; incluso TH10–TH12 daban 0 o tiempos menores que los reales).
-/// El tiempo exacto es el que mide el launcher en cada sesión.
-pub fn parse_modern_score_file(bytes: &[u8]) -> Option<(u64, u64)> {
-    if bytes.len() < 24 {
-        return None;
-    }
-
-    // Signature: 4 bytes (e.g. TH21, TH31, etc.)
-    if bytes[0] != b'T' || bytes[1] != b'H' {
-        return None;
-    }
-
-    let encoded_body_size = u32::from_le_bytes(bytes[16..20].try_into().ok()?) as usize;
-    let decoded_body_size = u32::from_le_bytes(bytes[20..24].try_into().ok()?) as usize;
-
-    if 24 + encoded_body_size > bytes.len() {
-        return None;
-    }
-
-    let body = &bytes[24..24 + encoded_body_size];
-    let decrypted = decrypt_th_crypt(body, encoded_body_size);
-    let decomp = lzss_decompress(&decrypted, decoded_body_size);
-
-    let mut offset = 0;
-    let mut max_score: u64 = 0;
-
-    while offset + 12 <= decomp.len() {
-        let sig = &decomp[offset..offset + 2];
-        let ch_size = u32::from_le_bytes(decomp[offset + 4..offset + 8].try_into().unwrap_or([0; 4])) as usize;
-        if ch_size < 12 || offset + ch_size > decomp.len() {
-            break;
-        }
-
-        let chapter_data = &decomp[offset + 12..offset + ch_size];
-
-        if sig == b"CR" && chapter_data.len() >= 4 {
-            // 5 levels x 10 ranking entries
-            // Each entry:
-            // Score: u32 (score / 10)
-            // StageProgress: u8
-            // ContinueCount: u8
-            // Name: 10 bytes
-            // DateTime: u32
-            // SlowRate: f32
-            // Plus 4 extra bytes in TH11+
-            let mut score_offset = 4;
-            let entry_size = 28;
-
-            for _lv in 0..5 {
-                for _rank in 0..10 {
-                    if score_offset + entry_size <= chapter_data.len() {
-                        let sc = u32::from_le_bytes(chapter_data[score_offset..score_offset + 4].try_into().unwrap_or([0; 4])) as u64;
-                        let name_bytes = &chapter_data[score_offset + 6..score_offset + 16];
-                        let name_str = String::from_utf8_lossy(name_bytes);
-                        let clean_name = name_str.trim_matches(|c: char| c == '\0' || c == ' ' || c == '-');
-
-                        // Real score is sc * 10. Filter out unplayed default placeholder scores (where name is "--------" or empty)
-                        if !clean_name.is_empty() && clean_name != "ZUN" {
-                            let real_score = sc * 10;
-                            if real_score > max_score {
-                                max_score = real_score;
-                            }
-                        }
-                        score_offset += entry_size;
-                    }
-                }
-            }
-        }
-
-        offset += ch_size;
-    }
-
-    Some((max_score, 0))
-}
+// El lector «moderno» genérico (una sola disposición para TH10–TH19, sin
+// validar) se retiró: aceptaba casi cualquier archivo y podía inventar
+// récords. TH10–TH18 usan `scoredata` (verificado); el resto no muestra
+// récord hasta tener un lector verificado.
 
 /// Parse classic Touhou score files (TH06)
 pub fn parse_th06_score_file(bytes: &[u8]) -> Option<(u64, u64)> {
@@ -260,7 +185,8 @@ pub fn parse_th06_score_file(bytes: &[u8]) -> Option<(u64, u64)> {
 /// Récord real del juego (0 si no hay score.dat legible). Busca en la carpeta
 /// del juego y en el AppData de ShanghaiAlice dentro del prefijo.
 pub fn scan_game_high_score(game: &GameDef, game_dir: &Path, pfx_dir: &Path) -> u64 {
-    // TH10–TH12: decodificador verificado (checksums y tamaños por capítulo).
+    // TH10–TH18: decodificador verificado (checksums, tamaños por capítulo y
+    // números de carta consecutivos).
     if let Some(layout) = crate::scoredata::th10_family::layout_for(game.id) {
         return score_file_candidates(game, game_dir, pfx_dir)
             .iter()
@@ -277,8 +203,6 @@ pub fn scan_game_high_score(game: &GameDef, game_dir: &Path, pfx_dir: &Path) -> 
                         return score;
                     }
                 }
-            } else if let Some((score, _)) = parse_modern_score_file(&bytes) {
-                return score;
             }
         }
     }
@@ -332,18 +256,8 @@ mod tests {
                 let _ = lzss_decompress(&data, declared * 10);
                 let mut file = b"TH21".to_vec();
                 file.extend_from_slice(&data);
-                let _ = parse_modern_score_file(&file);
-            }
-        }
-    }
-
-    #[test]
-    fn test_th12_score_file() {
-        let path = Path::new("../Touhou 12 - Undefined Fantastic Object/scoreth12.dat");
-        if path.exists() {
-            if let Ok(bytes) = fs::read(path) {
-                let res = parse_modern_score_file(&bytes);
-                assert!(res.is_some());
+                let th12 = crate::scoredata::th10_family::layout_for("th12").unwrap();
+                let _ = crate::scoredata::th10_family::parse(&file, th12);
             }
         }
     }
