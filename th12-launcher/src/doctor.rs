@@ -435,6 +435,15 @@ pub fn diagnose(project_root: &Path) -> Result<Value, String> {
             "Los juegos usan WineD3D (OpenGL): más lento. «Reparar» instala DXVK de 32 bits."
         },
     });
+    let vulkan32_ok = crate::sysinfo::vulkan32_status()["ok"].as_bool().unwrap_or(false);
+    report["vulkan32"] = json!({
+        "status": if vulkan32_ok { "ok" } else { "missing" },
+        "detail": if vulkan32_ok {
+            "El driver Vulkan de 32 bits de tu GPU está instalado: DXVK puede arrancar en los juegos."
+        } else {
+            "Falta el driver Vulkan de 32 bits: DXVK no arranca en los Touhou (todos son de 32 bits) y van por WineD3D. «Reparar» lo instala."
+        },
+    });
     Ok(report)
 }
 

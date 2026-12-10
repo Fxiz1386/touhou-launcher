@@ -38,6 +38,45 @@ const resultStatusClass: Record<RepairActionResultStatus, string> = {
   failed: 'border-rose-500/40 bg-rose-950/40 text-rose-300',
 };
 
+function StatusCard({
+  title,
+  ok,
+  okLabel,
+  badLabel,
+  detail,
+}: {
+  title: string;
+  ok: boolean;
+  okLabel: string;
+  badLabel: string;
+  detail: string;
+}) {
+  return (
+    <div
+      className={`rounded-xl border p-4 space-y-1.5 ${
+        ok ? 'border-emerald-500/40 bg-emerald-950/20' : 'border-amber-500/40 bg-amber-950/20'
+      }`}
+    >
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <div className="flex items-center gap-2 font-semibold text-ink">
+          <CheckCircle2 className={`h-4 w-4 ${ok ? 'text-emerald-400' : 'text-amber-400'}`} />
+          <span>{title}</span>
+        </div>
+        <span
+          className={`rounded-md border px-2 py-0.5 text-xs font-bold ${
+            ok
+              ? 'border-emerald-500/40 bg-emerald-950/40 text-emerald-300'
+              : 'border-amber-500/40 bg-amber-950/40 text-amber-300'
+          }`}
+        >
+          {ok ? okLabel : badLabel}
+        </span>
+      </div>
+      <p className="text-xs leading-relaxed text-ink-soft">{detail}</p>
+    </div>
+  );
+}
+
 export default function SystemDoctorModal({
   isOpen,
   onClose,
@@ -257,36 +296,24 @@ export default function SystemDoctorModal({
                 </p>
               </div>
 
-              {/* DXVK: renderizador de los juegos */}
+              {/* Renderizado de los juegos: DXVK y el driver Vulkan de 32 bits que necesita */}
               {report.dxvk && (
-                <div
-                  className={`rounded-xl border p-4 space-y-1.5 ${
-                    report.dxvk.status === 'ok'
-                      ? 'border-emerald-500/40 bg-emerald-950/20'
-                      : 'border-amber-500/40 bg-amber-950/20'
-                  }`}
-                >
-                  <div className="flex flex-wrap items-center justify-between gap-2">
-                    <div className="flex items-center gap-2 font-semibold text-ink">
-                      <CheckCircle2
-                        className={`h-4 w-4 ${
-                          report.dxvk.status === 'ok' ? 'text-emerald-400' : 'text-amber-400'
-                        }`}
-                      />
-                      <span>DXVK (rendimiento gráfico)</span>
-                    </div>
-                    <span
-                      className={`rounded-md border px-2 py-0.5 text-xs font-bold ${
-                        report.dxvk.status === 'ok'
-                          ? 'border-emerald-500/40 bg-emerald-950/40 text-emerald-300'
-                          : 'border-amber-500/40 bg-amber-950/40 text-amber-300'
-                      }`}
-                    >
-                      {report.dxvk.status === 'ok' ? 'Activo' : 'No instalado'}
-                    </span>
-                  </div>
-                  <p className="text-xs leading-relaxed text-ink-soft">{report.dxvk.detail}</p>
-                </div>
+                <StatusCard
+                  title="DXVK (rendimiento gráfico)"
+                  ok={report.dxvk.status === 'ok'}
+                  okLabel="Activo"
+                  badLabel="No instalado"
+                  detail={report.dxvk.detail}
+                />
+              )}
+              {report.vulkan32 && (
+                <StatusCard
+                  title="Vulkan de 32 bits (necesario para DXVK)"
+                  ok={report.vulkan32.status === 'ok'}
+                  okLabel="Instalado"
+                  badLabel="Falta"
+                  detail={report.vulkan32.detail}
+                />
               )}
 
               {/* Repair plan */}

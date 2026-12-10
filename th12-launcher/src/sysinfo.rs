@@ -291,6 +291,24 @@ pub fn wine_has_32bit(wine_bin: &Path) -> bool {
         .any(|d| d.join("kernel32.dll").exists())
 }
 
+/// Familia de driver de la GPU para elegir paquetes de 32 bits.
+pub fn gpu_driver_group(kernel_driver: &str) -> Option<&'static str> {
+    match kernel_driver {
+        "amdgpu" | "radeon" => Some("amd"),
+        "i915" | "xe" => Some("intel"),
+        "nouveau" => Some("nouveau"),
+        "nvidia" => Some("nvidia"),
+        _ => None,
+    }
+}
+
+/// Familia de la primera GPU con driver conocido.
+pub fn primary_gpu_group() -> Option<&'static str> {
+    drm_gpus()
+        .iter()
+        .find_map(|g| g["kernel_driver"].as_str().and_then(gpu_driver_group))
+}
+
 /// Prefijo del manifiesto ICD que corresponde al driver del kernel de la GPU.
 pub fn icd_prefix_for_kernel_driver(driver: &str) -> Option<&'static str> {
     match driver {
@@ -330,7 +348,7 @@ pub fn warnings(f: &Facts) -> Vec<Value> {
         push("warn", "No se detectó una GPU con Vulkan (o falta vulkaninfo): DXVK no podrá usarse y los juegos irán por OpenGL.");
     }
     if f.vulkan32_ok == Some(false) {
-        push("warn", "Falta el driver Vulkan de 32 bits: DXVK no arranca en los juegos de 32 bits y caen a WineD3D (bajones de FPS). Instala los drivers Mesa/Vulkan de 32 bits de tu distro.");
+        push("warn", "Falta el driver Vulkan de 32 bits: DXVK no arranca en los juegos de 32 bits y caen a WineD3D (bajones de FPS). Usa «Reparar» en Sistema para instalarlo.");
     }
     if f.prefix_exists && !f.dxvk {
         push("warn", "El prefijo no tiene DXVK de 32 bits: los juegos usan WineD3D (OpenGL), más lento. Usa «Reparar» en Sistema.");
@@ -352,7 +370,7 @@ fn read(path: &str) -> String {
     fs::read_to_string(path).unwrap_or_default()
 }
 
-fn drm_gpus() -> Vec<Value> {
+pub fn drm_gpus() -> Vec<Value> {
     let mut gpus = Vec::new();
     let Ok(entries) = fs::read_dir("/sys/class/drm") else { return gpus };
     let mut names: Vec<String> = entries
@@ -551,6 +569,8 @@ mod tests {
         assert_eq!(parse_gamescope_version("[gamescope] console: gamescope version  (gcc 16.2.1)"), None);
         assert_eq!(icd_prefix_for_kernel_driver("amdgpu"), Some("radeon_icd"));
         assert_eq!(icd_prefix_for_kernel_driver("simpledrm"), None);
+        assert_eq!(gpu_driver_group("xe"), Some("intel"));
+        assert_eq!(gpu_driver_group("virtio_gpu"), None);
     }
 
     #[test]

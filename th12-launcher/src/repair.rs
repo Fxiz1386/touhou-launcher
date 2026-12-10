@@ -66,6 +66,26 @@ const PACKAGE_MAP: &[(&str, &str, &str)] = &[
     ("pacman", "gamescope", "gamescope"),
     ("pacman", "retroarch", "retroarch"),
     ("pacman", "7z", "7zip"),
+    // Vulkan de 32 bits (DXVK en juegos de 32 bits): cargador + driver de la GPU.
+    ("dnf", "vulkan32-loader", "vulkan-loader.i686"),
+    ("dnf", "vulkan32-amd", "mesa-vulkan-drivers.i686"),
+    ("dnf", "vulkan32-intel", "mesa-vulkan-drivers.i686"),
+    ("dnf", "vulkan32-nouveau", "mesa-vulkan-drivers.i686"),
+    ("dnf", "vulkan32-mesa", "mesa-vulkan-drivers.i686"),
+    ("dnf", "vulkan32-nvidia", "xorg-x11-drv-nvidia-libs.i686"),
+    ("apt-get", "vulkan32-loader", "libvulkan1:i386"),
+    ("apt-get", "vulkan32-amd", "mesa-vulkan-drivers:i386"),
+    ("apt-get", "vulkan32-intel", "mesa-vulkan-drivers:i386"),
+    ("apt-get", "vulkan32-nouveau", "mesa-vulkan-drivers:i386"),
+    ("apt-get", "vulkan32-mesa", "mesa-vulkan-drivers:i386"),
+    ("pacman", "vulkan32-loader", "lib32-vulkan-icd-loader"),
+    ("pacman", "vulkan32-amd", "lib32-vulkan-radeon"),
+    ("pacman", "vulkan32-intel", "lib32-vulkan-intel"),
+    ("pacman", "vulkan32-nouveau", "lib32-vulkan-nouveau"),
+    ("pacman", "vulkan32-nvidia", "lib32-nvidia-utils"),
+    ("zypper", "vulkan32-loader", "libvulkan1-32bit"),
+    ("zypper", "vulkan32-amd", "libvulkan_radeon-32bit"),
+    ("zypper", "vulkan32-intel", "libvulkan_intel-32bit"),
 ];
 
 /// Prefijo de las líneas de progreso que `cli repair --apply` emite en stderr.
@@ -478,6 +498,87 @@ fn prefix_envs(prefix: &Path) -> Vec<(String, String)> {
     ]
 }
 
+/// Paquetes del cargador y del driver Vulkan de 32 bits para `manager` y la
+/// familia de GPU (`None` = desconocida: en dnf/apt vale el Mesa genérico).
+/// `None` si no hay un nombre fiable (p. ej. NVIDIA en Debian).
+pub fn vulkan32_packages(manager: &str, gpu_group: Option<&str>) -> Option<Vec<String>> {
+    let driver_id = format!("vulkan32-{}", gpu_group.unwrap_or("mesa"));
+    let driver = package_for(manager, &driver_id)?;
+    let loader = package_for(manager, "vulkan32-loader")?;
+    let mut packages = vec![loader.to_string(), driver.to_string()];
+    packages.dedup();
+    Some(packages)
+}
+
+/// Añade «Instalar el driver Vulkan de 32 bits» si falta. Sin él DXVK no
+/// arranca en ningún Touhou (todos son de 32 bits) y caen a WineD3D.
+pub fn add_vulkan32_action(
+    plan: &mut RepairPlan,
+    manager: &str,
+    gpu_group: Option<&str>,
+    vulkan32_ok: bool,
+    pkexec_present: bool,
+    is_root: bool,
+) {
+    if vulkan32_ok {
+        return;
+    }
+    let label = "Instalar el driver Vulkan de 32 bits (necesario para DXVK)".to_string();
+    let packages = vulkan32_packages(manager, gpu_group);
+    let command = packages.as_ref().and_then(|p| install_args(manager, p));
+    let mut notes: Vec<&str> = Vec::new();
+    match manager {
+        "apt-get" => notes.push("Requiere la arquitectura i386 activada (la misma que wine32:i386)."),
+        "pacman" => notes.push("Requiere el repositorio multilib activado en /etc/pacman.conf."),
+        "dnf" if gpu_group == Some("nvidia") => notes.push("El paquete de NVIDIA viene de RPM Fusion."),
+        _ => {}
+    }
+    let action = match (packages, command) {
+        (Some(packages), Some(command)) => {
+            if !pkexec_present && !is_root {
+                notes.push("Se necesita pkexec/polkit para pedir permiso de administrador.");
+            }
+            RepairAction {
+                id: "vulkan32".to_string(),
+                label,
+                kind: ActionKind::Packages,
+                needed: true,
+                available: pkexec_present || is_root,
+                requires_root: true,
+                needs_network: true,
+                packages,
+                command,
+                note: (!notes.is_empty()).then(|| notes.join(" ")),
+            }
+        }
+        _ => {
+            notes.insert(
+                0,
+                "Instala a mano el cargador Vulkan y el driver Vulkan de 32 bits de tu GPU con el gestor de paquetes de tu distro.",
+            );
+            RepairAction {
+                id: "vulkan32".to_string(),
+                label,
+                kind: ActionKind::Manual,
+                needed: true,
+                available: false,
+                requires_root: true,
+                needs_network: true,
+                packages: Vec::new(),
+                command: Vec::new(),
+                note: Some(notes.join(" ")),
+            }
+        }
+    };
+    // Antes de preparar el prefijo, DXVK y los pasos manuales.
+    let at = plan
+        .actions
+        .iter()
+        .position(|a| matches!(a.kind, ActionKind::WinePrefix | ActionKind::Winetricks | ActionKind::Manual))
+        .unwrap_or(plan.actions.len());
+    plan.actions.insert(at, action);
+}
+
 /// Añade «Instalar DXVK» si el d3d9.dll de 32 bits del prefijo es WineD3D.
 /// Las distros solo empaquetan DXVK de 64 bits (Fedora: wine-dxvk), y todos
 /// los Touhou son de 32 bits: sin esto corren con WineD3D/OpenGL, más lento
@@ -525,6 +626,8 @@ struct Snapshot {
     pkexec_present: bool,
     is_root: bool,
     prefix: PathBuf,
+    vulkan32_ok: bool,
+    gpu_group: Option<&'static str>,
 }
 
 fn snapshot(project_root: &Path) -> Snapshot {
@@ -549,6 +652,8 @@ fn snapshot(project_root: &Path) -> Snapshot {
         pkexec_present: tool_in_path("pkexec"),
         is_root: running_as_root(),
         prefix,
+        vulkan32_ok: crate::sysinfo::vulkan32_status()["ok"].as_bool().unwrap_or(true),
+        gpu_group: crate::sysinfo::primary_gpu_group(),
     }
 }
 
@@ -559,6 +664,14 @@ pub fn plan(project_root: &Path) -> Result<Value, String> {
         &snapshot.distro,
         &snapshot.checks,
         snapshot.d3dx11_present,
+        snapshot.pkexec_present,
+        snapshot.is_root,
+    );
+    add_vulkan32_action(
+        &mut plan,
+        &snapshot.distro.package_manager,
+        snapshot.gpu_group,
+        snapshot.vulkan32_ok,
         snapshot.pkexec_present,
         snapshot.is_root,
     );
@@ -855,6 +968,14 @@ pub fn apply(project_root: &Path) -> Result<Value, String> {
         &snapshot.distro,
         &snapshot.checks,
         snapshot.d3dx11_present,
+        snapshot.pkexec_present,
+        snapshot.is_root,
+    );
+    add_vulkan32_action(
+        &mut plan,
+        &snapshot.distro.package_manager,
+        snapshot.gpu_group,
+        snapshot.vulkan32_ok,
         snapshot.pkexec_present,
         snapshot.is_root,
     );
@@ -1186,6 +1307,64 @@ mod tests {
         assert!(v["hint"].as_str().unwrap().contains("Reintentar"));
         let ok = result_json("d3dx11", "ok", String::new(), String::new());
         assert!(ok.get("reason").is_none());
+    }
+
+    #[test]
+    fn test_vulkan32_paquetes_por_gestor_y_gpu() {
+        assert_eq!(
+            vulkan32_packages("dnf", Some("amd")).unwrap(),
+            vec!["vulkan-loader.i686", "mesa-vulkan-drivers.i686"]
+        );
+        assert_eq!(
+            vulkan32_packages("apt-get", None).unwrap(),
+            vec!["libvulkan1:i386", "mesa-vulkan-drivers:i386"]
+        );
+        assert_eq!(
+            vulkan32_packages("pacman", Some("intel")).unwrap(),
+            vec!["lib32-vulkan-icd-loader", "lib32-vulkan-intel"]
+        );
+        assert_eq!(vulkan32_packages("apt-get", Some("nvidia")), None);
+        assert_eq!(vulkan32_packages("pacman", None), None);
+        assert_eq!(vulkan32_packages("unknown", Some("amd")), None);
+    }
+
+    #[test]
+    fn test_vulkan32_accion_y_posicion() {
+        let dist = distro("dnf");
+        let all_ok: Vec<Check> = ["wine", "winetricks", "cabextract"].iter().map(|id| check(id, true)).collect();
+
+        // Ya instalado: nada que hacer.
+        let mut plan = build_plan(&dist, &all_ok, true, true, false);
+        add_vulkan32_action(&mut plan, "dnf", Some("amd"), true, true, false);
+        assert!(plan.actions.iter().all(|a| a.id != "vulkan32"));
+
+        // Falta: acción de paquetes con pkexec, antes de DXVK.
+        let mut plan = build_plan(&dist, &all_ok, true, true, false);
+        add_vulkan32_action(&mut plan, "dnf", Some("amd"), false, true, false);
+        add_dxvk_action(&mut plan, &all_ok, false);
+        let ids: Vec<&str> = plan.actions.iter().map(|a| a.id.as_str()).collect();
+        let v = ids.iter().position(|i| *i == "vulkan32").unwrap();
+        assert!(v < ids.iter().position(|i| *i == "dxvk").unwrap(), "{ids:?}");
+        let action = &plan.actions[v];
+        assert_eq!(action.kind, ActionKind::Packages);
+        assert!(action.available);
+        assert_eq!(
+            action.command,
+            ["pkexec", "dnf", "install", "-y", "--refresh", "--setopt=skip_if_unavailable=True", "vulkan-loader.i686", "mesa-vulkan-drivers.i686"]
+        );
+
+        // Sin pkexec ni root: se muestra pero no se puede ejecutar.
+        let mut plan = build_plan(&dist, &all_ok, true, false, false);
+        add_vulkan32_action(&mut plan, "dnf", Some("amd"), false, false, false);
+        assert!(!plan.actions.iter().find(|a| a.id == "vulkan32").unwrap().available);
+
+        // Sin nombre fiable: acción manual con instrucciones.
+        let mut plan = build_plan(&distro("apt-get"), &all_ok, true, true, false);
+        add_vulkan32_action(&mut plan, "apt-get", Some("nvidia"), false, true, false);
+        let manual = plan.actions.iter().find(|a| a.id == "vulkan32").unwrap();
+        assert_eq!(manual.kind, ActionKind::Manual);
+        assert!(manual.command.is_empty());
+        assert!(manual.note.as_deref().unwrap().contains("i386"));
     }
 
     #[test]
