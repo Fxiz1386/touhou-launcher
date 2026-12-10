@@ -1,9 +1,10 @@
-//! TH10–TH14: capítulos `CR` (uno por personaje + Total) y `ST`.
+//! TH10–TH18: capítulos `CR` (uno por personaje + Total) y `ST`.
 //!
-//! Cuerpo de `CR`: personaje i32; ranking (niveles × 10 entradas);
-//! partidas i32; tiempo en fotogramas (60 fps) i32; clears por nivel;
-//! en TH13+ marcas de clear por nivel; práctica (niveles × fases × 8 bytes);
-//! cartas (144 bytes en TH10–12, 156 en TH13+ con contadores de práctica).
+//! El cuerpo de `CR` cambia de orden según la entrega (ver `Order`):
+//! ranking (niveles × 10 entradas), partidas, tiempo, clears por nivel,
+//! marcas de clear (TH13+), práctica (niveles × fases × 8 bytes) y cartas.
+//! Los tamaños se verificaron con archivos reales: los números de carta
+//! guardados son consecutivos y cada capítulo acaba donde debe.
 
 use super::{chapters, cp932_string, decode_file, Chapter};
 use serde::Serialize;
@@ -15,6 +16,32 @@ pub enum CardFormat {
     /// Nombre 0x80, capturas, capturas práctica, intentos, intentos práctica,
     /// id, nivel, mejor puntuación en práctica (156 bytes).
     V13,
+    /// Como V13 con nombre de 0xC0 (220 bytes, TH18).
+    V18,
+}
+
+/// Orden de los bloques del cuerpo `CR`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Order {
+    /// TH10–TH14: ranking, partidas, tiempo, clears, [marcas], práctica, cartas.
+    Classic,
+    /// TH16–TH17: ranking, cartas, partidas, tiempo, u32, clears, marcas, práctica.
+    CardsFirst,
+    /// TH18: como CardsFirst con 10 cartas extra (sin uso) y bloques sin
+    /// documentar alrededor de la práctica.
+    Th18,
+    /// TH15: dos modos (Pointdevice, Legacy), cada uno con ranking, 0x140
+    /// bytes, cartas, partidas, tiempo y clears; después la práctica.
+    Th15Modes,
+}
+
+/// Unidad del tiempo de juego guardado.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum TimeUnit {
+    /// Fotogramas a 60 fps (TH10–TH14).
+    Frames60,
+    /// Centésimas de segundo (TH15+).
+    Centis,
 }
 
 pub struct Layout {
@@ -33,12 +60,25 @@ pub struct Layout {
     /// Práctica: (niveles, fases). Las fases 7 y 8 son Extra y Overdrive.
     pub practice: (usize, usize),
     pub card_format: CardFormat,
+    pub order: Order,
+    pub time_unit: TimeUnit,
     /// Nombre del nivel según el campo «nivel» de cada carta.
     pub card_levels: &'static [&'static str],
     pub cards: usize,
 }
 
 const L5: &[&str] = &["Easy", "Normal", "Hard", "Lunatic", "Extra"];
+/// TH14+: el sexto nivel no se usa y el séptimo es el Total.
+const L7_NOT_USED: &[&str] = &["Easy", "Normal", "Hard", "Lunatic", "Extra", "", "Total"];
+
+/// Modos de TH15 en el orden del archivo.
+const TH15_MODES: [&str; 2] = ["Pointdevice", "Legacy"];
+/// Bytes sin documentar entre el ranking y las cartas de cada modo de TH15.
+const TH15_GAP: usize = 0x140;
+/// TH18: cartas extra sin uso tras las 97, bloque antes de la práctica y relleno final.
+const TH18_EXTRA_CARDS: usize = 10;
+const TH18_GAP_BEFORE_PRACTICE: usize = 0xCA08;
+const TH18_TAIL: usize = 0x120;
 
 pub const LAYOUTS: &[Layout] = &[
     Layout {
@@ -52,6 +92,8 @@ pub const LAYOUTS: &[Layout] = &[
         clear_flags: false,
         practice: (4, 6),
         card_format: CardFormat::V10,
+        order: Order::Classic,
+        time_unit: TimeUnit::Frames60,
         card_levels: L5,
         cards: 110,
     },
@@ -73,6 +115,8 @@ pub const LAYOUTS: &[Layout] = &[
         clear_flags: false,
         practice: (4, 6),
         card_format: CardFormat::V10,
+        order: Order::Classic,
+        time_unit: TimeUnit::Frames60,
         card_levels: L5,
         cards: 175,
     },
@@ -88,6 +132,8 @@ pub const LAYOUTS: &[Layout] = &[
         clear_flags: false,
         practice: (4, 6),
         card_format: CardFormat::V10,
+        order: Order::Classic,
+        time_unit: TimeUnit::Frames60,
         card_levels: L5,
         cards: 113,
     },
@@ -102,6 +148,8 @@ pub const LAYOUTS: &[Layout] = &[
         clear_flags: true,
         practice: (6, 8),
         card_format: CardFormat::V13,
+        order: Order::Classic,
+        time_unit: TimeUnit::Frames60,
         card_levels: &["Easy", "Normal", "Hard", "Lunatic", "Extra", "Overdrive"],
         cards: 127,
     },
@@ -116,8 +164,84 @@ pub const LAYOUTS: &[Layout] = &[
         clear_flags: true,
         practice: (6, 8),
         card_format: CardFormat::V13,
+        order: Order::Classic,
+        time_unit: TimeUnit::Frames60,
         card_levels: L5,
         cards: 120,
+    },
+    Layout {
+        game_id: "th15",
+        signature: b"TH51",
+        cr_version: 1,
+        cr_size: 0xA4A0,
+        score_entry_size: 32,
+        characters: &["Reimu", "Marisa", "Sanae", "Reisen"],
+        levels: &["Easy", "Normal", "Hard", "Lunatic", "Extra", "Total"],
+        clear_flags: true,
+        practice: (6, 8),
+        card_format: CardFormat::V13,
+        order: Order::Th15Modes,
+        time_unit: TimeUnit::Centis,
+        card_levels: L5,
+        cards: 119,
+    },
+    Layout {
+        game_id: "th16",
+        signature: b"TH61",
+        cr_version: 1,
+        cr_size: 0x5318,
+        score_entry_size: 32,
+        characters: &["Reimu", "Cirno", "Aya", "Marisa"],
+        levels: L7_NOT_USED,
+        clear_flags: true,
+        practice: (6, 8),
+        card_format: CardFormat::V13,
+        order: Order::CardsFirst,
+        time_unit: TimeUnit::Centis,
+        card_levels: L5,
+        cards: 119,
+    },
+    Layout {
+        game_id: "th17",
+        signature: b"TH71",
+        cr_version: 2,
+        cr_size: 0x4820,
+        score_entry_size: 32,
+        characters: &[
+            "Reimu (lobo)",
+            "Reimu (nutria)",
+            "Reimu (águila)",
+            "Marisa (lobo)",
+            "Marisa (nutria)",
+            "Marisa (águila)",
+            "Youmu (lobo)",
+            "Youmu (nutria)",
+            "Youmu (águila)",
+        ],
+        levels: L7_NOT_USED,
+        clear_flags: true,
+        practice: (6, 8),
+        card_format: CardFormat::V13,
+        order: Order::CardsFirst,
+        time_unit: TimeUnit::Centis,
+        card_levels: L5,
+        cards: 101,
+    },
+    Layout {
+        game_id: "th18",
+        signature: b"TH81",
+        cr_version: 3,
+        cr_size: 0x130F0,
+        score_entry_size: 32,
+        characters: &["Reimu", "Marisa", "Sakuya", "Sanae"],
+        levels: L7_NOT_USED,
+        clear_flags: true,
+        practice: (4, 6),
+        card_format: CardFormat::V18,
+        order: Order::Th18,
+        time_unit: TimeUnit::Centis,
+        card_levels: L5,
+        cards: 97,
     },
 ];
 
@@ -130,20 +254,32 @@ impl Layout {
     fn shown(&self) -> impl Iterator<Item = usize> + '_ {
         self.levels.iter().enumerate().filter(|(_, l)| !l.is_empty() && **l != "Total").map(|(i, _)| i)
     }
+    fn card_size(&self) -> usize {
+        match self.card_format {
+            CardFormat::V10 => CARD_NAME + 16,
+            CardFormat::V13 => CARD_NAME + 28,
+            CardFormat::V18 => 0xC0 + 28,
+        }
+    }
     /// Tamaño del cuerpo `CR` según la disposición (debe ser `cr_size - 12`).
     #[cfg(test)]
     pub fn cr_body_size(&self) -> usize {
         let n = self.levels.len();
-        let card = match self.card_format {
-            CardFormat::V10 => CARD_NAME + 16,
-            CardFormat::V13 => CARD_NAME + 28,
-        };
-        4 + n * RANKING_ENTRIES * self.score_entry_size
-            + 8
-            + n * 4
-            + if self.clear_flags { n * 4 } else { 0 }
-            + self.practice.0 * self.practice.1 * PRACTICE_SIZE
-            + self.cards * card
+        let ranking = n * RANKING_ENTRIES * self.score_entry_size;
+        let cards = self.cards * self.card_size();
+        let practice = self.practice.0 * self.practice.1 * PRACTICE_SIZE;
+        let flags = if self.clear_flags { n * 4 } else { 0 };
+        match self.order {
+            Order::Classic => 4 + ranking + 8 + n * 4 + flags + practice + cards,
+            Order::CardsFirst => 4 + ranking + cards + 12 + n * 4 + flags + practice,
+            Order::Th18 => {
+                4 + ranking + cards + TH18_EXTRA_CARDS * self.card_size() + 12 + n * 4 + flags
+                    + TH18_GAP_BEFORE_PRACTICE
+                    + practice
+                    + TH18_TAIL
+            }
+            Order::Th15Modes => 4 + 2 * (ranking + TH15_GAP + cards + 12 + n * 4 + 4 + flags + 4) + practice,
+        }
     }
 }
 
@@ -252,20 +388,16 @@ struct RawCard {
 
 struct ClearData {
     chara: usize,
-    rankings: Vec<Vec<RankingEntry>>,
+    /// (nivel, modo de TH15 si lo hay, entradas).
+    rankings: Vec<(usize, Option<&'static str>, Vec<RankingEntry>)>,
     plays: u32,
-    play_frames: u32,
+    play_seconds: u64,
     clears: Vec<u32>,
     practice: Vec<(usize, usize, u64)>,
     cards: Vec<RawCard>,
 }
 
-fn parse_clear(ch: &Chapter, l: &Layout) -> Result<ClearData, String> {
-    let mut r = Reader { b: ch.body, o: 0 };
-    let chara = r.u32()? as usize;
-    if chara > l.characters.len() {
-        return Err(format!("personaje {} fuera de rango", chara));
-    }
+fn read_rankings(r: &mut Reader, l: &Layout) -> Result<Vec<Vec<RankingEntry>>, String> {
     let mut rankings = Vec::new();
     for _ in 0..l.levels.len() {
         let mut level = Vec::new();
@@ -282,35 +414,24 @@ fn parse_clear(ch: &Chapter, l: &Layout) -> Result<ClearData, String> {
         }
         rankings.push(level);
     }
-    let plays = r.u32()?;
-    let play_frames = r.u32()?;
-    let mut clears = Vec::with_capacity(l.levels.len());
-    for _ in 0..l.levels.len() {
-        clears.push(r.u32()?);
-    }
-    if l.clear_flags {
-        r.take(l.levels.len() * 4)?;
-    }
-    let mut practice = Vec::new();
-    for level in 0..l.practice.0 {
-        for stage in 0..l.practice.1 {
-            let score = r.u32()? as u64 * 10;
-            r.take(PRACTICE_SIZE - 4)?;
-            practice.push((level, stage, score));
-        }
-    }
-    let mut cards = Vec::new();
-    for _ in 0..l.cards {
-        let name = cp932_string(r.take(CARD_NAME)?);
+    Ok(rankings)
+}
+
+fn read_cards(r: &mut Reader, l: &Layout, count: usize) -> Result<Vec<RawCard>, String> {
+    let mut cards = Vec::with_capacity(count);
+    for _ in 0..count {
         let card = match l.card_format {
             CardFormat::V10 => {
+                let name = cp932_string(r.take(CARD_NAME)?);
                 let captures = r.u32()?;
                 let attempts = r.u32()?;
                 let id = r.u32()? + 1;
                 let level = r.u32()? as usize;
                 RawCard { id, name, level, attempts, captures, practice_attempts: 0, practice_captures: 0 }
             }
-            CardFormat::V13 => {
+            CardFormat::V13 | CardFormat::V18 => {
+                let name_len = if l.card_format == CardFormat::V18 { 0xC0 } else { CARD_NAME };
+                let name = cp932_string(r.take(name_len)?);
                 let captures = r.u32()?;
                 let practice_captures = r.u32()?;
                 let attempts = r.u32()?;
@@ -323,10 +444,137 @@ fn parse_clear(ch: &Chapter, l: &Layout) -> Result<ClearData, String> {
         };
         cards.push(card);
     }
+    Ok(cards)
+}
+
+fn read_counts(r: &mut Reader, n: usize) -> Result<Vec<u32>, String> {
+    (0..n).map(|_| r.u32()).collect()
+}
+
+fn read_practice(r: &mut Reader, l: &Layout) -> Result<Vec<(usize, usize, u64)>, String> {
+    let mut practice = Vec::new();
+    for level in 0..l.practice.0 {
+        for stage in 0..l.practice.1 {
+            let score = r.u32()? as u64 * 10;
+            r.take(PRACTICE_SIZE - 4)?;
+            practice.push((level, stage, score));
+        }
+    }
+    Ok(practice)
+}
+
+/// Bloque de un capítulo leído (en TH15, la suma de sus dos modos).
+struct Block {
+    rankings: Vec<Vec<RankingEntry>>,
+    cards: Vec<RawCard>,
+    plays: u32,
+    time: u32,
+    clears: Vec<u32>,
+}
+
+fn parse_clear(ch: &Chapter, l: &Layout) -> Result<ClearData, String> {
+    let mut r = Reader { b: ch.body, o: 0 };
+    let n = l.levels.len();
+    let chara = r.u32()? as usize;
+    if chara > l.characters.len() {
+        return Err(format!("personaje {} fuera de rango", chara));
+    }
+    let mut modes: Vec<(Option<&'static str>, Block)> = Vec::new();
+    let practice;
+    match l.order {
+        Order::Classic => {
+            let rankings = read_rankings(&mut r, l)?;
+            let plays = r.u32()?;
+            let time = r.u32()?;
+            let clears = read_counts(&mut r, n)?;
+            if l.clear_flags {
+                r.take(n * 4)?;
+            }
+            practice = read_practice(&mut r, l)?;
+            let cards = read_cards(&mut r, l, l.cards)?;
+            modes.push((None, Block { rankings, cards, plays, time, clears }));
+        }
+        Order::CardsFirst | Order::Th18 => {
+            let rankings = read_rankings(&mut r, l)?;
+            let cards = read_cards(&mut r, l, l.cards)?;
+            if l.order == Order::Th18 {
+                r.take(TH18_EXTRA_CARDS * l.card_size())?;
+            }
+            let plays = r.u32()?;
+            let time = r.u32()?;
+            r.u32()?;
+            let clears = read_counts(&mut r, n)?;
+            r.take(n * 4)?;
+            if l.order == Order::Th18 {
+                r.take(TH18_GAP_BEFORE_PRACTICE)?;
+            }
+            practice = read_practice(&mut r, l)?;
+            if l.order == Order::Th18 {
+                r.take(TH18_TAIL)?;
+            }
+            modes.push((None, Block { rankings, cards, plays, time, clears }));
+        }
+        Order::Th15Modes => {
+            for mode in TH15_MODES {
+                let rankings = read_rankings(&mut r, l)?;
+                r.take(TH15_GAP)?;
+                let cards = read_cards(&mut r, l, l.cards)?;
+                let plays = r.u32()?;
+                let time = r.u32()?;
+                r.u32()?;
+                let clears = read_counts(&mut r, n)?;
+                r.u32()?;
+                r.take(n * 4)?;
+                r.u32()?;
+                modes.push((Some(mode), Block { rankings, cards, plays, time, clears }));
+            }
+            practice = read_practice(&mut r, l)?;
+        }
+    }
     if r.o != ch.body.len() {
         return Err("el capítulo no termina donde se esperaba".into());
     }
-    Ok(ClearData { chara, rankings, plays, play_frames, clears, practice, cards })
+    // Comprobación de alineación: cada carta guarda su propio número.
+    for (_, b) in &modes {
+        if b.cards.iter().enumerate().any(|(i, c)| c.id as usize != i + 1) {
+            return Err("los números de carta no son consecutivos".into());
+        }
+    }
+    let seconds = |t: u32| match l.time_unit {
+        TimeUnit::Frames60 => t / 60,
+        TimeUnit::Centis => t / 100,
+    };
+    let mut cd = ClearData {
+        chara,
+        rankings: Vec::new(),
+        plays: 0,
+        play_seconds: 0,
+        clears: vec![0; n],
+        practice,
+        cards: Vec::new(),
+    };
+    for (mode, b) in modes {
+        cd.plays += b.plays;
+        cd.play_seconds += seconds(b.time) as u64;
+        for (t, v) in cd.clears.iter_mut().zip(&b.clears) {
+            *t += v;
+        }
+        for (lv, entries) in b.rankings.into_iter().enumerate() {
+            cd.rankings.push((lv, mode, entries));
+        }
+        for c in b.cards {
+            match cd.cards.iter_mut().find(|x: &&mut RawCard| x.id == c.id) {
+                Some(x) => {
+                    x.attempts += c.attempts;
+                    x.captures += c.captures;
+                    x.practice_attempts += c.practice_attempts;
+                    x.practice_captures += c.practice_captures;
+                }
+                None => cd.cards.push(c),
+            }
+        }
+    }
+    Ok(cd)
 }
 
 /// Lee y valida el `score.dat` de un juego de la tabla `LAYOUTS`.
@@ -353,10 +601,17 @@ pub fn parse(bytes: &[u8], l: &Layout) -> Result<ScoreData, String> {
     let mut rankings = Vec::new();
     let mut practice: Vec<PracticeBest> = Vec::new();
     for cd in clears.iter().filter(|c| c.chara < n) {
-        for &lv in &shown {
-            let real: Vec<RankingEntry> = cd.rankings[lv].iter().filter(|e| e.date != 0).cloned().collect();
+        for (lv, mode, entries) in &cd.rankings {
+            if !shown.contains(lv) {
+                continue;
+            }
+            let real: Vec<RankingEntry> = entries.iter().filter(|e| e.date != 0).cloned().collect();
             if !real.is_empty() {
-                rankings.push(Ranking { character: name(cd.chara), level: l.levels[lv], entries: real });
+                let character = match mode {
+                    Some(m) => format!("{} ({})", name(cd.chara), m),
+                    None => name(cd.chara),
+                };
+                rankings.push(Ranking { character, level: l.levels[*lv], entries: real });
             }
         }
         for &(lv, st, score) in &cd.practice {
@@ -381,7 +636,7 @@ pub fn parse(bytes: &[u8], l: &Layout) -> Result<ScoreData, String> {
         character: name(cd.chara),
         plays: cd.plays,
         clears: shown.iter().map(|&i| cd.clears[i]).collect(),
-        play_time_seconds: cd.play_frames as u64 / 60,
+        play_time_seconds: cd.play_seconds,
     };
     let per_character: Vec<CharacterSummary> = clears[..n].iter().map(summary).collect();
 
@@ -447,52 +702,123 @@ mod tests {
     use super::*;
     use crate::scoredata::test_util::chapter;
 
-    /// Cuerpo `CR` sintético: una entrada de ranking (personaje 1, nivel 1)
-    /// y una carta con intentos en el capítulo de ese personaje.
+    /// Cuerpo `CR` sintético en el orden de cada juego: una entrada de
+    /// ranking (personaje 1, nivel 1), 7 partidas, 1 h de juego, 2 clears en
+    /// el nivel 1 y la carta 5 con intentos. Los números de carta son
+    /// consecutivos, como en los archivos reales.
     fn cr_body(chara: u32, l: &Layout) -> Vec<u8> {
         let n = l.levels.len();
-        let mut b = chara.to_le_bytes().to_vec();
-        for lv in 0..n {
-            for rank in 0..10 {
-                let mut e = vec![0u8; l.score_entry_size];
-                if chara == 1 && lv == 1 && rank == 0 {
-                    e[0..4].copy_from_slice(&123_456u32.to_le_bytes());
-                    e[4] = 8; // completado
-                    e[6..10].copy_from_slice(b"FXIZ");
-                    e[16..20].copy_from_slice(&1_765_000_000u32.to_le_bytes());
+        let ranking = |with_data: bool| {
+            let mut b = Vec::new();
+            for lv in 0..n {
+                for rank in 0..10 {
+                    let mut e = vec![0u8; l.score_entry_size];
+                    if with_data && chara == 1 && lv == 1 && rank == 0 {
+                        e[0..4].copy_from_slice(&123_456u32.to_le_bytes());
+                        e[4] = 8; // completado
+                        e[6..10].copy_from_slice(b"FXIZ");
+                        e[16..20].copy_from_slice(&1_765_000_000u32.to_le_bytes());
+                    }
+                    b.extend(e);
                 }
-                b.extend(e);
             }
-        }
-        b.extend(7u32.to_le_bytes()); // partidas
-        b.extend((3600u32 * 60).to_le_bytes()); // 1 h en fotogramas
-        for i in 0..n {
-            b.extend((if i == 1 { 2u32 } else { 0 }).to_le_bytes());
-        }
-        if l.clear_flags {
-            b.extend(vec![0u8; n * 4]);
-        }
-        for i in 0..l.practice.0 * l.practice.1 {
-            let score: u32 = if chara == 0 && i == l.practice.1 { 5000 } else { 0 };
-            b.extend(score.to_le_bytes());
-            b.extend([1, 1, 0, 0]);
-        }
-        for i in 0..l.cards {
-            let mut name = vec![0u8; 0x80];
-            let mut fields: Vec<u32> = match l.card_format {
-                CardFormat::V10 => vec![0, 0, i as u32, 0],
-                CardFormat::V13 => vec![0, 0, 0, 0, i as u32, 0, 0],
-            };
-            if chara == 1 && i == 4 {
-                name[..4].copy_from_slice(b"Test");
-                fields = match l.card_format {
-                    CardFormat::V10 => vec![2, 9, 4, 3],
-                    CardFormat::V13 => vec![2, 1, 9, 5, 4, 3, 0],
+            b
+        };
+        let cards = |with_data: bool, count: usize, sequential: bool| {
+            let mut b = Vec::new();
+            for i in 0..count {
+                let name_len = if l.card_format == CardFormat::V18 { 0xC0 } else { 0x80 };
+                let mut name = vec![0u8; name_len];
+                let id = if sequential { i as u32 } else { 0 };
+                let mut fields: Vec<u32> = match l.card_format {
+                    CardFormat::V10 => vec![0, 0, id, 0],
+                    _ => vec![0, 0, 0, 0, id, 0, 0],
                 };
+                if with_data && chara == 1 && i == 4 {
+                    name[..4].copy_from_slice(b"Test");
+                    fields = match l.card_format {
+                        CardFormat::V10 => vec![2, 9, 4, 3],
+                        _ => vec![2, 1, 9, 5, 4, 3, 0],
+                    };
+                }
+                b.extend(name);
+                for f in fields {
+                    b.extend(f.to_le_bytes());
+                }
             }
-            b.extend(name);
-            for f in fields {
-                b.extend(f.to_le_bytes());
+            b
+        };
+        let time: u32 = match l.time_unit {
+            TimeUnit::Frames60 => 3600 * 60,
+            TimeUnit::Centis => 3600 * 100,
+        };
+        let clears = || {
+            let mut b = Vec::new();
+            for i in 0..n {
+                b.extend((if i == 1 { 2u32 } else { 0 }).to_le_bytes());
+            }
+            b
+        };
+        let practice = || {
+            let mut b = Vec::new();
+            for i in 0..l.practice.0 * l.practice.1 {
+                let score: u32 = if chara == 0 && i == l.practice.1 { 5000 } else { 0 };
+                b.extend(score.to_le_bytes());
+                b.extend([1, 1, 0, 0]);
+            }
+            b
+        };
+        let mut b = chara.to_le_bytes().to_vec();
+        match l.order {
+            Order::Classic => {
+                b.extend(ranking(true));
+                b.extend(7u32.to_le_bytes());
+                b.extend(time.to_le_bytes());
+                b.extend(clears());
+                if l.clear_flags {
+                    b.extend(vec![0u8; n * 4]);
+                }
+                b.extend(practice());
+                b.extend(cards(true, l.cards, true));
+            }
+            Order::CardsFirst | Order::Th18 => {
+                b.extend(ranking(true));
+                b.extend(cards(true, l.cards, true));
+                if l.order == Order::Th18 {
+                    b.extend(cards(false, TH18_EXTRA_CARDS, false));
+                }
+                b.extend(7u32.to_le_bytes());
+                b.extend(time.to_le_bytes());
+                b.extend(0u32.to_le_bytes());
+                b.extend(clears());
+                b.extend(vec![0u8; n * 4]);
+                if l.order == Order::Th18 {
+                    b.extend(vec![0u8; TH18_GAP_BEFORE_PRACTICE]);
+                }
+                b.extend(practice());
+                if l.order == Order::Th18 {
+                    b.extend(vec![0u8; TH18_TAIL]);
+                }
+            }
+            Order::Th15Modes => {
+                for mode in 0..2 {
+                    let first = mode == 0;
+                    b.extend(ranking(first));
+                    b.extend(vec![0u8; TH15_GAP]);
+                    b.extend(cards(first, l.cards, true));
+                    b.extend((if first { 7u32 } else { 0 }).to_le_bytes());
+                    b.extend((if first { time } else { 0 }).to_le_bytes());
+                    b.extend(0u32.to_le_bytes());
+                    if first {
+                        b.extend(clears());
+                    } else {
+                        b.extend(vec![0u8; n * 4]);
+                    }
+                    b.extend(0u32.to_le_bytes());
+                    b.extend(vec![0u8; n * 4]);
+                    b.extend(0u32.to_le_bytes());
+                }
+                b.extend(practice());
             }
         }
         b
@@ -511,18 +837,34 @@ mod tests {
         for l in LAYOUTS {
             let bytes = chapter(b"CR", l.cr_version, &cr_body(1, l));
             let ch = &crate::scoredata::chapters(&bytes).unwrap()[0];
-            let cd = parse_clear(ch, l).unwrap();
-            let e = &cd.rankings[1][0];
+            let cd = parse_clear(ch, l).unwrap_or_else(|e| panic!("{}: {}", l.game_id, e));
+            let level1: Vec<_> = cd.rankings.iter().filter(|(lv, _, _)| *lv == 1).collect();
+            let e = &level1[0].2[0];
             assert_eq!((e.score, e.name.as_str(), e.stage_progress, e.date), (1_234_560, "FXIZ", 8, 1_765_000_000), "{}", l.game_id);
-            assert_eq!(cd.rankings[1][1].score, 0, "{}: la segunda entrada sigue alineada", l.game_id);
-            assert_eq!((cd.plays, cd.play_frames / 60), (7, 3600));
-            assert_eq!(cd.clears[1], 2);
+            assert_eq!(level1[0].2[1].score, 0, "{}: la segunda entrada sigue alineada", l.game_id);
+            assert_eq!((cd.plays, cd.play_seconds), (7, 3600), "{}", l.game_id);
+            assert_eq!(cd.clears[1], 2, "{}", l.game_id);
             let card = cd.cards.iter().find(|c| c.name == "Test").unwrap();
             assert_eq!((card.id, card.level, card.attempts, card.captures), (5, 3, 9, 2), "{}", l.game_id);
-            if l.card_format == CardFormat::V13 {
+            if l.card_format != CardFormat::V10 {
                 assert_eq!((card.practice_attempts, card.practice_captures), (5, 1));
             }
+            if l.order == Order::Th15Modes {
+                assert_eq!(level1[0].1, Some("Pointdevice"));
+            }
         }
+    }
+
+    #[test]
+    fn test_numeros_de_carta_desordenados_se_rechazan() {
+        let l = layout_for("th16").unwrap();
+        let mut body = cr_body(1, l);
+        // Número de la primera carta (offset del campo id) cambiado.
+        let off = 4 + l.levels.len() * 10 * l.score_entry_size + 0x80 + 16;
+        body[off] = 9;
+        let bytes = chapter(b"CR", l.cr_version, &body);
+        let ch = &crate::scoredata::chapters(&bytes).unwrap()[0];
+        assert!(parse_clear(ch, l).is_err());
     }
 
     #[test]
