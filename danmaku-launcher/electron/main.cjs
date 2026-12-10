@@ -9,6 +9,7 @@ const {
   markFirstRunDone,
 } = require('./first-run.cjs');
 const { parseLaunchOutput, isAllowedLogPath, launchSummaryEntries } = require('./launch-result.cjs');
+const { summarizeSystem, exportFileName } = require('./system-summary.cjs');
 const { createRepairProgressParser } = require('./repair-progress.cjs');
 const { createLauncherLog, captureConsole, tailLines } = require('./launcher-log.cjs');
 const { ensureGameDesktopEntry } = require('./game-desktop-entry.cjs');
@@ -101,7 +102,7 @@ console.log(
 );
 
 // Consultas frecuentes: se registran como depuración para no tapar lo importante.
-const ROUTINE_CLI = new Set(['status', 'telemetry-stats', 'telemetry-recent', 'doctor', 'repair']);
+const ROUTINE_CLI = new Set(['status', 'telemetry-stats', 'telemetry-recent', 'doctor', 'repair', 'sysinfo']);
 
 /** Registra una llamada terminada al backend con su duración y stderr. */
 function logBackendCall(args, startedAt, error, stderr) {
@@ -118,7 +119,9 @@ function logBackendCall(args, startedAt, error, stderr) {
 function runCli(args) {
   const startedAt = Date.now();
   return new Promise((resolve, reject) => {
-    execFile(LAUNCHER_BIN, ['cli', ...args], { cwd: PROJECT_DIR }, (error, stdout, stderr) => {
+    // La versión real de la app viaja al backend (sysinfo / export-logs).
+    const env = { ...process.env, TOUHOU_APP_VERSION: app.getVersion() };
+    execFile(LAUNCHER_BIN, ['cli', ...args], { cwd: PROJECT_DIR, env, maxBuffer: 16 * 1024 * 1024 }, (error, stdout, stderr) => {
       logBackendCall(args, startedAt, error, stderr);
       if (error && !stdout) {
         return reject(error.message || stderr);
@@ -1358,6 +1361,58 @@ ipcMain.handle('open-external', async (_event, url) => {
 });
 
 // DIAGNOSTIC / REPAIR IPC HANDLERS
+// Información del sistema (cli sysinfo). La primera consulta de cada sesión
+// deja un resumen y los avisos en launcher.log.
+let systemSummaryLogged = false;
+ipcMain.handle('get-system-info', async () => {
+  try {
+    const { stdout } = await runCli(['sysinfo']);
+    const info = JSON.parse(stdout);
+    const summary = summarizeSystem(info);
+    if (summary && !systemSummaryLogged) {
+      systemSummaryLogged = true;
+      launcherLog.info('launcher', summary.line);
+      for (const w of summary.warnings) launcherLog.log(w.level, 'launcher', `Aviso del sistema: ${w.message}`);
+    }
+    return info;
+  } catch (err) {
+    console.error('get-system-info error:', err);
+    return { success: false, error: String(err) };
+  }
+});
+
+// Paquete completo de registros (cli export-logs) donde elija el usuario.
+let lastExportPath = null;
+ipcMain.handle('export-logs', async () => {
+  const { canceled, filePath } = await dialog.showSaveDialog(mainWindow, {
+    title: 'Exportar registros completos',
+    defaultPath: path.join(app.getPath('downloads'), exportFileName()),
+    filters: [{ name: 'Archivo ZIP', extensions: ['zip'] }],
+  });
+  if (canceled || !filePath) return { success: false, canceled: true };
+  const dest = filePath.toLowerCase().endsWith('.zip') ? filePath : `${filePath}.zip`;
+  launcherLog.info('launcher', 'Exportando registros completos…');
+  try {
+    const { stdout } = await runCli(['export-logs', dest]);
+    const res = JSON.parse(stdout);
+    if (res.success) {
+      lastExportPath = res.path;
+      launcherLog.info('launcher', `Registros exportados (${Math.round((res.bytes || 0) / 1024)} KB, ${res.files} archivos)`, { path: res.path });
+    }
+    return res;
+  } catch (err) {
+    launcherLog.error('launcher', `No se pudieron exportar los registros: ${err}`);
+    return { success: false, error: String(err) };
+  }
+});
+
+// Solo el último paquete exportado: el renderer no elige rutas arbitrarias.
+ipcMain.handle('show-export-in-folder', () => {
+  if (!lastExportPath || !fs.existsSync(lastExportPath)) return { success: false, error: 'El archivo ya no existe' };
+  shell.showItemInFolder(lastExportPath);
+  return { success: true };
+});
+
 ipcMain.handle('get-doctor', async () => {
   try {
     const { stdout } = await runCli(['doctor']);

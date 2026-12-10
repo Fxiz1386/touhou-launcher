@@ -15,7 +15,7 @@
     "lint": "tsc --noEmit",
     "test": "node --test src/utils/*.test.ts",
     "smoke": "npm run build && node ../tools/gui-smoke.mjs ../gui-smoke",
-    "test:electron": "node --test electron/version.test.cjs electron/update-cache.test.cjs electron/first-run.test.cjs electron/updater.test.cjs electron/desktop-entry.test.cjs electron/game-desktop-entry.test.cjs electron/launch-result.test.cjs electron/repair-progress.test.cjs electron/launcher-log.test.cjs electron/app-home.test.cjs"
+    "test:electron": "node --test electron/version.test.cjs electron/update-cache.test.cjs electron/first-run.test.cjs electron/updater.test.cjs electron/desktop-entry.test.cjs electron/game-desktop-entry.test.cjs electron/launch-result.test.cjs electron/repair-progress.test.cjs electron/launcher-log.test.cjs electron/app-home.test.cjs electron/system-summary.test.cjs"
   },
   "dependencies": {
     "@tailwindcss/vite": "^4.3.3",

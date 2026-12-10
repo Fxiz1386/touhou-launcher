@@ -333,6 +333,9 @@ export interface DanmakuAPI {
   getTelemetryStats: (gameId?: string) => Promise<{ success: boolean; game_id?: string; stats?: GameTelemetryStats; overview?: GlobalTelemetryOverview; error?: string }>;
   getTelemetryRecent: (payload?: { gameId?: string; limit?: number }) => Promise<{ success: boolean; sessions?: TelemetrySessionRecord[]; error?: string }>;
   getDoctor: () => Promise<DoctorReport>;
+  getSystemInfo?: () => Promise<SystemInfo>;
+  exportLogs?: () => Promise<ExportLogsResult>;
+  showExportInFolder?: () => Promise<{ success: boolean; error?: string }>;
   getRepairPlan: () => Promise<RepairPlan>;
   runRepair: () => Promise<RepairResult>;
   onRepairProgress?: (callback: (step: RepairStep) => void) => () => void;
@@ -386,4 +389,44 @@ declare global {
   interface Window {
     danmakuAPI?: DanmakuAPI;
   }
+}
+
+/** `cli sysinfo`: equipo del jugador y avisos que explican problemas comunes. */
+export interface SystemWarning {
+  level: 'error' | 'warn' | 'info';
+  message: string;
+}
+
+export interface SystemInfo {
+  success: boolean;
+  error?: string;
+  launcher?: { version: string; backend: string; appimage: boolean; data_dir: string };
+  system?: { os: string; os_id: string; kernel: string; session: string; desktop: string; locale: string };
+  hardware?: {
+    cpu: string | null;
+    threads: number;
+    ram_gb: number | null;
+    gpus: { card: string; vendor: string; kernel_driver: string }[];
+  };
+  graphics?: {
+    vulkan_available: boolean;
+    vulkan_gpus: { name: string; driver: string; driver_info: string; api_version: string }[];
+    vulkan32: { loader: boolean; drivers_for_gpu: string[]; ok: boolean };
+  };
+  wine?: { found: boolean; version: string | null; path: string; support_32bit: boolean };
+  prefix?: { path: string; exists: boolean; arch: string | null; dxvk: boolean };
+  tools?: { gamescope: string | null; gamescope_version: string | null; audio: string | null };
+  storage?: { free_gb: number | null };
+  warnings?: SystemWarning[];
+}
+
+/** `cli export-logs`: paquete .zip con todos los registros e información. */
+export interface ExportLogsResult {
+  success: boolean;
+  canceled?: boolean;
+  error?: string;
+  path?: string;
+  files?: number;
+  logs?: string[];
+  bytes?: number;
 }

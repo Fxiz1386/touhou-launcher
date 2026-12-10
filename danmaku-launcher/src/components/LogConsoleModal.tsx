@@ -1,17 +1,20 @@
-import { useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   AlertCircle,
   AlertTriangle,
   Check,
   ChevronRight,
   Copy,
+  Download,
+  FolderOpen,
+  MonitorCog,
   FileText,
   Loader2,
   Search,
   Terminal,
   Trash2,
 } from 'lucide-react';
-import type { LauncherLogEntry, RustIpcLog } from '../types/touhou.ts';
+import type { ExportLogsResult, LauncherLogEntry, RustIpcLog, SystemInfo } from '../types/touhou.ts';
 import {
   type ConsoleEntry,
   type ConsoleLevel,
@@ -25,6 +28,8 @@ import {
   mergeEntries,
 } from '../utils/logConsole.ts';
 import ModalFrame from './ModalFrame.tsx';
+import SystemInfoPanel from './SystemInfoPanel.tsx';
+import { importantWarningCount } from '../utils/systemInfoView.ts';
 
 interface LogConsoleModalProps {
   isOpen: boolean;
@@ -144,6 +149,31 @@ export default function LogConsoleModal({
   const [query, setQuery] = useState('');
   const [expanded, setExpanded] = useState<Set<string>>(new Set());
   const [fileError, setFileError] = useState<string | null>(null);
+  const [tab, setTab] = useState<'logs' | 'system'>('logs');
+  const [sysInfo, setSysInfo] = useState<SystemInfo | null>(null);
+  const [sysLoading, setSysLoading] = useState(false);
+  const [exporting, setExporting] = useState(false);
+  const [exported, setExported] = useState<ExportLogsResult | null>(null);
+
+  const loadSystemInfo = useCallback(async () => {
+    if (!window.danmakuAPI?.getSystemInfo) return;
+    setSysLoading(true);
+    try {
+      setSysInfo(await window.danmakuAPI.getSystemInfo());
+    } catch (e) {
+      setSysInfo({ success: false, error: String(e) });
+    } finally {
+      setSysLoading(false);
+    }
+  }, []);
+
+  // Al abrir la consola se analiza el sistema (≈0,3 s, una vez por apertura):
+  // así la pestaña «Sistema» ya muestra cuántos avisos hay.
+  useEffect(() => {
+    if (!isOpen) return;
+    setExported(null);
+    void loadSystemInfo();
+  }, [isOpen, loadSystemInfo]);
 
   const all = useMemo(() => mergeEntries(ipcLogs, launcherLog), [ipcLogs, launcherLog]);
   const visible = useMemo(() => filterEntries(all, { sources, minLevel, query }), [all, sources, minLevel, query]);
@@ -171,6 +201,24 @@ export default function LogConsoleModal({
       setFileError('No se pudo copiar al portapapeles');
     }
   };
+
+  const handleExport = async () => {
+    if (!window.danmakuAPI?.exportLogs || exporting) return;
+    setExporting(true);
+    setFileError(null);
+    setExported(null);
+    try {
+      const res = await window.danmakuAPI.exportLogs();
+      if (res.success) setExported(res);
+      else if (!res.canceled) setFileError(res.error ?? 'No se pudieron exportar los registros');
+    } catch (e) {
+      setFileError(String(e));
+    } finally {
+      setExporting(false);
+    }
+  };
+
+  const sysWarnings = importantWarningCount(sysInfo);
 
   const openLauncherFile = async () => {
     if (!launcherLogPath || !window.danmakuAPI?.openLaunchLog) return;
@@ -223,6 +271,34 @@ export default function LogConsoleModal({
           </div>
         </div>
 
+        {/* Pestañas */}
+        <div role="tablist" aria-label="Secciones de la consola" className="flex gap-1 border-b border-line bg-page/60 px-6 pt-2">
+          {([
+            ['logs', 'Registros', Terminal],
+            ['system', 'Sistema', MonitorCog],
+          ] as const).map(([id, label, Icon]) => (
+            <button
+              key={id}
+              role="tab"
+              aria-selected={tab === id}
+              onClick={() => setTab(id)}
+              className={`-mb-px flex items-center gap-1.5 rounded-t-lg border-b-2 px-3 py-2 text-xs font-semibold transition-colors ${
+                tab === id ? 'border-rose-500 text-ink' : 'border-transparent text-muted hover:text-ink-2'
+              }`}
+            >
+              <Icon className="h-3.5 w-3.5" />
+              {label}
+              {id === 'system' && sysWarnings > 0 && (
+                <span className="rounded-full bg-amber-500 px-1.5 text-xs font-bold text-black">{sysWarnings}</span>
+              )}
+            </button>
+          ))}
+        </div>
+
+        {tab === 'system' ? (
+          <SystemInfoPanel info={sysInfo} loading={sysLoading} onRefresh={loadSystemInfo} />
+        ) : (
+        <>
         {/* Filtros */}
         <div className="flex flex-wrap items-center gap-3 border-b border-line bg-page/40 px-6 py-2.5">
           <div className="flex items-center gap-1.5" role="group" aria-label="Origen">
@@ -294,12 +370,33 @@ export default function LogConsoleModal({
             </ul>
           )}
         </div>
+        </>
+        )}
 
         {/* Pie */}
         <div className="flex flex-wrap items-center justify-between gap-2 border-t border-line bg-page/90 px-6 py-3">
-          <span className="font-mono text-xs text-muted">
-            {visible.length} de {all.length} {all.length === 1 ? 'registro' : 'registros'}
-            {fileError && <span className="ml-3 text-rose-400">{fileError}</span>}
+          <span className="flex min-w-0 flex-1 flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted">
+            {exported ? (
+              <>
+                <span className="flex items-center gap-1.5 text-emerald-300">
+                  <Check className="h-3.5 w-3.5" />
+                  Guardado: {exported.path?.split('/').pop()} ({Math.max(1, Math.round((exported.bytes ?? 0) / 1024))} KB)
+                </span>
+                <button
+                  onClick={() => window.danmakuAPI?.showExportInFolder?.()}
+                  className="flex items-center gap-1 text-ink-soft underline-offset-2 hover:underline"
+                >
+                  <FolderOpen className="h-3 w-3" /> Mostrar en la carpeta
+                </button>
+              </>
+            ) : tab === 'logs' ? (
+              <span className="font-mono">
+                {visible.length} de {all.length} {all.length === 1 ? 'registro' : 'registros'}
+              </span>
+            ) : (
+              <span>Para pedir ayuda, exporta todo y comparte el .zip: tu carpeta personal y tu usuario no aparecen.</span>
+            )}
+            {fileError && <span className="text-rose-400">{fileError}</span>}
           </span>
           <div className="flex items-center gap-2">
             {onClearLogs && (
@@ -322,15 +419,28 @@ export default function LogConsoleModal({
                 Abrir launcher.log
               </button>
             )}
+            {tab === 'logs' && (
             <button
               onClick={handleCopy}
               disabled={visible.length === 0}
-              className="flex items-center gap-1.5 rounded-lg bg-rose-600 px-3 py-1.5 text-xs font-semibold text-on-accent shadow transition-colors hover:bg-rose-500 disabled:opacity-50"
+              className="flex items-center gap-1.5 rounded-lg border border-line-strong bg-raised px-3 py-1.5 text-xs text-ink-soft transition-colors hover:bg-raised-2 disabled:opacity-50"
               title="Copia los registros visibles (tu carpeta personal aparece como ~)"
             >
-              {copied ? <Check className="h-3 w-3 text-emerald-300" /> : <Copy className="h-3 w-3" />}
+              {copied ? <Check className="h-3 w-3 text-emerald-300" /> : <Copy className="h-3 w-3 text-muted" />}
               {copied ? 'Copiado' : 'Copiar'}
             </button>
+            )}
+            {window.danmakuAPI?.exportLogs && (
+              <button
+                onClick={handleExport}
+                disabled={exporting}
+                className="flex items-center gap-1.5 rounded-lg bg-rose-600 px-3 py-1.5 text-xs font-semibold text-on-accent shadow transition-colors hover:bg-rose-500 disabled:opacity-60"
+                title="Guarda un .zip con todos los registros (también los de depuración y de cada juego), el diagnóstico y la información del sistema"
+              >
+                {exporting ? <Loader2 className="h-3 w-3 animate-spin" /> : <Download className="h-3 w-3" />}
+                {exporting ? 'Exportando…' : 'Exportar todo (.zip)'}
+              </button>
+            )}
           </div>
         </div>
       </div>
