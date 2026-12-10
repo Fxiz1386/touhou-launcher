@@ -29,7 +29,7 @@ export default function Navbar({
   onOpenSystemDoctor,
 }: NavbarProps) {
   return (
-    <header className="sticky top-0 z-30 flex h-16 w-full items-center justify-between gap-8 border-b border-line bg-page/85 px-6 backdrop-blur-md">
+    <header className="sticky top-0 z-30 flex h-16 w-full items-center justify-between gap-8 text-large:gap-4 border-b border-line bg-page/85 px-6 backdrop-blur-md">
       {/* Zone 1: Single text wordmark */}
       <div className="flex items-center gap-3 shrink-0">
         <div
@@ -73,7 +73,7 @@ export default function Navbar({
       </div>
 
       {/* Zone 2: Navigation links */}
-      <nav aria-label="Navegación principal" className="hidden md:flex items-center gap-6 text-sm font-medium">
+      <nav aria-label="Navegación principal" className="hidden md:flex items-center gap-6 text-large:gap-4 text-sm font-medium">
         {/* La biblioteca es la única vista: indicador fijo, no una pestaña. */}
         <span
           aria-current="page"
@@ -95,7 +95,10 @@ export default function Navbar({
           className="flex items-center gap-1.5 text-ink-soft hover:text-ink transition-colors whitespace-nowrap py-1"
         >
           <Terminal className="h-4 w-4" />
-          <span>Consola de Registros</span>
+          {/* Con letra grande se acorta a «Registros» para que la barra quepa. */}
+          <span>
+            <span className="text-large:hidden">Consola de </span>Registros
+          </span>
         </button>
       </nav>
 

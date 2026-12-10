@@ -13,6 +13,8 @@ const DEFAULTS = Object.freeze({
   minimizeOnPlay: true,
   discordPresence: true,
   checkUpdates: true,
+  font: 'default',
+  textScale: 1,
 });
 
 const isBool = (v) => typeof v === 'boolean';
@@ -23,6 +25,8 @@ const VALIDATORS = {
   minimizeOnPlay: isBool,
   discordPresence: isBool,
   checkUpdates: isBool,
+  font: (v) => v === 'default' || v === 'dyslexic',
+  textScale: (v) => [0.9, 1, 1.15, 1.3].includes(v),
 };
 
 // Variables heredadas que siguen mandando (pruebas, empaquetadores).

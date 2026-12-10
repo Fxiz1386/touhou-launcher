@@ -180,6 +180,67 @@ export default function PreferencesModal({ isOpen, onClose, values, locked, onCh
             </div>
           </Section>
 
+          <Section title="Accesibilidad">
+            <div>
+              <div className="mb-1.5 text-xs text-muted">Tipo de letra</div>
+              <div role="radiogroup" aria-label="Tipo de letra" className="grid grid-cols-2 gap-2">
+                {(
+                  [
+                    ['default', 'Normal', "'Noto Sans JP', sans-serif"],
+                    ['dyslexic', 'OpenDyslexic', "'OpenDyslexic', 'Noto Sans JP', sans-serif"],
+                  ] as const
+                ).map(([id, name, family]) => {
+                  const on = values.font === id;
+                  return (
+                    <button
+                      key={id}
+                      role="radio"
+                      aria-checked={on}
+                      onClick={() => onChange('font', id)}
+                      className={`rounded-xl border px-3 py-2.5 text-left transition-colors ${
+                        on ? 'border-rose-500 bg-rose-600/10' : 'border-line bg-page/50 hover:bg-raised'
+                      }`}
+                    >
+                      <span className="flex items-center justify-between text-sm font-medium text-ink">
+                        {name}
+                        {on && <Check className="h-4 w-4 text-rose-400" />}
+                      </span>
+                      {/* Muestra en su propia fuente, para comparar antes de elegir. */}
+                      <span className="mt-1 block text-sm text-ink-soft" style={{ fontFamily: family }}>
+                        Touhou Launcher · Aa Bb 123
+                      </span>
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+            <div>
+              <div className="mb-1.5 text-xs text-muted">Tamaño del texto</div>
+              <div role="radiogroup" aria-label="Tamaño del texto" className="flex flex-wrap gap-1.5">
+                {([0.9, 1, 1.15, 1.3] as const).map((scale) => {
+                  const on = values.textScale === scale;
+                  return (
+                    <button
+                      key={scale}
+                      role="radio"
+                      aria-checked={on}
+                      onClick={() => onChange('textScale', scale)}
+                      className={`rounded-lg px-3 py-1.5 text-xs font-medium transition-colors ${
+                        on ? 'bg-rose-600 text-on-accent' : 'bg-raised/80 text-ink-soft hover:bg-raised-2'
+                      }`}
+                    >
+                      {Math.round(scale * 100)} %
+                    </button>
+                  );
+                })}
+              </div>
+              <p className="mt-1.5 text-xs text-muted">Solo cambia el tamaño de las letras; el resto de la interfaz se mantiene.</p>
+            </div>
+            <p className="text-xs text-subtle">
+              OpenDyslexic, de Abelardo González · SIL Open Font License 1.1
+            </p>
+          </Section>
+
           <Section title="Al jugar">
             <Toggle
               label="Minimizar el launcher mientras juegas"

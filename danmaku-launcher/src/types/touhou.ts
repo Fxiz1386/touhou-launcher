@@ -520,6 +520,10 @@ export interface LauncherPreferences {
   minimizeOnPlay: boolean;
   discordPresence: boolean;
   checkUpdates: boolean;
+  /** Fuente de la interfaz (OpenDyslexic para dislexia). */
+  font: 'default' | 'dyslexic';
+  /** Escala del texto (solo las letras). */
+  textScale: 0.9 | 1 | 1.15 | 1.3;
 }
 
 export type PreferenceKey = keyof LauncherPreferences;

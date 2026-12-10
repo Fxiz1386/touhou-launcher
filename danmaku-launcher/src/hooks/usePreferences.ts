@@ -4,6 +4,9 @@ import type { LauncherPreferences, PreferenceKey, PreferencesSnapshot } from '..
 import { parseStoredThemeMode, resolveEffectiveTheme, THEME_STORAGE_KEY, type ThemeMode } from '../utils/themeLogic.ts';
 
 const DANMAKU_STORAGE_KEY = 'danmaku_background_mode';
+const FONT_STORAGE_KEY = 'tl_font';
+const TEXT_SCALE_STORAGE_KEY = 'tl_text_scale';
+const TEXT_SCALES: LauncherPreferences['textScale'][] = [0.9, 1, 1.15, 1.3];
 
 const DEFAULTS: LauncherPreferences = {
   theme: 'dark',
@@ -11,19 +14,26 @@ const DEFAULTS: LauncherPreferences = {
   minimizeOnPlay: true,
   discordPresence: true,
   checkUpdates: true,
+  font: 'default',
+  textScale: 1,
 };
 
-function readLocal(): Pick<LauncherPreferences, 'theme' | 'background'> {
+function readLocal(): Pick<LauncherPreferences, 'theme' | 'background' | 'font' | 'textScale'> {
   let theme: ThemeMode = DEFAULTS.theme;
   let background: DanmakuMode = DEFAULTS.background;
+  let font: LauncherPreferences['font'] = DEFAULTS.font;
+  let textScale: LauncherPreferences['textScale'] = DEFAULTS.textScale;
   try {
     theme = parseStoredThemeMode(localStorage.getItem(THEME_STORAGE_KEY));
     const bg = localStorage.getItem(DANMAKU_STORAGE_KEY) as DanmakuMode | null;
     if (bg && DANMAKU_MODE_ORDER.includes(bg)) background = bg;
+    if (localStorage.getItem(FONT_STORAGE_KEY) === 'dyslexic') font = 'dyslexic';
+    const scale = Number(localStorage.getItem(TEXT_SCALE_STORAGE_KEY));
+    if ((TEXT_SCALES as number[]).includes(scale)) textScale = scale as LauncherPreferences['textScale'];
   } catch {
     // Sin almacenamiento: valores por defecto.
   }
-  return { theme, background };
+  return { theme, background, font, textScale };
 }
 
 /** Copia rápida para pintar el tema al instante en el próximo arranque. */
@@ -31,6 +41,8 @@ function writeLocal(values: LauncherPreferences) {
   try {
     localStorage.setItem(THEME_STORAGE_KEY, values.theme);
     localStorage.setItem(DANMAKU_STORAGE_KEY, values.background);
+    localStorage.setItem(FONT_STORAGE_KEY, values.font);
+    localStorage.setItem(TEXT_SCALE_STORAGE_KEY, String(values.textScale));
   } catch {
     // Sin almacenamiento: no pasa nada, la fuente de verdad es preferences.json.
   }
@@ -77,6 +89,17 @@ export function usePreferences() {
     document.documentElement.setAttribute('data-theme', effective);
     document.documentElement.classList.toggle('dark', effective === 'dark');
   }, [effective]);
+
+  // Accesibilidad: fuente y tamaño del texto en <html> (tokens de index.css).
+  const { font, textScale } = snapshot.values;
+  useEffect(() => {
+    const root = document.documentElement;
+    if (font === 'dyslexic') root.dataset.font = 'dyslexic';
+    else delete root.dataset.font;
+    root.style.setProperty('--tk-text-scale', String(textScale));
+    if (textScale >= 1.15) root.dataset.textLarge = '';
+    else delete root.dataset.textLarge;
+  }, [font, textScale]);
 
   /** Cambia una preferencia (al instante en la UI; el principal la valida y guarda). */
   const set = useCallback(<K extends PreferenceKey>(key: K, value: LauncherPreferences[K]) => {

@@ -59,3 +59,10 @@ test('migración: solo importa lo que aún no está guardado', () => {
   assert.deepStrictEqual(store.get().values.background, 'minimal');
   assert.deepStrictEqual(store.importMissing({ background: 'off' }), []);
 });
+
+test('accesibilidad: fuente y tamaño de texto solo con valores permitidos', () => {
+  assert.deepStrictEqual(sanitize({ font: 'dyslexic', textScale: 1.3 }), { font: 'dyslexic', textScale: 1.3 });
+  assert.deepStrictEqual(sanitize({ font: 'comic-sans', textScale: 2, otro: 1 }), {});
+  assert.deepStrictEqual(sanitize({ textScale: '1.15' }), {});
+  assert.strictEqual(DEFAULTS.textScale, 1);
+});

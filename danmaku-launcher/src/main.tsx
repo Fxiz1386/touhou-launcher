@@ -8,6 +8,9 @@ import '@fontsource/noto-sans-jp/400.css';
 import '@fontsource/noto-sans-jp/500.css';
 import '@fontsource/noto-sans-jp/700.css';
 import '@fontsource-variable/jetbrains-mono';
+// OpenDyslexic (Abelardo González, OFL): solo se descarga si se activa.
+import '@fontsource/opendyslexic/400.css';
+import '@fontsource/opendyslexic/700.css';
 import './index.css';
 
 createRoot(document.getElementById('root')!).render(<App />);

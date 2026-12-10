@@ -5,6 +5,8 @@
 // teclas de la ficha se iluminan (W + J).
 //
 // Uso: node tools/gui-smoke.mjs <carpeta-salida> [JUEGO]   (por defecto TH12)
+// SMOKE_PREFS='{"font":"dyslexic","textScale":1.3}' fija preferencias durante
+// la prueba (se restauran al terminar) para revisar la accesibilidad.
 // Requiere `npm run build` previo (usa danmaku-launcher/dist).
 import { spawn } from 'node:child_process';
 import { mkdirSync, writeFileSync } from 'node:fs';
@@ -102,6 +104,46 @@ try {
   // Modal abierto: un diálogo accesible o, en su defecto, la capa fija z-50 de los modales.
   const dialogOpen = () => ev(`!!document.querySelector('[role="dialog"], div.fixed.inset-0.z-50')`);
 
+  // Preferencias temporales (p. ej. accesibilidad) y su restauración.
+  const smokePrefs = process.env.SMOKE_PREFS ? JSON.parse(process.env.SMOKE_PREFS) : null;
+  let restorePrefs = null;
+  if (smokePrefs) {
+    await waitReady();
+    const before = await ev(`window.danmakuAPI.getPreferences().then(p => p.values)`);
+    restorePrefs = Object.fromEntries(Object.keys(smokePrefs).map((k) => [k, before[k]]));
+    for (const [k, v] of Object.entries(smokePrefs)) await ev(`window.danmakuAPI.setPreference(${JSON.stringify(k)}, ${JSON.stringify(v)})`);
+    console.log(`preferencias de prueba: ${JSON.stringify(smokePrefs)}`);
+  }
+  // Contenido que se sale por los lados (sin contar zonas con scroll ni texto
+  // recortado a propósito con truncate / line-clamp).
+  const overflowReport = () =>
+    ev(`(() => {
+      const out = [];
+      for (const el of document.querySelectorAll('header, header *, main, main *, [role=dialog] *')) {
+        if (el.scrollWidth <= el.clientWidth + 1 || el.clientWidth === 0) continue;
+        if (el.tagName === 'SELECT' || el.closest('select')) continue;
+        const cs = getComputedStyle(el);
+        if (/(auto|scroll|hidden|clip)/.test(cs.overflowX) || cs.textOverflow === 'ellipsis' || cs.webkitLineClamp !== 'none') continue;
+        if (el.closest('[class*=truncate],[class*=line-clamp]')) continue;
+        // Solo cuenta si un descendiente visible sobresale de verdad (no un
+        // tooltip oculto con visibility:hidden).
+        const box = el.getBoundingClientRect();
+        const sticksOut = [...el.querySelectorAll('*')].some((d) => {
+          const r = d.getBoundingClientRect();
+          if (r.width === 0 || r.right <= box.right + 1) return false;
+          const ds = getComputedStyle(d);
+          return ds.visibility !== 'hidden' && ds.display !== 'none' && !d.closest('.invisible');
+        });
+        if (!sticksOut) continue;
+        out.push((el.className && typeof el.className === 'string' ? el.className.split(' ').slice(0, 3).join('.') : el.tagName) + ' «' + (el.textContent || '').trim().slice(0, 30) + '»');
+      }
+      return [...new Set(out)].slice(0, 8);
+    })()`);
+  const checkOverflow = async (where) => {
+    const items = await overflowReport();
+    if (items.length) console.log(`aviso desbordamiento (${where}): ${items.join(' | ')}`);
+  };
+
   // Botón de la barra → nombre de la captura.
   const MODALS = [
     ['Añadir juegos', 'modal-anadir-juegos'],
@@ -121,6 +163,7 @@ try {
     await setTheme(theme);
     await sleep(300);
     await shot(`${theme}-biblioteca`);
+    await checkOverflow(`${theme}/biblioteca`);
     if (!(await selectGame())) fail(`no se encontró ${GAME} en la biblioteca`);
     if (!(await ev(`!!document.querySelector('[aria-current="true"][tabindex="0"]')`))) fail(`${theme}: la tarjeta seleccionada no es enfocable`);
     await sleep(500);
@@ -152,6 +195,7 @@ try {
     if (await openBy('Vista de lista')) {
       await sleep(400);
       await shot(`${theme}-lista`);
+      await checkOverflow(`${theme}/lista`);
       await openBy('Vista de cuadrícula');
       await sleep(300);
     } else fail('no se encontró «Vista de lista»');
@@ -165,6 +209,7 @@ try {
       // Diagnóstico y consola cargan datos del backend: se espera a que terminen.
       for (let i = 0; i < 40 && (await ev(`/Consultando|Cargando/.test(document.body.innerText)`)); i++) await sleep(250);
       await shot(`${theme}-${name}`);
+      await checkOverflow(`${theme}/${name}`);
       // Accesibilidad: diálogo con nombre, foco dentro y Tab sin escaparse.
       if (!(await ev(`!!document.querySelector('[role="dialog"][aria-modal="true"][aria-label]')`))) fail(`${theme}/${name}: sin role=dialog/aria-modal/aria-label`);
       if (!(await ev(`!!document.querySelector('[role="dialog"]')?.contains(document.activeElement)`))) fail(`${theme}/${name}: el foco no entra en el modal`);
@@ -189,6 +234,10 @@ try {
         await setTheme(theme);
       }
     }
+  }
+  if (restorePrefs) {
+    for (const [k, v] of Object.entries(restorePrefs)) await ev(`window.danmakuAPI.setPreference(${JSON.stringify(k)}, ${JSON.stringify(v)})`);
+    console.log(`preferencias restauradas: ${JSON.stringify(restorePrefs)}`);
   }
   sock.close();
 } catch (e) {
