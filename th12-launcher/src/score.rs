@@ -145,75 +145,20 @@ pub fn lzss_decompress(input: &[u8], expected_size: usize) -> Vec<u8> {
 // récords. TH10–TH18 usan `scoredata` (verificado); el resto no muestra
 // récord hasta tener un lector verificado.
 
-/// Parse classic Touhou score files (TH06)
-pub fn parse_th06_score_file(bytes: &[u8]) -> Option<(u64, u64)> {
-    if bytes.len() < 16 {
-        return None;
-    }
-
-    let mut data = bytes.to_vec();
-    let mut temp: u8 = 0;
-    for i in 2..data.len() {
-        temp = temp.wrapping_add(data[i - 1]);
-        temp = (temp >> 5) | (temp << 3);
-        data[i] ^= temp;
-    }
-
-    let mut max_score: u64 = 0;
-    let mut offset = 12; // skip FileHeader
-
-    while offset + 8 <= data.len() {
-        let sig = &data[offset..offset + 4];
-        let ch_size = u16::from_le_bytes(data[offset + 4..offset + 6].try_into().unwrap_or([0; 2])) as usize;
-        if ch_size < 8 || offset + ch_size > data.len() {
-            break;
-        }
-
-        if sig == b"HSCR" && ch_size >= 28 {
-            let sc = u32::from_le_bytes(data[offset + 8..offset + 12].try_into().unwrap_or([0; 4])) as u64;
-            let name_bytes = &data[offset + 15..offset + 24];
-            let name_str = String::from_utf8_lossy(name_bytes);
-            let clean_name = name_str.trim_matches(|c: char| c == '\0' || c == ' ');
-
-            // In TH06, default entries are "Nanashi"
-            if clean_name != "Nanashi" && !clean_name.is_empty() {
-                if sc > max_score {
-                    max_score = sc;
-                }
-            }
-        }
-
-        offset += ch_size;
-    }
-
-    Some((max_score, 0))
-}
 
 /// Récord real del juego (0 si no hay score.dat legible). Busca en la carpeta
 /// del juego y en el AppData de ShanghaiAlice dentro del prefijo.
 pub fn scan_game_high_score(game: &GameDef, game_dir: &Path, pfx_dir: &Path) -> u64 {
-    // TH10–TH18: decodificador verificado (checksums, tamaños por capítulo y
-    // números de carta consecutivos).
-    if let Some(layout) = crate::scoredata::th10_family::layout_for(game.id) {
-        return score_file_candidates(game, game_dir, pfx_dir)
-            .iter()
-            .filter_map(|p| fs::read(p).ok())
-            .find_map(|b| crate::scoredata::th10_family::parse(&b, layout).ok())
-            .map(|d| crate::scoredata::th10_family::best_score(&d))
-            .unwrap_or(0);
+    // Solo lectores verificados (TH06–TH08 y TH10–TH18); el resto, sin récord.
+    if !crate::scoredata::supports(game.id) {
+        return 0;
     }
-    for path in score_file_candidates(game, game_dir, pfx_dir) {
-        if let Ok(bytes) = fs::read(&path) {
-            if game.id == "th06" {
-                if let Some((score, _)) = parse_th06_score_file(&bytes) {
-                    if score > 0 {
-                        return score;
-                    }
-                }
-            }
-        }
-    }
-    0
+    score_file_candidates(game, game_dir, pfx_dir)
+        .iter()
+        .filter_map(|p| fs::read(p).ok())
+        .find_map(|b| crate::scoredata::parse_for(game.id, &b).ok())
+        .map(|d| crate::scoredata::th10_family::best_score(&d))
+        .unwrap_or(0)
 }
 
 /// Rutas donde puede estar el `score.dat` de un juego (las que existen):

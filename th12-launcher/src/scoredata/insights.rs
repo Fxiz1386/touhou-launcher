@@ -44,7 +44,7 @@ pub fn insights(d: &ScoreData) -> Vec<Insight> {
     }
 
     let plays: u32 = d.per_character.iter().map(|c| c.plays).sum();
-    if plays >= MIN_PLAYS {
+    if d.has_play_counts && plays >= MIN_PLAYS {
         if let Some(fav) = d.per_character.iter().max_by_key(|c| c.plays) {
             let pct = fav.plays * 100 / plays;
             if pct >= 40 {
@@ -62,7 +62,7 @@ pub fn insights(d: &ScoreData) -> Vec<Insight> {
         .collect();
     if !clears.is_empty() {
         push("clears", format!("Juegos completados: {}.", clears.join(", ")));
-    } else if d.total.plays >= MIN_PLAYS {
+    } else if d.has_play_counts && d.total.plays >= MIN_PLAYS {
         push("clears", format!("Aún no hay ningún juego completado en {} partidas.", d.total.plays));
     }
 
@@ -138,10 +138,21 @@ mod tests {
             game_id: "th12",
             characters: vec![],
             levels: vec!["Easy", "Normal", "Hard", "Lunatic", "Extra"],
+            has_play_counts: true,
             rankings: vec![Ranking {
                 character: "Sanae A".into(),
                 level: "Normal",
-                entries: vec![RankingEntry { score: 12_345_670, name: "FXIZ".into(), stage_progress: 8, continues: 0, date: 1, slow_rate: 0.0 }],
+                entries: vec![RankingEntry {
+                    score: 12_345_670,
+                    name: "FXIZ".into(),
+                    stage_progress: 8,
+                    continues: 0,
+                    date: 1,
+                    slow_rate: 0.0,
+                    date_label: None,
+                    misses: None,
+                    bombs: None,
+                }],
             }],
             per_character: vec![chara("Reimu A", 2), chara("Sanae A", 8), chara("Marisa B", 0)],
             total: CharacterSummary { character: "Total".into(), plays: 10, clears: vec![0, 3, 1, 0, 0], play_time_seconds: 4_500 },

@@ -6,11 +6,27 @@ export function stageLabel(progress: number): string {
   if (progress === 7) return 'Extra';
   if (progress === 8) return 'Completado';
   if (progress === 9) return 'Extra completado';
+  if (progress === 10) return 'Phantasm';
   return '—';
 }
 
 export function formatScore(n: number): string {
   return Math.round(n).toLocaleString('es-ES');
+}
+
+/** Fecha de una entrada: completa si hay instante UNIX, «dd/mm» si el juego solo guarda mes y día. */
+export function entryDate(e: { date: number; date_label?: string }): string {
+  if (e.date) return formatDate(e.date);
+  if (e.date_label && /^\d\d\/\d\d$/.test(e.date_label)) {
+    const [mm, dd] = e.date_label.split('/');
+    return `${dd}/${mm}`;
+  }
+  return '—';
+}
+
+/** ¿Alguna entrada del ranking trae fallos/bombas? (TH08) */
+export function hasMissBombs(rows: { misses?: number; bombs?: number }[]): boolean {
+  return rows.some((r) => r.misses !== undefined || r.bombs !== undefined);
 }
 
 /** Fecha corta (dd/mm/aaaa) de un instante UNIX. */

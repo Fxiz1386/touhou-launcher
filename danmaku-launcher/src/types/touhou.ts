@@ -440,11 +440,17 @@ export type StatsLevel = string;
 export interface StatsRankingEntry {
   score: number;
   name: string;
-  /** 1–6 fase, 7 Extra, 8 completado, 9 Extra completado. */
+  /** 1–6 fase, 7 Extra, 8 completado, 9 Extra completado, 10 Phantasm. */
   stage_progress: number;
   continues: number;
+  /** UNIX; 0 si el juego no guarda la fecha completa. */
   date: number;
   slow_rate: number;
+  /** TH07–TH08: «mm/dd» sin año. */
+  date_label?: string;
+  /** TH08: fallos y bombas de esa partida. */
+  misses?: number;
+  bombs?: number;
 }
 
 export interface StatsCharacter {
@@ -459,6 +465,8 @@ export interface GameScoreData {
   game_id: string;
   characters: string[];
   levels: StatsLevel[];
+  /** TH06 no guarda partidas, tiempo ni clears. */
+  has_play_counts: boolean;
   rankings: { character: string; level: StatsLevel; entries: StatsRankingEntry[] }[];
   per_character: StatsCharacter[];
   total: StatsCharacter;

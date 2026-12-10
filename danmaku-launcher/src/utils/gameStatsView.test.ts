@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { cardsByDifficulty, clearTiles, formatDuration, rankingFor, rankingLevels, stageLabel, weeklyBars } from './gameStatsView.ts';
+import { cardsByDifficulty, clearTiles, entryDate, hasMissBombs, formatDuration, rankingFor, rankingLevels, stageLabel, weeklyBars } from './gameStatsView.ts';
 import type { GameScoreData } from '../types/touhou.ts';
 
 const e = (score: number, date = 1) => ({ score, name: 'A', stage_progress: 3, continues: 0, date, slow_rate: 0 });
@@ -9,6 +9,7 @@ const DATA: GameScoreData = {
   game_id: 'th12',
   characters: [],
   levels: ['Easy', 'Normal', 'Hard', 'Lunatic', 'Extra', 'Overdrive'],
+  has_play_counts: true,
   rankings: [
     { character: 'Reimu A', level: 'Hard', entries: [e(500)] },
     { character: 'Sanae A', level: 'Normal', entries: [e(300), e(100)] },
@@ -70,4 +71,16 @@ test('clears por nivel incluyen Overdrive y omiten ceros', () => {
     { level: 'Normal', clears: 2 },
     { level: 'Overdrive', clears: 1 },
   ]);
+});
+
+test('fechas: completa, solo mes/día (TH07–08) o ninguna', () => {
+  assert.equal(entryDate({ date: 0, date_label: '12/05' }), '05/12');
+  assert.equal(entryDate({ date: 0 }), '—');
+  assert.equal(entryDate({ date: 0, date_label: 'xx' }), '—');
+  assert.match(entryDate({ date: 1_796_563_590 }), /^\d\d\/12\/2026$/);
+});
+
+test('columnas de fallos/bombas solo si el juego las guarda', () => {
+  assert.equal(hasMissBombs([{}, {}]), false);
+  assert.equal(hasMissBombs([{ misses: 2, bombs: 1 }]), true);
 });

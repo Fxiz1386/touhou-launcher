@@ -4,8 +4,9 @@ import type { GameScoreData, GameStatsResponse, StatsLevel } from '../types/touh
 import {
   cardsByDifficulty,
   clearTiles,
-  formatDate,
+  entryDate,
   formatDuration,
+  hasMissBombs,
   formatScore,
   percent,
   rankingFor,
@@ -102,6 +103,7 @@ function Ranking({ data }: { data: GameScoreData }) {
   const current = level && levels.includes(level) ? level : levels[0];
   if (!current) return <p className="text-xs text-muted">Aún no hay puntuaciones guardadas en el ranking.</p>;
   const rows = rankingFor(data, current);
+  const missBombs = hasMissBombs(rows);
   return (
     <div className="space-y-2">
       <div role="tablist" aria-label="Dificultad" className="flex flex-wrap gap-1">
@@ -126,6 +128,11 @@ function Ranking({ data }: { data: GameScoreData }) {
             <th className="py-1 pr-2 text-right font-medium">Puntuación</th>
             <th className="py-1 pr-2 font-medium">Personaje</th>
             <th className="py-1 pr-2 font-medium">Llegó a</th>
+            {missBombs && (
+              <th className="py-1 pr-2 text-right font-medium" title="Fallos / bombas en esa partida">
+                F / B
+              </th>
+            )}
             <th className="py-1 font-medium">Fecha</th>
           </tr>
         </thead>
@@ -136,7 +143,12 @@ function Ranking({ data }: { data: GameScoreData }) {
               <td className="py-1 pr-2 text-right font-mono text-ink">{formatScore(r.score)}</td>
               <td className="py-1 pr-2">{r.character}</td>
               <td className="py-1 pr-2">{stageLabel(r.stage_progress)}</td>
-              <td className="py-1 text-muted">{formatDate(r.date)}</td>
+              {missBombs && (
+                <td className="py-1 pr-2 text-right font-mono">
+                  {r.misses ?? '—'} / {r.bombs ?? '—'}
+                </td>
+              )}
+              <td className="py-1 text-muted">{entryDate(r)}</td>
             </tr>
           ))}
         </tbody>
@@ -156,7 +168,7 @@ function SpellCards({ data }: { data: GameScoreData }) {
             <div className="truncate text-ink-2" title={c.name}>
               <span className="text-subtle">#{c.id}</span> {c.name}
             </div>
-            <div className="text-subtle">{c.level}</div>
+            {c.level && <div className="text-subtle">{c.level}</div>}
           </div>
           <div>
             <div className="h-1.5 rounded-full bg-raised" aria-hidden="true">
@@ -263,7 +275,11 @@ export default function GameStatsSection({ gameId, isRunning }: { gameId: string
               </ul>
             )}
 
-            {data && (
+            {data && !data.has_play_counts && (
+              <p className="text-xs text-muted">Este juego no guarda partidas ni tiempo de juego, solo ranking y cartas.</p>
+            )}
+
+            {data && data.has_play_counts && (
               <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
                 <Tile label="Partidas" value={String(data.total.plays)} />
                 <Tile

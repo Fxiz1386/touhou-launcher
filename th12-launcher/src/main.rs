@@ -95,10 +95,10 @@ fn game_stats_json(game_id: &str, games_dir: &Path, pfx_dir: &Path) -> serde_jso
         "sessions_weekly": weekly,
         "sessions_total": sessions.len(),
     });
-    let Some(layout) = th10_family::layout_for(def.id) else {
+    if !scoredata::supports(def.id) {
         out["reason"] = "Las estadísticas de este juego aún no están disponibles.".into();
         return out;
-    };
+    }
     let status = GameStatus::check(def, games_dir);
     let Some(dir) = status.path else {
         out["reason"] = "El juego no está instalado.".into();
@@ -112,7 +112,7 @@ fn game_stats_json(game_id: &str, games_dir: &Path, pfx_dir: &Path) -> serde_jso
     // El primero que se lea y valide; si ninguno, el último error.
     let mut parsed: Option<Result<th10_family::ScoreData, String>> = None;
     for bytes in files.iter().filter_map(|p| std::fs::read(p).ok()) {
-        let r = th10_family::parse(&bytes, layout);
+        let r = scoredata::parse_for(def.id, &bytes);
         let ok = r.is_ok();
         parsed = Some(r);
         if ok {

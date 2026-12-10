@@ -294,9 +294,17 @@ pub struct RankingEntry {
     /// 1–6 fase, 7 Extra, 8 completado, 9 Extra completado (TH13+).
     pub stage_progress: u8,
     pub continues: u8,
-    /// Fecha UNIX (0 = entrada de relleno del juego).
+    /// Fecha UNIX (0 = sin fecha completa).
     pub date: u32,
     pub slow_rate: f32,
+    /// TH07–TH08 guardan la fecha como «mm/dd», sin año.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub date_label: Option<String>,
+    /// TH08: fallos y bombas de esa partida.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub misses: Option<u32>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub bombs: Option<u32>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize)]
@@ -344,6 +352,8 @@ pub struct ScoreData {
     pub characters: Vec<String>,
     /// Niveles mostrados (orden del juego); `clears` se alinea con ellos.
     pub levels: Vec<&'static str>,
+    /// TH06 no guarda partidas, tiempo ni clears: la GUI no los muestra.
+    pub has_play_counts: bool,
     /// Solo entradas reales (con fecha), por personaje y nivel.
     pub rankings: Vec<Ranking>,
     pub per_character: Vec<CharacterSummary>,
@@ -410,7 +420,17 @@ fn read_rankings(r: &mut Reader, l: &Layout) -> Result<Vec<Vec<RankingEntry>>, S
             let date = r.u32()?;
             let slow_rate = r.f32()?;
             r.o = start + l.score_entry_size;
-            level.push(RankingEntry { score, name, stage_progress, continues, date, slow_rate });
+            level.push(RankingEntry {
+                score,
+                name,
+                stage_progress,
+                continues,
+                date,
+                slow_rate,
+                date_label: None,
+                misses: None,
+                bombs: None,
+            });
         }
         rankings.push(level);
     }
@@ -684,6 +704,7 @@ pub fn parse(bytes: &[u8], l: &Layout) -> Result<ScoreData, String> {
         game_id: l.game_id,
         characters: l.characters.iter().map(|s| s.to_string()).collect(),
         levels: shown.iter().map(|&i| l.levels[i]).collect(),
+        has_play_counts: true,
         rankings,
         per_character,
         total,

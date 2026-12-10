@@ -5,10 +5,25 @@
 //! y tamaño de cada capítulo, un capítulo por personaje): si algo no cuadra el
 //! juego se trata como no soportado y no se muestra nada dudoso.
 
+pub mod classic;
 pub mod insights;
 pub mod th10_family;
 
 use crate::score::{decrypt_th_crypt, lzss_decompress};
+
+/// ¿Hay lector verificado para este juego? (TH06–TH08 y TH10–TH18)
+pub fn supports(game_id: &str) -> bool {
+    th10_family::layout_for(game_id).is_some() || classic::supports(game_id)
+}
+
+/// Lee y valida el `score.dat` con el lector del juego.
+pub fn parse_for(game_id: &str, bytes: &[u8]) -> Result<th10_family::ScoreData, String> {
+    match th10_family::layout_for(game_id) {
+        Some(layout) => th10_family::parse(bytes, layout),
+        None if classic::supports(game_id) => classic::parse(game_id, bytes),
+        None => Err("juego sin lector verificado".into()),
+    }
+}
 
 /// Cabecera de archivo: firma(4) + tamaño total + 2 desconocidos + cifrado + descifrado.
 pub const FILE_HEADER_SIZE: usize = 24;
