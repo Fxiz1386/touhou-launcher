@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { cardsByDifficulty, clearTiles, entryDate, hasMissBombs, formatDuration, rankingFor, rankingLevels, stageLabel, weeklyBars } from './gameStatsView.ts';
+import { cardsByDifficulty, clearTiles, entryDate, hasMissBombs, hasSeason, formatDuration, rankingFor, rankingLevels, stageLabel, weeklyBars } from './gameStatsView.ts';
 import type { GameScoreData } from '../types/touhou.ts';
 
 const e = (score: number, date = 1) => ({ score, name: 'A', stage_progress: 3, continues: 0, date, slow_rate: 0 });
@@ -83,4 +83,9 @@ test('fechas: completa, solo mes/día (TH07–08) o ninguna', () => {
 test('columnas de fallos/bombas solo si el juego las guarda', () => {
   assert.equal(hasMissBombs([{}, {}]), false);
   assert.equal(hasMissBombs([{ misses: 2, bombs: 1 }]), true);
+});
+
+test('columna de estación solo en TH16', () => {
+  assert.equal(hasSeason([{}, { season: '' }]), false);
+  assert.equal(hasSeason([{ season: 'Invierno' }]), true);
 });

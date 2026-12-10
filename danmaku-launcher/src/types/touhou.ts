@@ -451,6 +451,8 @@ export interface StatsRankingEntry {
   /** TH08: fallos y bombas de esa partida. */
   misses?: number;
   bombs?: number;
+  /** TH16: estación de la partida. */
+  season?: string;
 }
 
 export interface StatsCharacter {
@@ -480,7 +482,7 @@ export interface GameScoreData {
     practice_attempts: number;
     practice_captures: number;
   }[];
-  practice: { level: StatsLevel; stage: number; score: number; character: string }[];
+  practice: { level: StatsLevel; stage: number; stage_label: string; score: number; character: string }[];
 }
 
 export interface GameStatsResponse {

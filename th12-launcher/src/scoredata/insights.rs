@@ -152,6 +152,7 @@ mod tests {
                     date_label: None,
                     misses: None,
                     bombs: None,
+                    season: None,
                 }],
             }],
             per_character: vec![chara("Reimu A", 2), chara("Sanae A", 8), chara("Marisa B", 0)],

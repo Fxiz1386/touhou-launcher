@@ -24,6 +24,11 @@ export function entryDate(e: { date: number; date_label?: string }): string {
   return '—';
 }
 
+/** ¿Alguna entrada del ranking trae estación? (TH16) */
+export function hasSeason(rows: { season?: string }[]): boolean {
+  return rows.some((r) => Boolean(r.season));
+}
+
 /** ¿Alguna entrada del ranking trae fallos/bombas? (TH08) */
 export function hasMissBombs(rows: { misses?: number; bombs?: number }[]): boolean {
   return rows.some((r) => r.misses !== undefined || r.bombs !== undefined);

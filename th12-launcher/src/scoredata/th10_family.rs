@@ -305,7 +305,13 @@ pub struct RankingEntry {
     pub misses: Option<u32>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub bombs: Option<u32>,
+    /// TH16: estación de la partida.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub season: Option<&'static str>,
 }
+
+/// Estaciones de TH16 en el orden del archivo (la quinta es el doyō).
+pub const TH16_SEASONS: [&str; 5] = ["Primavera", "Verano", "Otoño", "Invierno", "Doyō"];
 
 #[derive(Debug, Clone, PartialEq, Serialize)]
 pub struct Ranking {
@@ -340,8 +346,10 @@ pub struct SpellCard {
 #[derive(Debug, Clone, PartialEq, Serialize)]
 pub struct PracticeBest {
     pub level: &'static str,
-    /// 1–6 fase, 7 Extra, 8 Overdrive.
+    /// Índice de fase + 1 (para ordenar).
     pub stage: u8,
+    /// Nombre de la fase según el juego («Fase 3», «4A», «Extra», «Overdrive»).
+    pub stage_label: String,
     pub score: u64,
     pub character: String,
 }
@@ -419,6 +427,14 @@ fn read_rankings(r: &mut Reader, l: &Layout) -> Result<Vec<Vec<RankingEntry>>, S
             let name = cp932_string(r.take(10)?);
             let date = r.u32()?;
             let slow_rate = r.f32()?;
+            // TH16 guarda la estación en el último campo de la entrada.
+            let season = if l.game_id == "th16" {
+                r.o = start + 28;
+                let raw = r.u32()? as usize;
+                TH16_SEASONS.get(raw).copied()
+            } else {
+                None
+            };
             r.o = start + l.score_entry_size;
             level.push(RankingEntry {
                 score,
@@ -430,6 +446,7 @@ fn read_rankings(r: &mut Reader, l: &Layout) -> Result<Vec<Vec<RankingEntry>>, S
                 date_label: None,
                 misses: None,
                 bombs: None,
+                season,
             });
         }
         rankings.push(level);
@@ -639,6 +656,13 @@ pub fn parse(bytes: &[u8], l: &Layout) -> Result<ScoreData, String> {
             if score == 0 || level.is_empty() {
                 continue;
             }
+            let stage_label = match st {
+                0..=5 => format!("Fase {}", st + 1),
+                6 => "Extra".to_string(),
+                // TH13: octava fase = Overdrive; en TH14+ es un hueco sin uso.
+                7 if l.levels.contains(&"Overdrive") => "Overdrive".to_string(),
+                _ => continue,
+            };
             let stage = st as u8 + 1;
             match practice.iter_mut().find(|p| p.level == level && p.stage == stage) {
                 Some(p) if p.score >= score => {}
@@ -646,7 +670,7 @@ pub fn parse(bytes: &[u8], l: &Layout) -> Result<ScoreData, String> {
                     p.score = score;
                     p.character = name(cd.chara);
                 }
-                None => practice.push(PracticeBest { level, stage, score, character: name(cd.chara) }),
+                None => practice.push(PracticeBest { level, stage, stage_label, score, character: name(cd.chara) }),
             }
         }
     }
@@ -919,6 +943,13 @@ mod tests {
                 assert!(c.captures <= c.attempts && (1..=l.cards as u32).contains(&c.id), "{}: carta rara {:?}", l.game_id, c);
             }
             assert_eq!(data.total.plays, data.per_character.iter().map(|c| c.plays).sum::<u32>());
+            if l.game_id == "th16" {
+                for e in data.rankings.iter().flat_map(|r| &r.entries) {
+                    assert!(e.season.is_some(), "TH16: entrada sin estación {:?}", e);
+                }
+            } else {
+                assert!(data.rankings.iter().flat_map(|r| &r.entries).all(|e| e.season.is_none()));
+            }
         }
     }
 }

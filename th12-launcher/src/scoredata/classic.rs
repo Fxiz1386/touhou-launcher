@@ -30,6 +30,8 @@ struct ClassicLayout {
 }
 
 const L5: &[&str] = &["Easy", "Normal", "Hard", "Lunatic", "Extra"];
+/// Fases de TH08 en el orden del archivo (con las rutas A/B de la 4 y la final).
+const TH08_STAGES: [&str; 9] = ["Fase 1", "Fase 2", "Fase 3", "Fase 4A", "Fase 4B", "Fase 5", "Final A", "Final B", "Extra"];
 
 const LAYOUTS: &[ClassicLayout] = &[
     ClassicLayout {
@@ -282,6 +284,7 @@ pub fn parse(game_id: &str, bytes: &[u8]) -> Result<ScoreData, String> {
             date_label: date_lbl,
             misses,
             bombs,
+            season: None,
         };
         let character = chara_name(chara);
         match rankings.iter_mut().find(|r| r.character == character && r.level == level) {
@@ -382,7 +385,7 @@ pub fn parse(game_id: &str, bytes: &[u8]) -> Result<ScoreData, String> {
 
     // Práctica: TH06 (sin ÷10, como su ranking) y TH08 (÷10 documentado).
     let mut practice: Vec<PracticeBest> = Vec::new();
-    let mut push_practice = |level: &'static str, stage: u8, score: u64, character: String| {
+    let mut push_practice = |level: &'static str, stage: u8, stage_label: String, score: u64, character: String| {
         if score == 0 {
             return;
         }
@@ -392,14 +395,16 @@ pub fn parse(game_id: &str, bytes: &[u8]) -> Result<ScoreData, String> {
                 p.score = score;
                 p.character = character;
             }
-            None => practice.push(PracticeBest { level, stage, score, character }),
+            None => practice.push(PracticeBest { level, stage, stage_label, score, character }),
         }
     };
+    let classic_stage = |i: u8| if i < 6 { format!("Fase {}", i + 1) } else { "Extra".to_string() };
     for (_, d) in chs.iter().filter(|(s, _)| s == b"PSCR") {
         match l.kind {
             Kind::Th06 => {
                 if let Some(level) = level_name(byte_at(d, 9)?) {
-                    push_practice(level, byte_at(d, 10)? + 1, u32_at(d, 4)? as u64, chara_name(byte_at(d, 8)?));
+                    let st = byte_at(d, 10)?;
+                    push_practice(level, st + 1, classic_stage(st), u32_at(d, 4)? as u64, chara_name(byte_at(d, 8)?));
                 }
             }
             Kind::Th08 => {
@@ -408,7 +413,7 @@ pub fn parse(game_id: &str, bytes: &[u8]) -> Result<ScoreData, String> {
                     for lv in 0..5u8 {
                         let i = stage as usize * 5 + lv as usize;
                         let score = u32_at(d, 184 + i * 4)? as u64 * 10;
-                        push_practice(L5[lv as usize], stage + 1, score, chara.clone());
+                        push_practice(L5[lv as usize], stage + 1, TH08_STAGES[stage as usize].to_string(), score, chara.clone());
                     }
                 }
             }

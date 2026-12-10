@@ -7,6 +7,7 @@ import {
   entryDate,
   formatDuration,
   hasMissBombs,
+  hasSeason,
   formatScore,
   percent,
   rankingFor,
@@ -104,6 +105,7 @@ function Ranking({ data }: { data: GameScoreData }) {
   if (!current) return <p className="text-xs text-muted">Aún no hay puntuaciones guardadas en el ranking.</p>;
   const rows = rankingFor(data, current);
   const missBombs = hasMissBombs(rows);
+  const season = hasSeason(rows);
   return (
     <div className="space-y-2">
       <div role="tablist" aria-label="Dificultad" className="flex flex-wrap gap-1">
@@ -128,6 +130,7 @@ function Ranking({ data }: { data: GameScoreData }) {
             <th className="py-1 pr-2 text-right font-medium">Puntuación</th>
             <th className="py-1 pr-2 font-medium">Personaje</th>
             <th className="py-1 pr-2 font-medium">Llegó a</th>
+            {season && <th className="py-1 pr-2 font-medium">Estación</th>}
             {missBombs && (
               <th className="py-1 pr-2 text-right font-medium" title="Fallos / bombas en esa partida">
                 F / B
@@ -143,6 +146,7 @@ function Ranking({ data }: { data: GameScoreData }) {
               <td className="py-1 pr-2 text-right font-mono text-ink">{formatScore(r.score)}</td>
               <td className="py-1 pr-2">{r.character}</td>
               <td className="py-1 pr-2">{stageLabel(r.stage_progress)}</td>
+              {season && <td className="py-1 pr-2">{r.season ?? '—'}</td>}
               {missBombs && (
                 <td className="py-1 pr-2 text-right font-mono">
                   {r.misses ?? '—'} / {r.bombs ?? '—'}
@@ -307,6 +311,33 @@ export default function GameStatsSection({ gameId, isRunning }: { gameId: string
                   </h4>
                   <SpellCards data={data} />
                 </section>
+                {data.practice.length > 0 && (
+                  <section className="space-y-2">
+                    <h4 className="text-xs font-semibold text-ink-2">
+                      Práctica <span className="font-normal text-subtle">· mejor puntuación por fase</span>
+                    </h4>
+                    <table className="w-full text-xs">
+                      <thead>
+                        <tr className="border-b border-line text-left text-subtle">
+                          <th className="py-1 pr-2 font-medium">Dificultad</th>
+                          <th className="py-1 pr-2 font-medium">Fase</th>
+                          <th className="py-1 pr-2 text-right font-medium">Puntuación</th>
+                          <th className="py-1 font-medium">Personaje</th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {data.practice.map((p) => (
+                          <tr key={`${p.level}-${p.stage}`} className="border-b border-line/50 text-ink-2">
+                            <td className="py-1 pr-2">{p.level}</td>
+                            <td className="py-1 pr-2">{p.stage_label}</td>
+                            <td className="py-1 pr-2 text-right font-mono text-ink">{formatScore(p.score)}</td>
+                            <td className="py-1">{p.character}</td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </section>
+                )}
               </>
             )}
 
