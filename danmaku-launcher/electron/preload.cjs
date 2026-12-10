@@ -16,6 +16,7 @@ contextBridge.exposeInMainWorld('danmakuAPI', {
   installZip: (zipPath, password) => ipcRenderer.invoke('install-zip', zipPath, password),
   pickZipFile: () => ipcRenderer.invoke('pick-zip-file'),
   pickBundleFile: () => ipcRenderer.invoke('pick-bundle-file'),
+  pickGameArchive: () => ipcRenderer.invoke('pick-game-archive'),
   importBundle: (payload) => ipcRenderer.invoke('import-bundle', payload),
   scanDownloads: () => ipcRenderer.invoke('scan-downloads'),
   uninstallGame: (payload) => ipcRenderer.invoke('uninstall-game', payload),

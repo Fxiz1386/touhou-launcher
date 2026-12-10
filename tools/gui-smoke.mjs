@@ -104,8 +104,7 @@ try {
 
   // Botón de la barra → nombre de la captura.
   const MODALS = [
-    ['Instalar ZIP', 'modal-zip'],
-    ['Importar juegos', 'modal-importar'],
+    ['Añadir juegos', 'modal-anadir-juegos'],
     ['Consola de Registros', 'modal-consola'],
     ['Abrir diagnóstico y reparación del sistema', 'modal-sistema'],
     ['Abrir preferencias', 'modal-preferencias'],

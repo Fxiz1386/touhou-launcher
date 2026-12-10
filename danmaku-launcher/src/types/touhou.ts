@@ -127,10 +127,13 @@ export interface BackendGameStatus {
 }
 
 export interface BackendDetectedZip {
+  /** `archive` = un juego (.zip/.7z/.rar); `bundle` = paquete de varios (.tar.zst). */
+  kind?: 'archive' | 'bundle';
   path: string;
   fileName: string;
   gameId: string | null;
   gameTitle: string | null;
+  sizeBytes?: number;
 }
 
 export interface BundleGameImport {
@@ -321,6 +324,7 @@ export interface DanmakuAPI {
   installZip: (zipPath: string, password?: string) => Promise<{ success: boolean; game_id?: string; game_name?: string; target_dir?: string; files_extracted?: number; error?: string }>;
   pickZipFile: () => Promise<string | null>;
   pickBundleFile: () => Promise<string | null>;
+  pickGameArchive?: () => Promise<string | null>;
   importBundle: (payload: { bundlePath: string; force?: boolean }) => Promise<BundleImportResult>;
   scanDownloads: () => Promise<BackendDetectedZip[]>;
   uninstallGame: (payload: { gameId: string; keepSaves?: boolean }) => Promise<{ success: boolean; error?: string }>;

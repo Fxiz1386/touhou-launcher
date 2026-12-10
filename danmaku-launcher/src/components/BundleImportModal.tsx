@@ -17,6 +17,10 @@ interface BundleImportModalProps {
   onClose: () => void;
   onImported: () => void;
   onBusyChange?: (busy: boolean) => void;
+  /** Dentro de «Añadir juegos»: sin marco ni cabecera propios. */
+  embedded?: boolean;
+  /** Archivo ya elegido (desde «Añadir juegos»). */
+  initialPath?: string;
 }
 
 type ImportStep = 'idle' | 'importing' | 'done' | 'error';
@@ -26,9 +30,11 @@ export default function BundleImportModal({
   onClose,
   onImported,
   onBusyChange,
+  embedded = false,
+  initialPath,
 }: BundleImportModalProps) {
-  const [selectedPath, setSelectedPath] = useState<string>('');
-  const [selectedFileName, setSelectedFileName] = useState<string>('');
+  const [selectedPath, setSelectedPath] = useState<string>(initialPath ?? '');
+  const [selectedFileName, setSelectedFileName] = useState<string>(initialPath ? initialPath.split('/').pop() || initialPath : '');
   const [force, setForce] = useState<boolean>(false);
   const [step, setStep] = useState<ImportStep>('idle');
   const [result, setResult] = useState<BundleImportResult | null>(null);
@@ -138,33 +144,8 @@ export default function BundleImportModal({
   const importedIds = (result?.games || []).map((game) => game.id);
   const failedPackages = result?.failed || [];
 
-  return (
-    <ModalFrame label="Importar juegos">
-      <div className="relative w-full max-w-lg rounded-2xl border border-line bg-surface shadow-2xl overflow-hidden">
-        {/* Header */}
-        <div className="flex items-center justify-between border-b border-line px-6 py-4 bg-page/70">
-          <div className="flex items-center gap-2.5">
-            <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-rose-600/20 text-rose-400">
-              <Archive className="h-4 w-4" />
-            </div>
-            <div>
-              <h3 className="text-sm font-bold text-ink">
-                Importar bundle de juegos (.tar.zst)
-              </h3>
-              <p className="text-xs text-muted">
-                Instala varias entregas de una sola vez desde un bundle oficial
-              </p>
-            </div>
-          </div>
-          <button
-            onClick={resetAndClose}
-            disabled={isImporting}
-            className="rounded-lg p-1.5 text-muted hover:bg-raised hover:text-ink disabled:opacity-40 disabled:cursor-not-allowed"
-          >
-            <X className="h-4 w-4" />
-          </button>
-        </div>
-
+  const body = (
+    <>
         {/* Content */}
         <div className="p-6 space-y-5">
           {step === 'idle' && (
@@ -368,6 +349,38 @@ export default function BundleImportModal({
             </>
           )}
         </div>
+    </>
+  );
+  if (embedded) return body;
+
+  return (
+    <ModalFrame label="Importar juegos">
+      <div className="relative w-full max-w-lg rounded-2xl border border-line bg-surface shadow-2xl overflow-hidden">
+        {/* Header */}
+        <div className="flex items-center justify-between border-b border-line px-6 py-4 bg-page/70">
+          <div className="flex items-center gap-2.5">
+            <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-rose-600/20 text-rose-400">
+              <Archive className="h-4 w-4" />
+            </div>
+            <div>
+              <h3 className="text-sm font-bold text-ink">
+                Importar bundle de juegos (.tar.zst)
+              </h3>
+              <p className="text-xs text-muted">
+                Instala varias entregas de una sola vez desde un bundle oficial
+              </p>
+            </div>
+          </div>
+          <button
+            onClick={resetAndClose}
+            disabled={isImporting}
+            className="rounded-lg p-1.5 text-muted hover:bg-raised hover:text-ink disabled:opacity-40 disabled:cursor-not-allowed"
+          >
+            <X className="h-4 w-4" />
+          </button>
+        </div>
+
+        {body}
       </div>
     </ModalFrame>
   );

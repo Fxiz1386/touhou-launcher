@@ -1203,6 +1203,21 @@ ipcMain.handle('pick-zip-file', async () => {
   return null;
 });
 
+// Selector único de «Añadir juegos»: juegos sueltos y paquetes.
+ipcMain.handle('pick-game-archive', async () => {
+  const result = await dialog.showOpenDialog(mainWindow, {
+    title: 'Elegir un juego (.zip, .7z, .rar) o un paquete de juegos (.tar.zst)',
+    properties: ['openFile'],
+    filters: [
+      { name: 'Juegos y paquetes de Touhou', extensions: ['zip', '7z', 'rar', 'zst'] },
+      { name: 'Un juego (.zip, .7z, .rar)', extensions: ['zip', '7z', 'rar'] },
+      { name: 'Paquete de juegos (.tar.zst)', extensions: ['zst'] },
+      { name: 'Todos los archivos', extensions: ['*'] },
+    ],
+  });
+  return !result.canceled && result.filePaths.length > 0 ? result.filePaths[0] : null;
+});
+
 ipcMain.handle('install-zip', async (_event, zipPath, password) => {
   try {
     const args = ['install', zipPath];

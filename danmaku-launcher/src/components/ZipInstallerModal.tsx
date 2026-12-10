@@ -17,6 +17,10 @@ interface ZipInstallerModalProps {
     id: string,
     updates: Partial<Pick<RustIpcLog, 'response' | 'status' | 'payload'>>
   ) => void;
+  /** Dentro de «Añadir juegos»: sin marco ni cabecera propios. */
+  embedded?: boolean;
+  /** Archivo ya elegido (desde «Añadir juegos»). */
+  initialPath?: string;
 }
 
 export default function ZipInstallerModal({
@@ -25,6 +29,8 @@ export default function ZipInstallerModal({
   onGameInstalled,
   onAddLog,
   onUpdateLog,
+  embedded = false,
+  initialPath,
 }: ZipInstallerModalProps) {
   const {
     selectedPath,
@@ -45,36 +51,12 @@ export default function ZipInstallerModal({
     handlePickFile,
     handleStartInstall,
     resetAndClose,
-  } = useZipInstaller({ isOpen, onClose, onGameInstalled, onAddLog, onUpdateLog });
+  } = useZipInstaller({ isOpen, onClose, onGameInstalled, onAddLog, onUpdateLog, initialPath });
 
   if (!isOpen) return null;
 
-  return (
-    <ModalFrame label="Instalador de archivos">
-      <div className="relative w-full max-w-lg rounded-2xl border border-line bg-surface shadow-2xl overflow-hidden">
-        {/* Header */}
-        <div className="flex items-center justify-between border-b border-line px-6 py-4 bg-page/70">
-          <div className="flex items-center gap-2.5">
-            <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-rose-600/20 text-rose-400">
-              <Archive className="h-4 w-4" />
-            </div>
-            <div>
-              <h3 className="text-sm font-bold text-ink">
-                Instalador de Archivos (.ZIP / .7z / .RAR)
-              </h3>
-              <p className="text-xs text-muted">
-                Detección inteligente de juegos y desofuscación Shift-JIS en Linux
-              </p>
-            </div>
-          </div>
-          <button
-            onClick={resetAndClose}
-            className="rounded-lg p-1.5 text-muted hover:bg-raised hover:text-ink"
-          >
-            <X className="h-4 w-4" />
-          </button>
-        </div>
-
+  const body = (
+    <>
         {/* Content */}
         <div className="p-6 space-y-5">
           {installStep === 'idle' && (
@@ -312,6 +294,37 @@ export default function ZipInstallerModal({
             </>
           )}
         </div>
+    </>
+  );
+  if (embedded) return body;
+
+  return (
+    <ModalFrame label="Instalador de archivos">
+      <div className="relative w-full max-w-lg rounded-2xl border border-line bg-surface shadow-2xl overflow-hidden">
+        {/* Header */}
+        <div className="flex items-center justify-between border-b border-line px-6 py-4 bg-page/70">
+          <div className="flex items-center gap-2.5">
+            <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-rose-600/20 text-rose-400">
+              <Archive className="h-4 w-4" />
+            </div>
+            <div>
+              <h3 className="text-sm font-bold text-ink">
+                Instalador de Archivos (.ZIP / .7z / .RAR)
+              </h3>
+              <p className="text-xs text-muted">
+                Detección inteligente de juegos y desofuscación Shift-JIS en Linux
+              </p>
+            </div>
+          </div>
+          <button
+            onClick={resetAndClose}
+            className="rounded-lg p-1.5 text-muted hover:bg-raised hover:text-ink"
+          >
+            <X className="h-4 w-4" />
+          </button>
+        </div>
+
+        {body}
       </div>
     </ModalFrame>
   );

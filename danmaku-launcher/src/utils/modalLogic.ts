@@ -1,16 +1,17 @@
 // Lógica pura de los modales: solo uno abierto a la vez y reglas de cierre.
 
-export type ModalId = 'zip' | 'bundle' | 'logs' | 'prefs' | 'doctor';
+export type ModalId = 'add' | 'logs' | 'prefs' | 'doctor';
 
 export interface CloseContext {
-  /** Importación del bundle en curso: su modal no se puede cerrar. */
+  /** Importación de un paquete en curso: «Añadir juegos» no se puede cerrar. */
   bundleBusy: boolean;
 }
 
 /** ¿Se puede cerrar el modal abierto ahora mismo? */
 export function canCloseModal(current: ModalId | null, ctx: CloseContext): boolean {
   if (current === null) return false;
-  return !(current === 'bundle' && ctx.bundleBusy);
+  // «Añadir juegos» no se cierra mientras importa un paquete.
+  return !(current === 'add' && ctx.bundleBusy);
 }
 
 /** Formato mm:ss del tiempo de partida. */

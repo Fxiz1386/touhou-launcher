@@ -1,9 +1,9 @@
-import { Gamepad2, Terminal, FolderArchive, Archive, Play, Flame, Settings2, Wrench } from 'lucide-react';
+import { Gamepad2, Terminal, PackagePlus, Play, Flame, Settings2, Wrench } from 'lucide-react';
 
 interface NavbarProps {
   onOpenLogConsole: () => void;
-  onOpenZipInstaller: () => void;
-  onOpenBundleImport: () => void;
+  /** «Añadir juegos»: un archivo suelto o un paquete. */
+  onOpenAddGames: () => void;
   /** Preferencias del launcher (tema, fondo, al jugar, mando…). */
   onOpenPreferences: () => void;
   gamepadConnected: boolean;
@@ -19,8 +19,7 @@ interface NavbarProps {
 
 export default function Navbar({
   onOpenLogConsole,
-  onOpenZipInstaller,
-  onOpenBundleImport,
+  onOpenAddGames,
   onOpenPreferences,
   gamepadConnected,
   systemWarnings,
@@ -84,19 +83,11 @@ export default function Navbar({
         </span>
 
         <button
-          onClick={onOpenZipInstaller}
+          onClick={onOpenAddGames}
           className="flex items-center gap-1.5 text-ink-soft hover:text-ink transition-colors whitespace-nowrap py-1"
         >
-          <FolderArchive className="h-4 w-4" />
-          <span>Instalar ZIP</span>
-        </button>
-
-        <button
-          onClick={onOpenBundleImport}
-          className="flex items-center gap-1.5 text-ink-soft hover:text-ink transition-colors whitespace-nowrap py-1"
-        >
-          <Archive className="h-4 w-4" />
-          <span>Importar juegos</span>
+          <PackagePlus className="h-4 w-4" />
+          <span>Añadir juegos</span>
         </button>
 
         <button

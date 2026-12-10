@@ -58,3 +58,17 @@ export function isPasswordError(message: string | null | undefined): boolean {
 export function fileNameOf(path: string): string {
   return path.split('/').pop() || path;
 }
+
+/** Flujo según el archivo: un juego suelto o un paquete de varios. */
+export function archiveKind(fileName: string): 'archive' | 'bundle' | null {
+  const lower = fileName.toLowerCase();
+  if (lower.endsWith('.tar.zst') || lower.endsWith('.zst')) return 'bundle';
+  if (/\.(zip|7z|rar)$/.test(lower)) return 'archive';
+  return null;
+}
+
+/** Tamaño legible (GB/MB) para los paquetes. */
+export function formatBytes(bytes: number): string {
+  if (bytes >= 1024 ** 3) return `${(bytes / 1024 ** 3).toFixed(1)} GB`;
+  return `${Math.max(1, Math.round(bytes / 1024 ** 2))} MB`;
+}

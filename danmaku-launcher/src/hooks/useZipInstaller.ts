@@ -18,17 +18,19 @@ interface Options {
   onGameInstalled: (gameCode: string) => void;
   onAddLog?: AddLog;
   onUpdateLog?: UpdateLog;
+  /** Archivo ya elegido desde «Añadir juegos». */
+  initialPath?: string;
 }
 
 /** Estado del instalador: archivos de ~/Descargas, selección, contraseña e instalación. */
-export function useZipInstaller({ isOpen, onClose, onGameInstalled, onAddLog, onUpdateLog }: Options) {
-  const [selectedPath, setSelectedPath] = useState('');
-  const [selectedFileName, setSelectedFileName] = useState('');
+export function useZipInstaller({ isOpen, onClose, onGameInstalled, onAddLog, onUpdateLog, initialPath }: Options) {
+  const [selectedPath, setSelectedPath] = useState(initialPath ?? '');
+  const [selectedFileName, setSelectedFileName] = useState(initialPath ? fileNameOf(initialPath) : '');
   const [detectedDownloads, setDetectedDownloads] = useState<BackendDetectedZip[]>([]);
   const [installStep, setInstallStep] = useState<InstallStep>('idle');
   // Suposición por nombre de archivo (solo para el registro); el juego y la
   // carpeta reales llegan en la respuesta del backend (`installed`).
-  const [detectedGame, setDetectedGame] = useState('');
+  const [detectedGame, setDetectedGame] = useState(initialPath ? guessGameFromFilename(fileNameOf(initialPath)) : '');
   const [installed, setInstalled] = useState<{ gameName: string; targetDir: string | null } | null>(null);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [customPassword, setCustomPassword] = useState('');
@@ -39,8 +41,10 @@ export function useZipInstaller({ isOpen, onClose, onGameInstalled, onAddLog, on
     if (!isOpen || !window.danmakuAPI) return;
     window.danmakuAPI
       .scanDownloads()
-      .then((zips) => {
-        if (!zips || zips.length === 0) return;
+      .then((all) => {
+        // Los paquetes (.tar.zst) van por el flujo de importación.
+        const zips = (all ?? []).filter((z) => z.kind !== 'bundle');
+        if (zips.length === 0) return;
         setDetectedDownloads(zips);
         if (!selectedPath) {
           setSelectedPath(zips[0].path);

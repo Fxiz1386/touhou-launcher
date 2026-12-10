@@ -13,8 +13,7 @@ import LibraryToolbar from './components/LibraryToolbar.tsx';
 import GameGridView from './components/GameGridView.tsx';
 import GameListView from './components/GameListView.tsx';
 import GameDetailView from './components/GameDetailView.tsx';
-import ZipInstallerModal from './components/ZipInstallerModal.tsx';
-import BundleImportModal from './components/BundleImportModal.tsx';
+import AddGamesModal from './components/AddGamesModal.tsx';
 import UninstallModal from './components/UninstallModal.tsx';
 import LogConsoleModal from './components/LogConsoleModal.tsx';
 import PreferencesModal from './components/PreferencesModal.tsx';
@@ -84,7 +83,7 @@ export default function App() {
   const handleLaunchGame = async (game: TouhouGame) => {
     if (!game.installed) {
       library.setSelectedGameId(game.id);
-      modals.open('zip');
+      modals.open('add');
       return;
     }
     // Un solo juego a la vez. Sin backend (p. ej. `npm run dev`) no se simula nada.
@@ -215,7 +214,7 @@ export default function App() {
 
   const promptInstall = (game: TouhouGame) => {
     library.setSelectedGameId(game.id);
-    modals.open('zip');
+    modals.open('add');
   };
 
   const { gamepadConnected, gamepadName } = useGamepad({
@@ -263,8 +262,7 @@ export default function App() {
 
       <Navbar
         onOpenLogConsole={() => modals.open('logs')}
-        onOpenZipInstaller={() => modals.open('zip')}
-        onOpenBundleImport={() => modals.open('bundle')}
+        onOpenAddGames={() => modals.open('add')}
         onOpenPreferences={() => modals.open('prefs')}
         gamepadConnected={gamepadConnected}
         systemWarnings={systemWarnings}
@@ -315,16 +313,10 @@ export default function App() {
               <span>Explorar Moriya Shrine</span>
             </button>
             <button
-              onClick={() => modals.open('zip')}
+              onClick={() => modals.open('add')}
               className="flex items-center gap-1.5 rounded-lg border border-line-strong bg-raised hover:bg-raised-2 text-ink-2 px-3 py-2 text-xs font-semibold transition-colors cursor-pointer"
             >
-              <span>Instalar Archivo Local</span>
-            </button>
-            <button
-              onClick={() => modals.open('bundle')}
-              className="flex items-center gap-1.5 rounded-lg border border-line-strong bg-raised hover:bg-raised-2 text-ink-2 px-3 py-2 text-xs font-semibold transition-colors cursor-pointer"
-            >
-              <span>Importar juegos</span>
+              <span>Añadir juegos</span>
             </button>
           </div>
         </div>
@@ -391,7 +383,7 @@ export default function App() {
               isRunning={runningGameId === selectedGame.id}
               runningSince={running?.gameId === selectedGame.id ? running.since : null}
               onUpdateConfig={handleUpdateConfig}
-              onInstallPrompt={() => modals.open('zip')}
+              onInstallPrompt={() => modals.open('add')}
               onOpenDirectory={handleOpenDirectory}
               onUninstallPrompt={(g) => setGameToUninstall(g)}
             />
@@ -400,19 +392,14 @@ export default function App() {
       </main>
 
       {/* Modales */}
-      <ZipInstallerModal
-        isOpen={modals.isOpen('zip')}
+      <AddGamesModal
+        isOpen={modals.isOpen('add')}
         onClose={modals.close}
         onGameInstalled={() => refreshGamesStatus()}
-        onAddLog={addIpcLog}
-        onUpdateLog={updateIpcLog}
-      />
-
-      <BundleImportModal
-        isOpen={modals.isOpen('bundle')}
-        onClose={modals.close}
         onImported={refreshGamesStatus}
         onBusyChange={modals.setBundleBusy}
+        onAddLog={addIpcLog}
+        onUpdateLog={updateIpcLog}
       />
 
       <UninstallModal

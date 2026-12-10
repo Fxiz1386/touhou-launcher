@@ -12,7 +12,23 @@ pub struct DetectedZip {
     pub game_title: String,
 }
 
-pub fn scan_for_zips(games_dir: &Path) -> Vec<DetectedZip> {
+/// Paquete de varias entregas (`.tar.zst` / `.zst`) encontrado en Descargas.
+#[derive(Clone, Debug)]
+pub struct DetectedBundle {
+    pub path: PathBuf,
+    pub filename: String,
+    pub size_bytes: u64,
+}
+
+/// ¿El nombre es de un paquete de juegos? (los respaldos se ignoran).
+pub fn is_bundle_name(name: &str) -> bool {
+    let lower = name.to_ascii_lowercase();
+    !lower.contains("backup") && (lower.ends_with(".tar.zst") || lower.ends_with(".zst"))
+}
+
+/// Carpetas donde se buscan descargas: Descargas, Downloads y la carpeta
+/// que contiene `games/`.
+fn scan_dirs(games_dir: &Path) -> Vec<PathBuf> {
     let mut dirs_to_scan = Vec::new();
 
     // Check Downloads and Descargas in $HOME
@@ -33,6 +49,29 @@ pub fn scan_for_zips(games_dir: &Path) -> Vec<DetectedZip> {
             dirs_to_scan.push(parent.to_path_buf());
         }
     }
+    dirs_to_scan
+}
+
+/// Paquetes `.tar.zst`: solo nombre y tamaño (no se abren: pueden pesar ~13 GB).
+pub fn scan_for_bundles(games_dir: &Path) -> Vec<DetectedBundle> {
+    let mut found = Vec::new();
+    for dir in scan_dirs(games_dir) {
+        let Ok(entries) = fs::read_dir(dir) else { continue };
+        for entry in entries.flatten() {
+            let path = entry.path();
+            let name = path.file_name().and_then(|n| n.to_str()).unwrap_or("").to_string();
+            if path.is_file() && is_bundle_name(&name) {
+                let size_bytes = entry.metadata().map(|m| m.len()).unwrap_or(0);
+                found.push(DetectedBundle { path, filename: name, size_bytes });
+            }
+        }
+    }
+    found.sort_by(|a, b| a.filename.cmp(&b.filename));
+    found
+}
+
+pub fn scan_for_zips(games_dir: &Path) -> Vec<DetectedZip> {
+    let dirs_to_scan = scan_dirs(games_dir);
 
     let valid_extensions = ["zip", "7z", "rar"];
     let mut found = Vec::new();
@@ -63,4 +102,18 @@ pub fn scan_for_zips(games_dir: &Path) -> Vec<DetectedZip> {
     }
 
     found
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn test_nombres_de_paquete() {
+        assert!(is_bundle_name("touhou-bundle.tar.zst"));
+        assert!(is_bundle_name("TOUHOU.ZST"));
+        assert!(!is_bundle_name("touhou-backup.tar.zst"));
+        assert!(!is_bundle_name("th06.zip"));
+        assert!(!is_bundle_name("notas.zst.txt"));
+    }
 }

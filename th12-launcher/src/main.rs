@@ -408,14 +408,26 @@ fn run_cli(args: &[String]) -> Result<(), String> {
         }
         "scan" => {
             let found = scanner::scan_for_zips(&games_dir);
-            let out: Vec<_> = found.into_iter().map(|item| {
+            let mut out: Vec<_> = found.into_iter().map(|item| {
                 serde_json::json!({
+                    "kind": "archive",
                     "path": item.zip_path.to_string_lossy().to_string(),
                     "fileName": item.filename,
                     "gameId": item.game_id,
                     "gameTitle": item.game_title,
                 })
             }).collect();
+            // Paquetes de varias entregas: se importan con `import-bundle`.
+            out.extend(scanner::scan_for_bundles(&games_dir).into_iter().map(|b| {
+                serde_json::json!({
+                    "kind": "bundle",
+                    "path": b.path.to_string_lossy().to_string(),
+                    "fileName": b.filename,
+                    "gameId": null,
+                    "gameTitle": null,
+                    "sizeBytes": b.size_bytes,
+                })
+            }));
             println!("{}", serde_json::to_string(&out).unwrap_or_default());
         }
         "config" => {
