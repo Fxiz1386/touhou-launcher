@@ -27,6 +27,7 @@ contextBridge.exposeInMainWorld('danmakuAPI', {
   getTelemetryRecent: (payload) => ipcRenderer.invoke('get-telemetry-recent', payload),
   getDoctor: () => ipcRenderer.invoke('get-doctor'),
   getSystemInfo: () => ipcRenderer.invoke('get-system-info'),
+  getGameStats: (gameId) => ipcRenderer.invoke('get-game-stats', gameId),
   exportLogs: () => ipcRenderer.invoke('export-logs'),
   showExportInFolder: () => ipcRenderer.invoke('show-export-in-folder'),
   getRepairPlan: () => ipcRenderer.invoke('get-repair-plan'),

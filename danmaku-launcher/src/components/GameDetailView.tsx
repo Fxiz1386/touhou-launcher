@@ -22,6 +22,7 @@ import {
 import GameCoverArt from './GameCoverArt.tsx';
 import ControlsPanel from './ControlsPanel.tsx';
 import RunningTimer from './RunningTimer.tsx';
+import GameStatsSection from './GameStatsSection.tsx';
 
 interface GameDetailViewProps {
   game: TouhouGame;
@@ -242,6 +243,8 @@ export default function GameDetailView({
         </section>
 
         {game.controls && <ControlsPanel controls={game.controls} />}
+
+        {game.installed && <GameStatsSection gameId={game.id} isRunning={isRunning} />}
 
         {/* Ajustes opcionales, plegados por defecto */}
         <details className="group rounded-xl border border-line bg-surface/70">

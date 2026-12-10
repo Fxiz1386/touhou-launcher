@@ -102,7 +102,7 @@ console.log(
 );
 
 // Consultas frecuentes: se registran como depuración para no tapar lo importante.
-const ROUTINE_CLI = new Set(['status', 'telemetry-stats', 'telemetry-recent', 'doctor', 'repair', 'sysinfo']);
+const ROUTINE_CLI = new Set(['status', 'telemetry-stats', 'telemetry-recent', 'doctor', 'repair', 'sysinfo', 'game-stats']);
 
 /** Registra una llamada terminada al backend con su duración y stderr. */
 function logBackendCall(args, startedAt, error, stderr) {
@@ -1411,6 +1411,17 @@ ipcMain.handle('show-export-in-folder', () => {
   if (!lastExportPath || !fs.existsSync(lastExportPath)) return { success: false, error: 'El archivo ya no existe' };
   shell.showItemInFolder(lastExportPath);
   return { success: true };
+});
+
+// Estadísticas de un juego (score.dat verificado + sesiones del launcher).
+ipcMain.handle('get-game-stats', async (_event, gameId) => {
+  if (typeof gameId !== 'string' || !/^th[0-9]{2,3}$/.test(gameId)) return { success: false, error: 'Juego no válido' };
+  try {
+    const { stdout } = await runCli(['game-stats', gameId]);
+    return JSON.parse(stdout);
+  } catch (err) {
+    return { success: false, error: String(err) };
+  }
 });
 
 ipcMain.handle('get-doctor', async () => {

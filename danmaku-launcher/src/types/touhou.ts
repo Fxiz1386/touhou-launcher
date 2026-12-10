@@ -335,6 +335,7 @@ export interface DanmakuAPI {
   getTelemetryRecent: (payload?: { gameId?: string; limit?: number }) => Promise<{ success: boolean; sessions?: TelemetrySessionRecord[]; error?: string }>;
   getDoctor: () => Promise<DoctorReport>;
   getSystemInfo?: () => Promise<SystemInfo>;
+  getGameStats?: (gameId: string) => Promise<GameStatsResponse>;
   exportLogs?: () => Promise<ExportLogsResult>;
   showExportInFolder?: () => Promise<{ success: boolean; error?: string }>;
   getRepairPlan: () => Promise<RepairPlan>;
@@ -430,4 +431,46 @@ export interface ExportLogsResult {
   files?: number;
   logs?: string[];
   bytes?: number;
+}
+
+/** `cli game-stats`: score.dat verificado (TH10–TH12 por ahora) + sesiones del launcher. */
+export type StatsLevel = 'Easy' | 'Normal' | 'Hard' | 'Lunatic' | 'Extra';
+
+export interface StatsRankingEntry {
+  score: number;
+  name: string;
+  /** 1–6 fase, 7 Extra, 8 completado. */
+  stage_progress: number;
+  continues: number;
+  date: number;
+  slow_rate: number;
+}
+
+export interface StatsCharacter {
+  character: string;
+  plays: number;
+  clears: [number, number, number, number, number];
+  play_time_seconds: number;
+}
+
+export interface GameScoreData {
+  game_id: string;
+  characters: string[];
+  rankings: { character: string; level: StatsLevel; entries: StatsRankingEntry[] }[];
+  per_character: StatsCharacter[];
+  total: StatsCharacter;
+  spellcards: { id: number; name: string; level: StatsLevel; attempts: number; captures: number }[];
+  practice: { level: StatsLevel; stage: number; score: number; character: string }[];
+}
+
+export interface GameStatsResponse {
+  success: boolean;
+  error?: string;
+  game_id?: string;
+  supported?: boolean;
+  reason?: string;
+  sessions_total?: number;
+  sessions_weekly?: { weeks_ago: number; seconds: number; sessions: number }[];
+  insights?: { kind: string; text: string }[];
+  data?: GameScoreData;
 }

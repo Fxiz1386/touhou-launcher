@@ -27,16 +27,6 @@ fn group_thousands(n: u64) -> String {
     out
 }
 
-pub fn format_duration(seconds: u64) -> String {
-    let h = seconds / 3600;
-    let m = (seconds % 3600) / 60;
-    match (h, m) {
-        (0, m) => format!("{} min", m),
-        (h, 0) => format!("{} h", h),
-        (h, m) => format!("{} h {} min", h, m),
-    }
-}
-
 pub fn insights(d: &ScoreData) -> Vec<Insight> {
     let mut out = Vec::new();
     let mut push = |kind: &'static str, text: String| out.push(Insight { kind, text });
@@ -89,9 +79,6 @@ pub fn insights(d: &ScoreData) -> Vec<Insight> {
         );
     }
 
-    if d.total.play_time_seconds >= 60 {
-        push("time", format!("Tiempo en partida según el juego: {}.", format_duration(d.total.play_time_seconds)));
-    }
     out
 }
 
@@ -175,7 +162,6 @@ mod tests {
                 "Juegas sobre todo con Sanae A (80 % de tus 10 partidas).",
                 "Juegos completados: Normal ×3, Hard ×1.",
                 "Carta con menos capturas: Difícil (1 de 12 intentos).",
-                "Tiempo en partida según el juego: 1 h 15 min.",
             ]
         );
     }
@@ -213,7 +199,5 @@ mod tests {
     #[test]
     fn test_formatos() {
         assert_eq!(group_thousands(1_234_560), "1.234.560");
-        assert_eq!(format_duration(59 * 60), "59 min");
-        assert_eq!(format_duration(7200), "2 h");
     }
 }

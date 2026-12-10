@@ -1,0 +1,64 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { cardsByDifficulty, formatDuration, rankingFor, rankingLevels, stageLabel, weeklyBars } from './gameStatsView.ts';
+import type { GameScoreData } from '../types/touhou.ts';
+
+const e = (score: number, date = 1) => ({ score, name: 'A', stage_progress: 3, continues: 0, date, slow_rate: 0 });
+
+const DATA: GameScoreData = {
+  game_id: 'th12',
+  characters: [],
+  rankings: [
+    { character: 'Reimu A', level: 'Hard', entries: [e(500)] },
+    { character: 'Sanae A', level: 'Normal', entries: [e(300), e(100)] },
+    { character: 'Reimu A', level: 'Normal', entries: [e(200)] },
+  ],
+  per_character: [],
+  total: { character: 'Total', plays: 0, clears: [0, 0, 0, 0, 0], play_time_seconds: 0 },
+  spellcards: [
+    { id: 1, name: 'A', level: 'Normal', attempts: 4, captures: 4 },
+    { id: 2, name: 'B', level: 'Normal', attempts: 2, captures: 0 },
+    { id: 3, name: 'C', level: 'Hard', attempts: 6, captures: 0 },
+  ],
+  practice: [],
+};
+
+test('ranking por dificultad mezcla personajes y ordena', () => {
+  assert.deepEqual(rankingLevels(DATA), ['Normal', 'Hard']);
+  assert.deepEqual(
+    rankingFor(DATA, 'Normal').map((x) => [x.score, x.character]),
+    [
+      [300, 'Sanae A'],
+      [200, 'Reimu A'],
+      [100, 'Sanae A'],
+    ]
+  );
+});
+
+test('cartas: menor captura primero, a igualdad las más intentadas', () => {
+  assert.deepEqual(cardsByDifficulty(DATA).map((c) => c.id), [3, 2, 1]);
+});
+
+test('semanas de la más antigua a la actual con proporción', () => {
+  const w = weeklyBars({
+    success: true,
+    sessions_weekly: [
+      { weeks_ago: 0, seconds: 600, sessions: 2 },
+      { weeks_ago: 1, seconds: 300, sessions: 1 },
+      { weeks_ago: 2, seconds: 0, sessions: 0 },
+    ],
+  });
+  assert.deepEqual(w.bars.map((b) => [b.label, b.ratio]), [
+    ['Hace 2 sem.', 0],
+    ['Semana pasada', 0.5],
+    ['Esta semana', 1],
+  ]);
+  assert.equal(weeklyBars({ success: true }).bars.length, 0);
+});
+
+test('etiquetas', () => {
+  assert.equal(stageLabel(8), 'Completado');
+  assert.equal(stageLabel(7), 'Extra');
+  assert.equal(stageLabel(2), 'Fase 2');
+  assert.equal(formatDuration(3660), '1 h 1 min');
+});

@@ -19,6 +19,8 @@
   --tk-ink-soft: #d4d4d4;
   --tk-muted: #a3a3a3;
   --tk-subtle: #737373;
+  /* Serie única de gráficas (validado con dataviz: contraste ≥ 3:1 sobre surface). */
+  --tk-chart: #f43f5e;
 }
 
 .theme-light {
@@ -33,6 +35,7 @@
   --tk-ink-soft: #4b5563;
   --tk-muted: #4b5563;
   --tk-subtle: #6b7280;
+  --tk-chart: #e11d48;
 }
 
 @theme inline {
@@ -47,6 +50,7 @@
   --color-ink-soft: var(--tk-ink-soft);
   --color-muted: var(--tk-muted);
   --color-subtle: var(--tk-subtle);
+  --color-chart: var(--tk-chart);
   /* Escala: text-xs (12px) es el mínimo de la interfaz; text-micro solo para
      el texto sobre portadas, donde 12px no cabe. */
   --text-micro: 0.625rem;
