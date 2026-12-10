@@ -53,7 +53,7 @@ export default function Navbar({
             <span className="font-sans text-base font-bold tracking-tight text-ink whitespace-nowrap">
               TOUHOU LAUNCHER
             </span>
-            <span className="text-[10px] font-mono text-muted -mt-1 tracking-wider uppercase">
+            <span className="text-xs font-mono text-muted -mt-1 tracking-wider uppercase">
               東方PROJECT · PARA LINUX · FAN-MADE
             </span>
           </div>
@@ -126,7 +126,7 @@ export default function Navbar({
           className="flex items-center gap-1.5 rounded-lg border border-line bg-surface/60 hover:text-ink-2 px-2.5 py-1.5 text-xs text-muted transition-colors"
         >
           <Wrench className="h-3.5 w-3.5 text-amber-400" />
-          <span className="hidden lg:inline text-[11px] font-medium">Sistema</span>
+          <span className="hidden lg:inline text-xs font-medium">Sistema</span>
         </button>
 
         {/* Theme mode button */}
@@ -141,7 +141,7 @@ export default function Navbar({
           ) : (
             <Moon className="h-3.5 w-3.5 text-rose-400" />
           )}
-          <span className="hidden lg:inline text-[11px] font-medium">
+          <span className="hidden lg:inline text-xs font-medium">
             {effectiveTheme === 'light' ? 'Claro' : 'Oscuro'}
           </span>
         </button>

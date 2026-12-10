@@ -150,7 +150,7 @@ export default function BundleImportModal({
               <h3 className="text-sm font-bold text-ink">
                 Importar bundle de juegos (.tar.zst)
               </h3>
-              <p className="text-[11px] text-muted">
+              <p className="text-xs text-muted">
                 Instala varias entregas de una sola vez desde un bundle oficial
               </p>
             </div>
@@ -200,7 +200,7 @@ export default function BundleImportModal({
                   <span className="block text-xs font-semibold text-ink-2">
                     Reinstalar/actualizar juegos existentes (conserva partidas)
                   </span>
-                  <span className="block text-[11px] text-muted leading-relaxed">
+                  <span className="block text-xs text-muted leading-relaxed">
                     Sin esta opción, los juegos ya instalados se omiten. Con
                     «force» se reemplazan los archivos del juego, pero se
                     conservan las partidas guardadas.
@@ -211,7 +211,7 @@ export default function BundleImportModal({
               {/* Warning */}
               <div className="flex items-start gap-2.5 rounded-xl border border-amber-800/60 bg-amber-950/30 p-3.5">
                 <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-amber-400" />
-                <p className="text-[11px] text-amber-200/90 leading-relaxed">
+                <p className="text-xs text-amber-200/90 leading-relaxed">
                   El bundle puede pesar ~13 GB y tardar varios minutos. No
                   cierres la aplicación durante la importación.
                 </p>
@@ -228,7 +228,7 @@ export default function BundleImportModal({
               <p className="text-xs text-rose-300 font-mono break-all max-w-sm">
                 {selectedFileName || selectedPath}
               </p>
-              <p className="text-[11px] text-muted max-w-sm leading-relaxed">
+              <p className="text-xs text-muted max-w-sm leading-relaxed">
                 Verificando el SHA-256, extrayendo paquetes e instalando en la
                 biblioteca. Esto puede tardar varios minutos.
               </p>
@@ -253,10 +253,10 @@ export default function BundleImportModal({
               </div>
               {importedIds.length > 0 && (
                 <div className="w-full rounded-xl border border-line bg-page p-3 text-left">
-                  <span className="text-[10px] uppercase tracking-wide text-subtle">
+                  <span className="text-xs uppercase tracking-wide text-subtle">
                     Juegos procesados
                   </span>
-                  <p className="mt-1 font-mono text-[11px] text-rose-300 break-all">
+                  <p className="mt-1 font-mono text-xs text-rose-300 break-all">
                     {importedIds.join(', ')}
                   </p>
                 </div>
@@ -278,13 +278,13 @@ export default function BundleImportModal({
 
               {failedPackages.length > 0 && (
                 <div className="w-full rounded-xl border border-rose-900/60 bg-page p-3 text-left space-y-1.5">
-                  <span className="text-[10px] uppercase tracking-wide text-subtle">
+                  <span className="text-xs uppercase tracking-wide text-subtle">
                     Paquetes con problemas
                   </span>
                   {failedPackages.map((item, index) => (
                     <p
                       key={`${item.id || item.filename || 'failed'}-${index}`}
-                      className="text-[11px] text-ink-soft font-mono break-all"
+                      className="text-xs text-ink-soft font-mono break-all"
                     >
                       <strong className="text-rose-300">
                         {item.id || item.filename || 'desconocido'}
@@ -295,7 +295,7 @@ export default function BundleImportModal({
                 </div>
               )}
 
-              <p className="text-[11px] text-muted max-w-sm">
+              <p className="text-xs text-muted max-w-sm">
                 Archivo seleccionado:{' '}
                 <span className="font-mono text-ink-soft break-all">
                   {selectedFileName || selectedPath || 'ninguno'}

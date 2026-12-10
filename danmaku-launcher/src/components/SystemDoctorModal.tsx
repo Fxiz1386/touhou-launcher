@@ -211,7 +211,7 @@ export default function SystemDoctorModal({
               >
                 Diagnóstico y Reparación del Sistema
               </h3>
-              <p className="text-[11px] text-muted">
+              <p className="text-xs text-muted">
                 Comprueba dependencias, Wine y D3DX11 · No instala nada hasta que lo confirmes
               </p>
             </div>
@@ -236,7 +236,7 @@ export default function SystemDoctorModal({
                 <p className="font-bold text-ink">
                   Primera ejecución: revisemos lo necesario para jugar
                 </p>
-                <p className="mt-1 text-[11px] leading-relaxed text-ink-soft">
+                <p className="mt-1 text-xs leading-relaxed text-ink-soft">
                   Este diagnóstico solo comprueba dependencias, Wine y D3DX11; no instala
                   nada automáticamente. Se pedirá permiso de administrador únicamente si
                   pulsás «Instalar todo lo necesario» y luego confirmás «Sí, reparar ahora».
@@ -258,7 +258,7 @@ export default function SystemDoctorModal({
                 <AlertCircle className="h-4 w-4" />
                 <span>No se pudo completar el diagnóstico</span>
               </div>
-              <p className="mt-1 break-all font-mono text-[11px] text-rose-200/90">
+              <p className="mt-1 break-all font-mono text-xs text-rose-200/90">
                 {doctorError}
               </p>
             </div>
@@ -272,7 +272,7 @@ export default function SystemDoctorModal({
                 <AlertCircle className="h-4 w-4" />
                 <span>No se pudo preparar el plan</span>
               </div>
-              <p className="mt-1 break-all font-mono text-[11px]">{planError}</p>
+              <p className="mt-1 break-all font-mono text-xs">{planError}</p>
             </div>
           )}
 
@@ -281,13 +281,13 @@ export default function SystemDoctorModal({
               {/* Distro + package manager */}
               <div className="flex items-center justify-between gap-3 rounded-xl border border-line bg-page/70 p-4">
                 <div className="min-w-0">
-                  <p className="text-[10px] uppercase tracking-wider text-subtle">
+                  <p className="text-xs uppercase tracking-wider text-subtle">
                     Sistema detectado
                   </p>
                   <p className="truncate font-semibold text-ink">
                     {report.distro.name}
                   </p>
-                  <p className="text-[11px] text-muted">
+                  <p className="text-xs text-muted">
                     Gestor de paquetes:{' '}
                     <span className="font-mono text-rose-300">
                       {report.distro.package_manager}
@@ -295,7 +295,7 @@ export default function SystemDoctorModal({
                   </p>
                 </div>
                 <span
-                  className={`shrink-0 rounded-md border px-2 py-1 text-[10px] font-semibold ${
+                  className={`shrink-0 rounded-md border px-2 py-1 text-xs font-semibold ${
                     report.all_required_ok
                       ? 'border-emerald-500/40 bg-emerald-950/40 text-emerald-300'
                       : 'border-rose-500/40 bg-rose-950/40 text-rose-300'
@@ -313,7 +313,7 @@ export default function SystemDoctorModal({
                     className="flex items-start gap-3 rounded-xl border border-line bg-page/60 p-3.5"
                   >
                     <span
-                      className={`mt-0.5 shrink-0 rounded-md border px-2 py-0.5 text-[10px] font-bold ${
+                      className={`mt-0.5 shrink-0 rounded-md border px-2 py-0.5 text-xs font-bold ${
                         check.status === 'ok'
                           ? 'border-emerald-500/40 bg-emerald-950/40 text-emerald-300'
                           : 'border-rose-500/40 bg-rose-950/40 text-rose-300'
@@ -327,16 +327,16 @@ export default function SystemDoctorModal({
                           {check.label}
                         </span>
                         {!check.required && (
-                          <span className="rounded border border-line-strong bg-raised/60 px-1.5 py-0.5 text-[10px] text-muted">
+                          <span className="rounded border border-line-strong bg-raised/60 px-1.5 py-0.5 text-xs text-muted">
                             Opcional
                           </span>
                         )}
                       </div>
-                      <p className="mt-0.5 break-all font-mono text-[11px] text-muted">
+                      <p className="mt-0.5 break-all font-mono text-xs text-muted">
                         {check.detail}
                       </p>
                       {check.status !== 'ok' && check.fix && (
-                        <p className="mt-1 text-[11px] text-amber-300/90">
+                        <p className="mt-1 text-xs text-amber-300/90">
                           Sugerencia: <code className="font-mono">{check.fix}</code>
                         </p>
                       )}
@@ -363,7 +363,7 @@ export default function SystemDoctorModal({
                     <span>D3DX11 (th175)</span>
                   </div>
                   <span
-                    className={`rounded-md border px-2 py-0.5 text-[10px] font-bold ${
+                    className={`rounded-md border px-2 py-0.5 text-xs font-bold ${
                       report.th175_ready
                         ? 'border-emerald-500/40 bg-emerald-950/40 text-emerald-300'
                         : 'border-amber-500/40 bg-amber-950/40 text-amber-300'
@@ -372,15 +372,15 @@ export default function SystemDoctorModal({
                     {report.th175_ready ? 'th175 listo' : 'th175 necesita D3DX11'}
                   </span>
                 </div>
-                <p className="text-[11px] leading-relaxed text-ink-soft">
+                <p className="text-xs leading-relaxed text-ink-soft">
                   {report.th175_ready
                     ? 'La DLL d3dx11_43 está presente en el prefijo Wine; th175 puede iniciarse.'
                     : 'Falta d3dx11_43.dll en el prefijo Wine. th175 no arrancará hasta instalarla.'}
                 </p>
-                <p className="break-all font-mono text-[11px] text-muted">
+                <p className="break-all font-mono text-xs text-muted">
                   Prefijo: {report.d3dx11.prefix}
                 </p>
-                <p className="break-all font-mono text-[11px] text-muted">
+                <p className="break-all font-mono text-xs text-muted">
                   DLL: {report.d3dx11.path || 'no encontrada'}
                 </p>
               </div>
@@ -404,7 +404,7 @@ export default function SystemDoctorModal({
                       <span>DXVK (rendimiento gráfico)</span>
                     </div>
                     <span
-                      className={`rounded-md border px-2 py-0.5 text-[10px] font-bold ${
+                      className={`rounded-md border px-2 py-0.5 text-xs font-bold ${
                         report.dxvk.status === 'ok'
                           ? 'border-emerald-500/40 bg-emerald-950/40 text-emerald-300'
                           : 'border-amber-500/40 bg-amber-950/40 text-amber-300'
@@ -413,7 +413,7 @@ export default function SystemDoctorModal({
                       {report.dxvk.status === 'ok' ? 'Activo' : 'No instalado'}
                     </span>
                   </div>
-                  <p className="text-[11px] leading-relaxed text-ink-soft">{report.dxvk.detail}</p>
+                  <p className="text-xs leading-relaxed text-ink-soft">{report.dxvk.detail}</p>
                 </div>
               )}
 
@@ -440,7 +440,7 @@ export default function SystemDoctorModal({
                   )}
                 </div>
 
-                <p className="text-[11px] leading-relaxed text-muted">
+                <p className="text-xs leading-relaxed text-muted">
                   «Preparar reparación» solo consulta <code className="font-mono text-rose-300">cli repair</code> y
                   muestra las acciones previstas. No modifica el sistema.
                 </p>
@@ -450,7 +450,7 @@ export default function SystemDoctorModal({
                     <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-emerald-400" />
                     <div>
                       <p className="font-semibold">Todo listo para jugar</p>
-                      <p className="text-[11px] text-emerald-200/80">
+                      <p className="text-xs text-emerald-200/80">
                         No hay acciones de reparación pendientes.
                       </p>
                     </div>
@@ -469,7 +469,7 @@ export default function SystemDoctorModal({
                             {action.label}
                           </span>
                           <span
-                            className={`rounded border px-1.5 py-0.5 text-[10px] font-semibold ${
+                            className={`rounded border px-1.5 py-0.5 text-xs font-semibold ${
                               action.available
                                 ? 'border-sky-500/40 bg-sky-950/40 text-sky-300'
                                 : 'border-line-strong bg-raised/60 text-muted'
@@ -478,7 +478,7 @@ export default function SystemDoctorModal({
                             {action.available ? 'Disponible' : 'No disponible automáticamente'}
                           </span>
                         </div>
-                        <div className="flex flex-wrap items-center gap-2 text-[10px]">
+                        <div className="flex flex-wrap items-center gap-2 text-xs">
                           {action.requires_root && (
                             <span className="flex items-center gap-1 rounded border border-amber-500/30 bg-amber-950/30 px-1.5 py-0.5 text-amber-300">
                               <KeyRound className="h-3 w-3" />
@@ -493,7 +493,7 @@ export default function SystemDoctorModal({
                           )}
                         </div>
                         {action.packages && action.packages.length > 0 && (
-                          <p className="text-[11px] text-muted">
+                          <p className="text-xs text-muted">
                             Paquetes:{' '}
                             <span className="font-mono text-ink-soft">
                               {action.packages.join(', ')}
@@ -501,12 +501,12 @@ export default function SystemDoctorModal({
                           </p>
                         )}
                         {action.command.length > 0 && (
-                          <p className="break-all font-mono text-[10px] text-subtle">
+                          <p className="break-all font-mono text-xs text-subtle">
                             {action.command.join(' ')}
                           </p>
                         )}
                         {action.note && (
-                          <p className="rounded-lg border border-amber-500/20 bg-amber-950/20 px-2 py-1 text-[11px] leading-relaxed text-amber-200/90">
+                          <p className="rounded-lg border border-amber-500/20 bg-amber-950/20 px-2 py-1 text-xs leading-relaxed text-amber-200/90">
                             {action.note}
                           </p>
                         )}
@@ -521,7 +521,7 @@ export default function SystemDoctorModal({
                       <KeyRound className="h-4 w-4 text-amber-400" />
                       <span>Se pedirá la contraseña de administrador</span>
                     </div>
-                    <p className="text-[11px] leading-relaxed text-amber-100/90">
+                    <p className="text-xs leading-relaxed text-amber-100/90">
                       Se ejecutarán las {availableActions.length} acción(es) disponibles. Algunas
                       pueden descargar paquetes o la DLL D3DX11 desde internet.
                     </p>
@@ -567,7 +567,7 @@ export default function SystemDoctorModal({
                           />
                         </div>
                       )}
-                      <p className="mt-1.5 text-[11px] text-sky-200/80">
+                      <p className="mt-1.5 text-xs text-sky-200/80">
                         Esto puede tardar varios minutos si el gestor de paquetes descarga
                         actualizaciones. La aplicación sigue respondiendo.
                       </p>
@@ -581,7 +581,7 @@ export default function SystemDoctorModal({
                       <AlertCircle className="h-4 w-4" />
                       <span>La reparación falló</span>
                     </div>
-                    <p className="mt-1 whitespace-pre-wrap break-all font-mono text-[11px]">
+                    <p className="mt-1 whitespace-pre-wrap break-all font-mono text-xs">
                       {repairError}
                     </p>
                   </div>
@@ -628,7 +628,7 @@ export default function SystemDoctorModal({
                             {repairResult.plan?.actions.find((a) => a.id === result.id)?.label ?? result.id}
                           </span>
                           <span
-                            className={`rounded border px-1.5 py-0.5 text-[10px] font-bold ${resultStatusClass[result.status]}`}
+                            className={`rounded border px-1.5 py-0.5 text-xs font-bold ${resultStatusClass[result.status]}`}
                           >
                             {resultStatusLabel[result.status]}
                           </span>
@@ -637,10 +637,10 @@ export default function SystemDoctorModal({
                           <p className="text-xs text-amber-200">{result.hint}</p>
                         )}
                         {result.status === 'skipped' && (result.error || result.output) && (
-                          <p className="text-[11px] text-muted">{result.error || result.output}</p>
+                          <p className="text-xs text-muted">{result.error || result.output}</p>
                         )}
                         {result.status !== 'skipped' && (result.error || result.output) && (
-                          <details className="text-[10px] text-subtle">
+                          <details className="text-xs text-subtle">
                             <summary className="cursor-pointer select-none hover:text-ink-soft">
                               Detalle técnico
                             </summary>
@@ -691,7 +691,7 @@ export default function SystemDoctorModal({
               </button>
             )}
             {repairPlan && hasActions && availableActions.length === 0 && (
-              <span className="text-[11px] text-amber-300">
+              <span className="text-xs text-amber-300">
                 No hay acciones ejecutables automáticamente. Revisa las notas.
               </span>
             )}

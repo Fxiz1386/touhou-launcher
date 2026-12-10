@@ -135,12 +135,22 @@ try {
     await key('keyUp', 'KeyW', 'w', 87);
     await key('keyUp', 'KeyJ', 'j', 74);
 
+    // Vista de lista (portadas compactas) y vuelta a la cuadrícula.
+    if (await openBy('Vista de lista')) {
+      await sleep(400);
+      await shot(`${theme}-lista`);
+      await openBy('Vista de cuadrícula');
+      await sleep(300);
+    } else fail('no se encontró «Vista de lista»');
+
     for (const [label, name] of MODALS) {
       if (!(await openBy(label))) {
         fail(`no se encontró el botón «${label}»`);
         continue;
       }
       await sleep(400);
+      // Diagnóstico y consola cargan datos del backend: se espera a que terminen.
+      for (let i = 0; i < 40 && (await ev(`/Consultando|Cargando/.test(document.body.innerText)`)); i++) await sleep(250);
       await shot(`${theme}-${name}`);
       // Esc debe cerrar cualquier modal.
       await key('keyDown', 'Escape', 'Escape', 27);

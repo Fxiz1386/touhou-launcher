@@ -28,7 +28,7 @@ export default function GamepadHelpModal({
               <h3 className="text-sm font-bold text-ink">
                 Navegación con Mando & Teclado
               </h3>
-              <p className="text-[11px] text-muted">
+              <p className="text-xs text-muted">
                 Atajos disponibles en la biblioteca
               </p>
             </div>
@@ -57,7 +57,7 @@ export default function GamepadHelpModal({
                 <p className="font-semibold text-ink-2">
                   {gamepadConnected ? 'Mando Detectado' : 'Sin Mando Detectado'}
                 </p>
-                <p className="text-[11px] text-muted font-mono">
+                <p className="text-xs text-muted font-mono">
                   {gamepadName || 'Conecta un mando USB o Bluetooth (Xbox / DualSense / Steam Deck)'}
                 </p>
               </div>
@@ -93,7 +93,7 @@ export default function GamepadHelpModal({
               <Keyboard className="h-3.5 w-3.5 text-sky-400" />
               Controles dentro del juego
             </h4>
-            <p className="text-muted text-[11px]">
+            <p className="text-muted text-xs">
               Cada juego tiene sus propias teclas: consúltalas en la sección «Controles» de su panel.
             </p>
           </div>

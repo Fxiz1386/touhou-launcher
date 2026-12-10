@@ -113,7 +113,7 @@ export default function GameGridView({
 
             {/* Bottom info summary */}
             <div className="mt-2.5 flex flex-col px-1">
-              <div className="flex items-center justify-between text-[11px]">
+              <div className="flex items-center justify-between text-xs">
                 <span className="font-mono font-semibold text-rose-400">{game.code}</span>
                 {game.installed ? (
                   <span className="flex items-center gap-1 text-muted">
@@ -121,14 +121,14 @@ export default function GameGridView({
                     <span>{formatPlaytime(game.playTimeMinutes)}</span>
                   </span>
                 ) : (
-                  <span className="text-subtle text-[10px]">No instalado</span>
+                  <span className="text-subtle text-xs">No instalado</span>
                 )}
               </div>
               <p className="mt-0.5 text-xs font-medium text-ink-2 line-clamp-1">
                 {game.titleEnglish}
               </p>
               {game.highScore > 0 && (
-                <div className="mt-1 flex items-center gap-1 text-[10px] text-amber-400/90 font-mono">
+                <div className="mt-1 flex items-center gap-1 text-xs text-amber-400/90 font-mono">
                   <Trophy className="h-2.5 w-2.5" />
                   <span>{formatScore(game.highScore)}</span>
                 </div>

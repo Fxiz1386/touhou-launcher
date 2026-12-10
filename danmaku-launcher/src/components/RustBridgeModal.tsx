@@ -74,7 +74,7 @@ function DetailBlock({ entry }: { entry: ConsoleEntry }) {
   return (
     <div className="ml-6 mt-1.5 mb-1 space-y-2">
       {entry.detail !== undefined && (
-        <pre className="max-h-64 overflow-auto whitespace-pre-wrap break-all rounded bg-black/60 p-2 text-[11px] text-ink-soft">
+        <pre className="max-h-64 overflow-auto whitespace-pre-wrap break-all rounded bg-black/60 p-2 text-xs text-ink-soft">
           {typeof entry.detail === 'string' ? entry.detail : JSON.stringify(entry.detail, null, 2)}
         </pre>
       )}
@@ -83,12 +83,12 @@ function DetailBlock({ entry }: { entry: ConsoleEntry }) {
           <button
             onClick={openGameLog}
             disabled={opening}
-            className="flex items-center gap-1.5 rounded border border-line-strong bg-raised px-2 py-1 text-[11px] text-ink-2 hover:bg-raised-2 disabled:opacity-50"
+            className="flex items-center gap-1.5 rounded border border-line-strong bg-raised px-2 py-1 text-xs text-ink-2 hover:bg-raised-2 disabled:opacity-50"
           >
             <FileText className="h-3 w-3" />
             Abrir registro del juego
           </button>
-          {openError && <span className="text-[11px] text-rose-400">{openError}</span>}
+          {openError && <span className="text-xs text-rose-400">{openError}</span>}
         </div>
       )}
     </div>
@@ -110,10 +110,10 @@ function LogRow({ entry, expanded, onToggle }: { entry: ConsoleEntry; expanded: 
           className={`mt-0.5 h-3 w-3 shrink-0 transition-transform ${expanded ? 'rotate-90' : ''} ${expandable ? 'text-subtle' : 'opacity-0'}`}
         />
         <span className="shrink-0 tabular-nums text-subtle">{formatClock(entry.time)}</span>
-        <span className={`shrink-0 w-12 rounded border px-1 text-center text-[10px] font-bold ${LEVEL_STYLE[entry.level]}`}>
+        <span className={`shrink-0 w-12 rounded border px-1 text-center text-xs font-bold ${LEVEL_STYLE[entry.level]}`}>
           {LEVEL_LABELS[entry.level]}
         </span>
-        <span className="shrink-0 w-16 text-[10px] uppercase tracking-wide text-subtle">{SOURCE_LABELS[entry.source]}</span>
+        <span className="shrink-0 w-16 text-xs uppercase tracking-wide text-subtle">{SOURCE_LABELS[entry.source]}</span>
         <span className="min-w-0 flex-1 break-words">
           {entry.title}
           {running && (
@@ -188,12 +188,12 @@ export default function RustBridgeModal({
             </div>
             <div>
               <h3 className="text-sm font-bold text-ink">Consola de registros</h3>
-              <p className="text-[11px] text-muted">
+              <p className="text-xs text-muted">
                 Acciones de los juegos, eventos del launcher, llamadas al backend y mensajes de la interfaz
               </p>
             </div>
           </div>
-          <div className="flex items-center gap-2 text-[11px]">
+          <div className="flex items-center gap-2 text-xs">
             {counts.error > 0 && (
               <button
                 onClick={() => setMinLevel('error')}
@@ -232,7 +232,7 @@ export default function RustBridgeModal({
                   key={s}
                   onClick={() => toggleSource(s)}
                   aria-pressed={on}
-                  className={`rounded-md px-2.5 py-1 text-[11px] font-medium transition-colors ${
+                  className={`rounded-md px-2.5 py-1 text-xs font-medium transition-colors ${
                     on ? 'bg-rose-600 text-on-accent shadow' : 'bg-raised/80 text-muted hover:bg-raised-2'
                   }`}
                 >
@@ -246,7 +246,7 @@ export default function RustBridgeModal({
             value={minLevel}
             onChange={(e) => setMinLevel(e.target.value as ConsoleLevel)}
             aria-label="Nivel mínimo"
-            className="rounded-md border border-line-strong bg-raised px-2 py-1 text-[11px] text-ink-2"
+            className="rounded-md border border-line-strong bg-raised px-2 py-1 text-xs text-ink-2"
           >
             {LEVEL_OPTIONS.map((o) => (
               <option key={o.value} value={o.value}>
@@ -261,7 +261,7 @@ export default function RustBridgeModal({
               value={query}
               onChange={(e) => setQuery(e.target.value)}
               placeholder="Buscar (p. ej. th15, dxvk, error)"
-              className="w-full bg-transparent text-[11px] text-ink-2 outline-none placeholder:text-subtle"
+              className="w-full bg-transparent text-xs text-ink-2 outline-none placeholder:text-subtle"
             />
           </label>
         </div>
@@ -296,7 +296,7 @@ export default function RustBridgeModal({
 
         {/* Pie */}
         <div className="flex flex-wrap items-center justify-between gap-2 border-t border-line bg-page/90 px-6 py-3">
-          <span className="font-mono text-[11px] text-muted">
+          <span className="font-mono text-xs text-muted">
             {visible.length} de {all.length} {all.length === 1 ? 'registro' : 'registros'}
             {fileError && <span className="ml-3 text-rose-400">{fileError}</span>}
           </span>
@@ -304,7 +304,7 @@ export default function RustBridgeModal({
             {onClearLogs && (
               <button
                 onClick={onClearLogs}
-                className="flex items-center gap-1.5 rounded-lg border border-line-strong bg-raised px-3 py-1.5 text-[11px] text-ink-soft transition-colors hover:bg-raised-2"
+                className="flex items-center gap-1.5 rounded-lg border border-line-strong bg-raised px-3 py-1.5 text-xs text-ink-soft transition-colors hover:bg-raised-2"
                 title="Vacía la consola (launcher.log se conserva)"
               >
                 <Trash2 className="h-3 w-3 text-muted" />
@@ -314,7 +314,7 @@ export default function RustBridgeModal({
             {launcherLogPath && (
               <button
                 onClick={openLauncherFile}
-                className="flex items-center gap-1.5 rounded-lg border border-line-strong bg-raised px-3 py-1.5 text-[11px] text-ink-soft transition-colors hover:bg-raised-2"
+                className="flex items-center gap-1.5 rounded-lg border border-line-strong bg-raised px-3 py-1.5 text-xs text-ink-soft transition-colors hover:bg-raised-2"
                 title="Abre logs/launcher.log con el historial completo"
               >
                 <FileText className="h-3 w-3 text-muted" />
@@ -324,7 +324,7 @@ export default function RustBridgeModal({
             <button
               onClick={handleCopy}
               disabled={visible.length === 0}
-              className="flex items-center gap-1.5 rounded-lg bg-rose-600 px-3 py-1.5 text-[11px] font-semibold text-on-accent shadow transition-colors hover:bg-rose-500 disabled:opacity-50"
+              className="flex items-center gap-1.5 rounded-lg bg-rose-600 px-3 py-1.5 text-xs font-semibold text-on-accent shadow transition-colors hover:bg-rose-500 disabled:opacity-50"
               title="Copia los registros visibles (tu carpeta personal aparece como ~)"
             >
               {copied ? <Check className="h-3 w-3 text-emerald-300" /> : <Copy className="h-3 w-3" />}

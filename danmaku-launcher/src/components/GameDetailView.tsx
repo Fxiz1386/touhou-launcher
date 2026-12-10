@@ -186,7 +186,7 @@ export default function GameDetailView({
                   <span className="text-xs font-bold text-emerald-300 tracking-wider">
                     JUEGO EN EJECUCIÓN
                   </span>
-                  <span className="text-[11px] font-mono text-emerald-400">
+                  <span className="text-xs font-mono text-emerald-400">
                     Tiempo: {formatTimer(runningSeconds)}
                   </span>
                 </div>
@@ -254,14 +254,14 @@ export default function GameDetailView({
               <Settings2 className="h-4 w-4 text-rose-400" />
               Ajustes
             </span>
-            <span className="text-[11px] font-normal text-muted">
+            <span className="text-xs font-normal text-muted">
               Opcional · se guardan en el perfil del juego
             </span>
           </summary>
 
           <div className="space-y-5 border-t border-line px-5 pb-5 pt-4">
             {supported.note && (
-              <p className="flex items-start gap-2 rounded-lg border border-amber-500/30 bg-amber-950/30 px-3 py-2 text-[11px] text-amber-200">
+              <p className="flex items-start gap-2 rounded-lg border border-amber-500/30 bg-amber-950/30 px-3 py-2 text-xs text-amber-200">
                 <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0 text-amber-400" />
                 <span>{supported.note}</span>
               </p>

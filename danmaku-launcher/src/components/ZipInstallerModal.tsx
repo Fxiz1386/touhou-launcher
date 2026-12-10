@@ -242,7 +242,7 @@ export default function ZipInstallerModal({
               <h3 className="text-sm font-bold text-ink">
                 Instalador de Archivos (.ZIP / .7z / .RAR)
               </h3>
-              <p className="text-[11px] text-muted">
+              <p className="text-xs text-muted">
                 Detección inteligente de juegos y desofuscación Shift-JIS en Linux
               </p>
             </div>
@@ -267,7 +267,7 @@ export default function ZipInstallerModal({
                 
                 {detectedDownloads.length > 0 && (
                   <div className="mb-2">
-                    <span className="text-[11px] text-muted mb-1 block">Encontrado en ~/Descargas:</span>
+                    <span className="text-xs text-muted mb-1 block">Encontrado en ~/Descargas:</span>
                     <div className="space-y-1">
                       {detectedDownloads.map((d) => (
                         <button
@@ -284,7 +284,7 @@ export default function ZipInstallerModal({
                           }`}
                         >
                           <span className="font-mono truncate">{d.fileName}</span>
-                          <span className="text-[10px] bg-raised text-muted px-1.5 py-0.5 rounded ml-2 shrink-0">
+                          <span className="text-xs bg-raised text-muted px-1.5 py-0.5 rounded ml-2 shrink-0">
                             {d.gameId || 'Detectado'}
                           </span>
                         </button>
@@ -318,7 +318,7 @@ export default function ZipInstallerModal({
                     <KeyRound className="h-4 w-4 text-amber-400" />
                     <span>Contraseña de Descompresión</span>
                   </div>
-                  <span className="text-[10px] text-amber-400/90 font-mono bg-amber-950/50 px-2 py-0.5 rounded border border-amber-800/60">
+                  <span className="text-xs text-amber-400/90 font-mono bg-amber-950/50 px-2 py-0.5 rounded border border-amber-800/60">
                     {showPasswordInput ? 'Ocultar' : 'moriyashrine.org (Auto)'}
                   </span>
                 </button>
@@ -335,12 +335,12 @@ export default function ZipInstallerModal({
                       <button
                         type="button"
                         onClick={() => setCustomPassword('moriyashrine.org')}
-                        className="rounded-lg border border-line-strong bg-raised hover:bg-raised-2 text-ink-2 px-2.5 py-1.5 text-[11px] font-semibold transition-colors shrink-0 font-mono"
+                        className="rounded-lg border border-line-strong bg-raised hover:bg-raised-2 text-ink-2 px-2.5 py-1.5 text-xs font-semibold transition-colors shrink-0 font-mono"
                       >
                         Moriya
                       </button>
                     </div>
-                    <p className="text-[10px] text-muted leading-relaxed">
+                    <p className="text-xs text-muted leading-relaxed">
                       El instalador prueba automáticamente las contraseñas conocidas de Moriya Shrine (<code className="text-amber-300">moriyashrine.org</code>). Puedes especificar una personalizada si el archivo lo requiere.
                     </p>
                   </div>
@@ -354,11 +354,11 @@ export default function ZipInstallerModal({
                     <ShieldCheck className="h-4 w-4 text-emerald-400" />
                     <span>Corrección de Codificación Shift-JIS (Anti-Mojibake)</span>
                   </div>
-                  <span className="text-[10px] bg-emerald-950 border border-emerald-800/80 text-emerald-400 px-2 py-0.5 rounded font-medium">
+                  <span className="text-xs bg-emerald-950 border border-emerald-800/80 text-emerald-400 px-2 py-0.5 rounded font-medium">
                     Automático
                   </span>
                 </div>
-                <p className="text-[11px] text-muted leading-relaxed">
+                <p className="text-xs text-muted leading-relaxed">
                   Evita que los nombres japoneses de pistas de audio y ejecutables se extraigan con caracteres rotos/corruptos (<code className="text-rose-300">mojibake</code>) en Linux.
                 </p>
               </div>
@@ -395,7 +395,7 @@ export default function ZipInstallerModal({
                 Se instaló <strong className="text-rose-300">{installed?.gameName ?? detectedGame}</strong>: archivo extraído, carpetas ordenadas, instaladores sobrantes eliminados, partidas de <code className="font-mono">backups/</code> restauradas y compatibilidad aplicada.
               </p>
               {installed?.targetDir && (
-                <p className="text-[11px] font-mono text-muted break-all">{installed.targetDir}</p>
+                <p className="text-xs font-mono text-muted break-all">{installed.targetDir}</p>
               )}
             </div>
           )}
@@ -422,7 +422,7 @@ export default function ZipInstallerModal({
                     <button
                       type="button"
                       onClick={() => setCustomPassword('moriyashrine.org')}
-                      className="text-[10px] text-rose-400 hover:text-rose-300 underline font-mono"
+                      className="text-xs text-rose-400 hover:text-rose-300 underline font-mono"
                     >
                       moriyashrine.org
                     </button>

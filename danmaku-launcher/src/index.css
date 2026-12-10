@@ -47,6 +47,10 @@
   --color-ink-soft: var(--tk-ink-soft);
   --color-muted: var(--tk-muted);
   --color-subtle: var(--tk-subtle);
+  /* Escala: text-xs (12px) es el mínimo de la interfaz; text-micro solo para
+     el texto sobre portadas, donde 12px no cabe. */
+  --text-micro: 0.625rem;
+  --text-micro--line-height: 0.875rem;
   /* Texto sobre color (botones rosas, banner con degradado): blanco en ambos temas. */
   --color-on-accent: #ffffff;
 }

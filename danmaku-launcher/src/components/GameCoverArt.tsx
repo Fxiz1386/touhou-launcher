@@ -47,11 +47,9 @@ export default function GameCoverArt({
           />
         ) : (
           <div className={`absolute inset-0 bg-gradient-to-b ${game.bannerGradient} flex items-center justify-center`}>
-            <span className="text-[10px] font-bold text-on-accent">{game.code}</span>
+            <span className="text-micro font-bold text-on-accent">{game.code}</span>
           </div>
         )}
-        <div className="absolute inset-0 bg-gradient-to-t from-black/80 via-transparent to-black/30 pointer-events-none" />
-        <span className="relative z-10 text-[9px] font-mono font-bold text-on-accent drop-shadow p-0.5">{game.code}</span>
       </div>
     );
   }
@@ -78,7 +76,7 @@ export default function GameCoverArt({
         <div className={`absolute inset-0 bg-gradient-to-b ${game.bannerGradient} flex flex-col items-center justify-center p-3 text-center`}>
           {renderFallbackMotif()}
           <span className="mt-2 text-xs font-serif font-bold text-on-accent drop-shadow">{game.titleKanji}</span>
-          <span className="text-[9px] font-mono text-on-accent/80">{game.titleRomaji}</span>
+          <span className="text-micro font-mono text-on-accent/80">{game.titleRomaji}</span>
         </div>
       )}
 
@@ -90,16 +88,16 @@ export default function GameCoverArt({
       <div className={`relative z-10 flex items-start justify-between ${isCompact ? '' : 'pr-10'} ${isCompact ? 'p-1.5' : 'p-3'}`}>
         {/* flex-wrap: si la portada es estrecha la insignia baja de línea en vez de chocar con el corazón. */}
         <div className="flex min-w-0 flex-wrap items-center gap-1.5">
-          <span className="shrink-0 rounded-md bg-black/75 px-1.5 py-0.5 font-mono text-[9px] font-bold tracking-wider text-on-accent backdrop-blur-md border border-white/15 shadow">
+          <span className="shrink-0 rounded-md bg-black/75 px-1.5 py-0.5 font-mono text-micro font-bold tracking-wider text-on-accent backdrop-blur-md border border-white/15 shadow">
             {game.code}
           </span>
           {showBadges && !isCompact && (
             game.installed ? (
-              <span className="shrink-0 rounded-md bg-emerald-950/90 px-1.5 py-0.5 text-[10px] font-semibold text-emerald-300 border border-emerald-500/40 backdrop-blur-sm shadow">
+              <span className="shrink-0 rounded-md bg-emerald-950/90 px-1.5 py-0.5 text-xs font-semibold text-emerald-300 border border-emerald-500/40 backdrop-blur-sm shadow">
                 Instalado
               </span>
             ) : (
-              <span className="shrink-0 rounded-md bg-amber-950/90 px-1.5 py-0.5 text-[10px] font-semibold text-amber-300 border border-amber-500/40 backdrop-blur-sm shadow">
+              <span className="shrink-0 rounded-md bg-amber-950/90 px-1.5 py-0.5 text-xs font-semibold text-amber-300 border border-amber-500/40 backdrop-blur-sm shadow">
                 No instalado
               </span>
             )
@@ -115,10 +113,10 @@ export default function GameCoverArt({
             {game.titleKanji}
           </h4>
         )}
-        <p className={`font-semibold text-on-accent drop-shadow line-clamp-1 ${isCompact ? 'text-[9px]' : 'text-[11px] mt-0.5'}`}>
+        <p className={`font-semibold text-on-accent drop-shadow line-clamp-1 ${isCompact ? 'text-micro' : 'text-xs mt-0.5'}`}>
           {game.titleEnglish}
         </p>
-        <div className={`flex items-center justify-between text-on-accent/70 font-mono ${isCompact ? 'text-[8px] mt-0.5' : 'text-[10px] mt-1'}`}>
+        <div className={`flex items-center justify-between text-on-accent/70 font-mono ${isCompact ? 'text-micro mt-0.5' : 'text-xs mt-1'}`}>
           <span>{game.releaseYear}</span>
           <span className="text-on-accent/80">ZUN</span>
         </div>

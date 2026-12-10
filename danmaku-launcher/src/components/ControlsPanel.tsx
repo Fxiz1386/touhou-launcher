@@ -48,7 +48,7 @@ function KeyCap({ label, active }: { label: string; active: boolean }) {
   const wide = label.length > 1 && !['↑', '↓', '←', '→'].includes(label);
   return (
     <kbd
-      className={`inline-flex h-7 items-center justify-center rounded-md border font-mono text-[11px] font-semibold transition-all duration-75 ${
+      className={`inline-flex h-7 items-center justify-center rounded-md border font-mono text-xs font-semibold transition-all duration-75 ${
         wide ? 'min-w-[3rem] px-2' : 'w-7'
       } ${
         active
@@ -104,12 +104,12 @@ function KeysView({ text, pressed }: { text: string; pressed: ReadonlySet<string
       <span className="flex flex-wrap items-center gap-2">
         {parsed.groups.map((g, i) => (
           <span key={i} className="flex items-center gap-2">
-            {i > 0 && <span className="text-[11px] text-subtle">o</span>}
+            {i > 0 && <span className="text-xs text-subtle">o</span>}
             <KeyGroupView group={g} pressed={pressed} />
           </span>
         ))}
       </span>
-      {parsed.hint && <span className="text-[11px] text-subtle">{parsed.hint}</span>}
+      {parsed.hint && <span className="text-xs text-subtle">{parsed.hint}</span>}
     </span>
   );
 }
@@ -124,7 +124,7 @@ export default function ControlsPanel({ controls }: { controls: GameControlsInfo
     <section className="rounded-xl border border-line bg-surface/70 p-5">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <h3 className="text-xs font-mono font-semibold uppercase text-rose-400 tracking-wider">Controles</h3>
-        <span className="flex items-center gap-1.5 text-[11px] text-subtle">
+        <span className="flex items-center gap-1.5 text-xs text-subtle">
           <Keyboard className="h-3.5 w-3.5" />
           Pulsa una tecla para probarla
         </span>
@@ -151,7 +151,7 @@ export default function ControlsPanel({ controls }: { controls: GameControlsInfo
       </dl>
 
       {notes.map((n, i) => (
-        <p key={i} className="mt-3 flex gap-2 text-[11px] leading-relaxed text-muted">
+        <p key={i} className="mt-3 flex gap-2 text-xs leading-relaxed text-muted">
           <Info className="mt-0.5 h-3.5 w-3.5 shrink-0 text-rose-400" />
           {n.keys}
         </p>

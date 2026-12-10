@@ -72,7 +72,7 @@ export default function LaunchErrorBanner({ failure, onDismiss, onOpenSystemDoct
           </div>
 
           {showDetails && failure.logTail && (
-            <pre className="mt-2 max-h-48 overflow-auto whitespace-pre-wrap break-all rounded-lg bg-black/40 p-2 font-mono text-[11px] leading-relaxed text-ink-soft">
+            <pre className="mt-2 max-h-48 overflow-auto whitespace-pre-wrap break-all rounded-lg bg-black/40 p-2 font-mono text-xs leading-relaxed text-ink-soft">
               {failure.logTail}
             </pre>
           )}

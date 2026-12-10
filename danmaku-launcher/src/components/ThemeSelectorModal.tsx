@@ -40,7 +40,7 @@ export default function ThemeSelectorModal({
               <h3 className="text-sm font-bold text-ink">
                 Tema de la interfaz
               </h3>
-              <p className="text-[11px] text-muted">
+              <p className="text-xs text-muted">
                 Oscuro es el tema principal; Claro, la alternativa
               </p>
             </div>
@@ -84,7 +84,7 @@ export default function ThemeSelectorModal({
                             {theme.name}
                           </span>
                         </div>
-                        <p className="text-[11px] text-muted mt-0.5 leading-snug">
+                        <p className="text-xs text-muted mt-0.5 leading-snug">
                           {theme.description}
                         </p>
                       </div>
@@ -99,7 +99,7 @@ export default function ThemeSelectorModal({
 
                   {/* Color Swatch Preview Strip */}
                   <div className="mt-1 flex items-center gap-1.5 pl-11">
-                    <span className="text-[10px] text-subtle font-mono mr-1">Muestras:</span>
+                    <span className="text-xs text-subtle font-mono mr-1">Muestras:</span>
                     {theme.previewColors.map((color, idx) => (
                       <div
                         key={idx}

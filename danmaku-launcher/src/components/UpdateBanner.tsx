@@ -204,7 +204,7 @@ export default function UpdateBanner() {
                   style={percent === null ? undefined : { width: `${percent}%` }}
                 />
               </div>
-              <span className="text-[11px] tabular-nums text-muted">
+              <span className="text-xs tabular-nums text-muted">
                 {percent === null ? 'Descargando…' : `${percent}%`}
               </span>
             </div>

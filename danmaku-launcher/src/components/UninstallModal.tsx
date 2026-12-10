@@ -32,7 +32,7 @@ export default function UninstallModal({
               <h3 className="text-sm font-bold text-ink">
                 Desinstalar {game.code}
               </h3>
-              <p className="text-[11px] text-muted">{game.titleEnglish}</p>
+              <p className="text-xs text-muted">{game.titleEnglish}</p>
             </div>
           </div>
           <button
@@ -71,7 +71,7 @@ export default function UninstallModal({
                   <Shield className="h-3.5 w-3.5 text-emerald-400" />
                   Conservar partidas y replays (Recomendado)
                 </span>
-                <p className="text-muted text-[11px] leading-relaxed">
+                <p className="text-muted text-xs leading-relaxed">
                   Copia tus puntuaciones (<code className="text-rose-300">score*.dat</code>) y la carpeta <code className="text-rose-300">replay/</code> a <code className="text-ink-soft">backups/</code> en la carpeta de datos del launcher. Se restauran solas al reinstalar el juego.
                 </p>
               </div>
@@ -97,7 +97,7 @@ export default function UninstallModal({
                   <AlertTriangle className="h-3.5 w-3.5 text-red-400" />
                   Borrado total (Eliminar partidas y replays)
                 </span>
-                <p className="text-muted text-[11px] leading-relaxed">
+                <p className="text-muted text-xs leading-relaxed">
                   Elimina la carpeta del juego con sus partidas y replays, sin copia de seguridad. En TH12.5 y TH13 en adelante, las puntuaciones y la configuración guardadas en el prefijo de Wine (AppData) se conservan.
                 </p>
               </div>

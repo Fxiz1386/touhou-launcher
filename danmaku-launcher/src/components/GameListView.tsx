@@ -34,7 +34,7 @@ export default function GameListView({
     <div className="overflow-x-auto px-6 py-3">
       <table className="w-full text-left text-xs border-collapse">
         <thead>
-          <tr className="border-b border-line text-muted font-mono text-[11px]">
+          <tr className="border-b border-line text-muted font-mono text-xs">
             <th className="py-2.5 px-3 w-10">Fav</th>
             <th className="py-2.5 px-3 w-16">Cover</th>
             <th className="py-2.5 px-3">Título / Código</th>
@@ -91,29 +91,29 @@ export default function GameListView({
                         {game.titleKanji}
                       </span>
                     </div>
-                    <span className="text-muted text-[11px]">{game.titleEnglish}</span>
+                    <span className="text-muted text-xs">{game.titleEnglish}</span>
                   </div>
                 </td>
 
                 {/* Engine */}
-                <td className="py-2 px-3 text-muted hidden md:table-cell">
-                  <span className="font-mono text-[11px]">{getEngineName(game)}</span>
+                <td className="py-2 px-3 text-muted whitespace-nowrap hidden md:table-cell">
+                  <span className="font-mono text-xs">{getEngineName(game)}</span>
                 </td>
 
                 {/* Status */}
-                <td className="py-2 px-3">
+                <td className="py-2 px-3 whitespace-nowrap">
                   {isRunning ? (
-                    <span className="inline-flex items-center gap-1.5 text-emerald-400 font-semibold font-mono text-[11px]">
+                    <span className="inline-flex items-center gap-1.5 text-emerald-400 font-semibold font-mono text-xs">
                       <span className="h-2 w-2 rounded-full bg-emerald-400 animate-ping" />
                       En Ejecución
                     </span>
                   ) : game.installed ? (
-                    <span className="inline-flex items-center gap-1 text-emerald-300 text-[11px]">
+                    <span className="inline-flex items-center gap-1 text-emerald-300 text-xs">
                       <CheckCircle2 className="h-3.5 w-3.5" />
                       Listo
                     </span>
                   ) : (
-                    <span className="inline-flex items-center gap-1 text-subtle text-[11px]">
+                    <span className="inline-flex items-center gap-1 text-subtle text-xs">
                       <CircleDashed className="h-3.5 w-3.5" />
                       No instalado
                     </span>
@@ -121,12 +121,12 @@ export default function GameListView({
                 </td>
 
                 {/* Playtime */}
-                <td className="py-2 px-3 text-ink-soft font-mono hidden sm:table-cell">
+                <td className="py-2 px-3 text-ink-soft font-mono whitespace-nowrap hidden sm:table-cell">
                   {game.installed ? formatPlaytime(game.playTimeMinutes) : '—'}
                 </td>
 
                 {/* High score */}
-                <td className="py-2 px-3 text-amber-400/90 font-mono hidden lg:table-cell">
+                <td className="py-2 px-3 text-amber-400/90 font-mono whitespace-nowrap hidden lg:table-cell">
                   {game.highScore > 0 ? formatScore(game.highScore) : '—'}
                 </td>
 
