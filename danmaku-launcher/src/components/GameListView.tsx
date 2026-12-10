@@ -34,7 +34,7 @@ export default function GameListView({
     <div className="overflow-x-auto px-6 py-3">
       <table className="w-full text-left text-xs border-collapse">
         <thead>
-          <tr className="border-b border-neutral-800 text-neutral-400 font-mono text-[11px]">
+          <tr className="border-b border-line text-muted font-mono text-[11px]">
             <th className="py-2.5 px-3 w-10">Fav</th>
             <th className="py-2.5 px-3 w-16">Cover</th>
             <th className="py-2.5 px-3">Título / Código</th>
@@ -45,7 +45,7 @@ export default function GameListView({
             <th className="py-2.5 px-3 text-right">Acción</th>
           </tr>
         </thead>
-        <tbody className="divide-y divide-neutral-800/60">
+        <tbody className="divide-y divide-line/60">
           {games.map((game) => {
             const isSelected = selectedGameId === game.id;
             const isRunning = runningGameId === game.id;
@@ -57,7 +57,7 @@ export default function GameListView({
                 className={`transition-colors cursor-pointer ${
                   isSelected
                     ? 'bg-rose-950/25 border-l-2 border-rose-500'
-                    : 'hover:bg-neutral-900/60'
+                    : 'hover:bg-surface/60'
                 }`}
               >
                 {/* Favorite */}
@@ -67,7 +67,7 @@ export default function GameListView({
                       e.stopPropagation();
                       onToggleFavorite(game.id);
                     }}
-                    className="text-neutral-500 hover:text-rose-400 p-1"
+                    className="text-subtle hover:text-rose-400 p-1"
                   >
                     <Heart
                       className={`h-3.5 w-3.5 ${
@@ -87,16 +87,16 @@ export default function GameListView({
                   <div className="flex flex-col">
                     <div className="flex items-center gap-2">
                       <span className="font-mono font-bold text-rose-400">{game.code}</span>
-                      <span className="font-serif text-neutral-200 font-semibold">
+                      <span className="font-serif text-ink-2 font-semibold">
                         {game.titleKanji}
                       </span>
                     </div>
-                    <span className="text-neutral-400 text-[11px]">{game.titleEnglish}</span>
+                    <span className="text-muted text-[11px]">{game.titleEnglish}</span>
                   </div>
                 </td>
 
                 {/* Engine */}
-                <td className="py-2 px-3 text-neutral-400 hidden md:table-cell">
+                <td className="py-2 px-3 text-muted hidden md:table-cell">
                   <span className="font-mono text-[11px]">{getEngineName(game)}</span>
                 </td>
 
@@ -113,7 +113,7 @@ export default function GameListView({
                       Listo
                     </span>
                   ) : (
-                    <span className="inline-flex items-center gap-1 text-neutral-500 text-[11px]">
+                    <span className="inline-flex items-center gap-1 text-subtle text-[11px]">
                       <CircleDashed className="h-3.5 w-3.5" />
                       No instalado
                     </span>
@@ -121,7 +121,7 @@ export default function GameListView({
                 </td>
 
                 {/* Playtime */}
-                <td className="py-2 px-3 text-neutral-300 font-mono hidden sm:table-cell">
+                <td className="py-2 px-3 text-ink-soft font-mono hidden sm:table-cell">
                   {game.installed ? formatPlaytime(game.playTimeMinutes) : '—'}
                 </td>
 
@@ -140,7 +140,7 @@ export default function GameListView({
                         e.stopPropagation();
                         onLaunchGame(game);
                       }}
-                      className="inline-flex items-center gap-1.5 rounded-md bg-rose-600 hover:bg-rose-500 text-white px-3 py-1.5 text-xs font-semibold shadow transition-all active:scale-95"
+                      className="inline-flex items-center gap-1.5 rounded-md bg-rose-600 hover:bg-rose-500 text-on-accent px-3 py-1.5 text-xs font-semibold shadow transition-all active:scale-95"
                     >
                       <Play className="h-3.5 w-3.5 fill-current" />
                       <span>Jugar</span>
@@ -151,7 +151,7 @@ export default function GameListView({
                         e.stopPropagation();
                         onInstallPrompt(game);
                       }}
-                      className="inline-flex items-center gap-1 rounded-md border border-neutral-700 bg-neutral-800 hover:bg-neutral-700 text-neutral-300 px-2.5 py-1 text-xs transition-colors"
+                      className="inline-flex items-center gap-1 rounded-md border border-line-strong bg-raised hover:bg-raised-2 text-ink-soft px-2.5 py-1 text-xs transition-colors"
                     >
                       <Download className="h-3 w-3" />
                       <span>Instalar</span>

@@ -1,0 +1,166 @@
+#!/usr/bin/env node
+// Smoke test visual de la GUI: arranca el Electron real con depuración remota,
+// recorre biblioteca, ficha de un juego y cada modal en tema oscuro y claro, y
+// guarda capturas PNG para compararlas entre versiones. También prueba que las
+// teclas de la ficha se iluminan (W + J).
+//
+// Uso: node tools/gui-smoke.mjs <carpeta-salida> [JUEGO]   (por defecto TH12)
+// Requiere `npm run build` previo (usa danmaku-launcher/dist).
+import { spawn } from 'node:child_process';
+import { mkdirSync, writeFileSync } from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+const APP = path.join(ROOT, 'danmaku-launcher');
+const OUT = path.resolve(process.argv[2] || 'gui-smoke');
+const GAME = process.argv[3] || 'TH12';
+const PORT = 9333;
+mkdirSync(OUT, { recursive: true });
+
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+const electron = spawn(path.join(APP, 'node_modules/.bin/electron'), ['.', `--remote-debugging-port=${PORT}`], {
+  cwd: APP,
+  env: { ...process.env, TOUHOU_KEEP_WINDOW: '1' },
+  stdio: 'ignore',
+  // Grupo propio: al terminar se mata Electron con todos sus procesos hijos.
+  detached: true,
+});
+const stopElectron = () => {
+  try {
+    process.kill(-electron.pid, 'SIGTERM');
+  } catch {
+    // Ya terminó.
+  }
+};
+
+let failures = 0;
+const fail = (msg) => {
+  failures += 1;
+  console.error(`FALLO: ${msg}`);
+};
+
+async function pageSocket() {
+  for (let i = 0; i < 60; i++) {
+    try {
+      const list = await (await fetch(`http://127.0.0.1:${PORT}/json/list`)).json();
+      const page = list.find((p) => p.type === 'page' && p.url.endsWith('/dist/index.html'));
+      if (page) return page.webSocketDebuggerUrl;
+    } catch {
+      // Electron aún arrancando.
+    }
+    await sleep(500);
+  }
+  throw new Error('la ventana principal no apareció');
+}
+
+try {
+  const sock = new WebSocket(await pageSocket());
+  let seq = 0;
+  const pending = new Map();
+  sock.onmessage = (m) => {
+    const d = JSON.parse(m.data);
+    if (pending.has(d.id)) {
+      pending.get(d.id)(d);
+      pending.delete(d.id);
+    }
+  };
+  await new Promise((r) => (sock.onopen = r));
+  const call = (method, params = {}) =>
+    new Promise((r) => {
+      const id = ++seq;
+      pending.set(id, r);
+      sock.send(JSON.stringify({ id, method, params }));
+    });
+  const ev = async (expression) =>
+    (await call('Runtime.evaluate', { expression, returnByValue: true, awaitPromise: true })).result?.result?.value;
+  const shot = async (name) => {
+    const r = await call('Page.captureScreenshot', { format: 'png' });
+    writeFileSync(path.join(OUT, `${name}.png`), Buffer.from(r.result.data, 'base64'));
+    console.log(`captura ${name}.png`);
+  };
+  const key = (type, code, k, vk) => call('Input.dispatchKeyEvent', { type, code, key: k, windowsVirtualKeyCode: vk });
+
+  const waitReady = async () => {
+    for (let i = 0; i < 40; i++) {
+      // Lista cargada y estado del backend recibido (el contador deja de ser 0).
+      if (await ev(`document.body.innerText.includes('Biblioteca') && !document.body.innerText.includes('Instalados (0)')`)) return;
+      await sleep(250);
+    }
+    console.log('aviso: sin juegos instalados o el backend no respondió');
+  };
+  const setTheme = (t) =>
+    ev(`(() => { const r = document.querySelector('[class*="theme-dark"],[class*="theme-light"]');
+      if (!r) return false; r.classList.remove('theme-dark','theme-light'); r.classList.add('theme-${t}'); return true; })()`);
+  const selectGame = () =>
+    ev(`(() => { const el = [...document.querySelectorAll('*')].find(e => e.children.length === 0 && e.textContent.trim() === '${GAME}');
+      if (!el) return false; const card = el.closest('[data-game-card], .cursor-pointer') || el;
+      card.scrollIntoView({ block: 'center' }); card.click(); return true; })()`);
+  const openBy = (label) =>
+    ev(`(() => { const b = [...document.querySelectorAll('button')].find(b => b.getAttribute('aria-label') === ${JSON.stringify(label)} || b.textContent.trim() === ${JSON.stringify(label)});
+      if (!b) return false; b.click(); return true; })()`);
+  // Modal abierto: un diálogo accesible o, en su defecto, la capa fija z-50 de los modales.
+  const dialogOpen = () => ev(`!!document.querySelector('[role="dialog"], div.fixed.inset-0.z-50')`);
+
+  // Botón de la barra → nombre de la captura.
+  const MODALS = [
+    ['Instalar ZIP', 'modal-zip'],
+    ['Importar juegos', 'modal-importar'],
+    ['Consola de Registros', 'modal-consola'],
+    ['Abrir diagnóstico y reparación del sistema', 'modal-sistema'],
+    ['Cambiar tema de la interfaz', 'modal-tema'],
+    ['Estado del mando y controles', 'modal-mando'],
+  ];
+
+  for (const theme of ['dark', 'light']) {
+    await call('Page.reload');
+    await sleep(800);
+    await waitReady();
+    await setTheme(theme);
+    await sleep(300);
+    await shot(`${theme}-biblioteca`);
+    if (!(await selectGame())) fail(`no se encontró ${GAME} en la biblioteca`);
+    await sleep(500);
+    // Los controles llegan con el estado del backend: se espera a que aparezcan.
+    let controls = false;
+    for (let i = 0; i < 20 && !controls; i++) {
+      controls = await ev(`(() => { const h=[...document.querySelectorAll('h3')].find(e=>e.textContent.trim()==='Controles'); if (!h) return false; h.scrollIntoView({block:'center'}); return true; })()`);
+      if (!controls) await sleep(250);
+    }
+    if (!controls) fail(`${theme}: la ficha de ${GAME} no muestra Controles`);
+    await key('keyDown', 'KeyW', 'w', 87);
+    await key('keyDown', 'KeyJ', 'j', 74);
+    await sleep(250);
+    await shot(`${theme}-ficha-teclas`);
+    await key('keyUp', 'KeyW', 'w', 87);
+    await key('keyUp', 'KeyJ', 'j', 74);
+
+    for (const [label, name] of MODALS) {
+      if (!(await openBy(label))) {
+        fail(`no se encontró el botón «${label}»`);
+        continue;
+      }
+      await sleep(400);
+      await shot(`${theme}-${name}`);
+      // Esc debe cerrar cualquier modal.
+      await key('keyDown', 'Escape', 'Escape', 27);
+      await key('keyUp', 'Escape', 'Escape', 27);
+      await sleep(300);
+      if (await dialogOpen()) {
+        fail(`${name}: Esc no lo cierra`);
+        await call('Page.reload');
+        await sleep(800);
+        await waitReady();
+        await setTheme(theme);
+      }
+    }
+  }
+  sock.close();
+} catch (e) {
+  fail(String(e));
+} finally {
+  stopElectron();
+}
+
+console.log(failures ? `${failures} fallo(s)` : 'OK');
+process.exit(failures ? 1 : 0);

@@ -46,15 +46,15 @@ const LEVEL_OPTIONS: { value: ConsoleLevel; label: string }[] = [
 ];
 
 const LEVEL_STYLE: Record<ConsoleLevel, string> = {
-  debug: 'text-neutral-500 border-neutral-700',
+  debug: 'text-subtle border-line-strong',
   info: 'text-sky-300 border-sky-800/70',
   warn: 'text-amber-300 border-amber-700/70',
   error: 'text-rose-300 border-rose-700/70',
 };
 
 const ROW_STYLE: Record<ConsoleLevel, string> = {
-  debug: 'text-neutral-500',
-  info: 'text-neutral-200',
+  debug: 'text-subtle',
+  info: 'text-ink-2',
   warn: 'text-amber-100 bg-amber-950/20',
   error: 'text-rose-100 bg-rose-950/25',
 };
@@ -74,7 +74,7 @@ function DetailBlock({ entry }: { entry: ConsoleEntry }) {
   return (
     <div className="ml-6 mt-1.5 mb-1 space-y-2">
       {entry.detail !== undefined && (
-        <pre className="max-h-64 overflow-auto whitespace-pre-wrap break-all rounded bg-black/60 p-2 text-[11px] text-neutral-300">
+        <pre className="max-h-64 overflow-auto whitespace-pre-wrap break-all rounded bg-black/60 p-2 text-[11px] text-ink-soft">
           {typeof entry.detail === 'string' ? entry.detail : JSON.stringify(entry.detail, null, 2)}
         </pre>
       )}
@@ -83,7 +83,7 @@ function DetailBlock({ entry }: { entry: ConsoleEntry }) {
           <button
             onClick={openGameLog}
             disabled={opening}
-            className="flex items-center gap-1.5 rounded border border-neutral-700 bg-neutral-800 px-2 py-1 text-[11px] text-neutral-200 hover:bg-neutral-700 disabled:opacity-50"
+            className="flex items-center gap-1.5 rounded border border-line-strong bg-raised px-2 py-1 text-[11px] text-ink-2 hover:bg-raised-2 disabled:opacity-50"
           >
             <FileText className="h-3 w-3" />
             Abrir registro del juego
@@ -107,13 +107,13 @@ function LogRow({ entry, expanded, onToggle }: { entry: ConsoleEntry; expanded: 
         className={`flex w-full items-start gap-2 text-left ${expandable ? 'cursor-pointer' : 'cursor-default'}`}
       >
         <ChevronRight
-          className={`mt-0.5 h-3 w-3 shrink-0 transition-transform ${expanded ? 'rotate-90' : ''} ${expandable ? 'text-neutral-500' : 'opacity-0'}`}
+          className={`mt-0.5 h-3 w-3 shrink-0 transition-transform ${expanded ? 'rotate-90' : ''} ${expandable ? 'text-subtle' : 'opacity-0'}`}
         />
-        <span className="shrink-0 tabular-nums text-neutral-500">{formatClock(entry.time)}</span>
+        <span className="shrink-0 tabular-nums text-subtle">{formatClock(entry.time)}</span>
         <span className={`shrink-0 w-12 rounded border px-1 text-center text-[10px] font-bold ${LEVEL_STYLE[entry.level]}`}>
           {LEVEL_LABELS[entry.level]}
         </span>
-        <span className="shrink-0 w-16 text-[10px] uppercase tracking-wide text-neutral-500">{SOURCE_LABELS[entry.source]}</span>
+        <span className="shrink-0 w-16 text-[10px] uppercase tracking-wide text-subtle">{SOURCE_LABELS[entry.source]}</span>
         <span className="min-w-0 flex-1 break-words">
           {entry.title}
           {running && (
@@ -179,16 +179,16 @@ export default function RustBridgeModal({
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/85 p-4 backdrop-blur-md">
-      <div className="relative flex max-h-[90vh] w-full max-w-5xl flex-col overflow-hidden rounded-2xl border border-neutral-800 bg-neutral-900 shadow-2xl">
+      <div className="relative flex max-h-[90vh] w-full max-w-5xl flex-col overflow-hidden rounded-2xl border border-line bg-surface shadow-2xl">
         {/* Cabecera */}
-        <div className="flex items-center justify-between gap-3 border-b border-neutral-800 bg-neutral-950/90 px-6 py-4">
+        <div className="flex items-center justify-between gap-3 border-b border-line bg-page/90 px-6 py-4">
           <div className="flex items-center gap-3">
             <div className="flex h-9 w-9 items-center justify-center rounded-lg border border-rose-500/30 bg-rose-600/20 text-rose-400">
               <Terminal className="h-5 w-5" />
             </div>
             <div>
-              <h3 className="text-sm font-bold text-neutral-100">Consola de registros</h3>
-              <p className="text-[11px] text-neutral-400">
+              <h3 className="text-sm font-bold text-ink">Consola de registros</h3>
+              <p className="text-[11px] text-muted">
                 Acciones de los juegos, eventos del launcher, llamadas al backend y mensajes de la interfaz
               </p>
             </div>
@@ -215,7 +215,7 @@ export default function RustBridgeModal({
             <button
               onClick={onClose}
               aria-label="Cerrar consola"
-              className="ml-1 rounded-lg p-1.5 text-neutral-400 transition-colors hover:bg-neutral-800 hover:text-white"
+              className="ml-1 rounded-lg p-1.5 text-muted transition-colors hover:bg-raised hover:text-ink"
             >
               ✕
             </button>
@@ -223,7 +223,7 @@ export default function RustBridgeModal({
         </div>
 
         {/* Filtros */}
-        <div className="flex flex-wrap items-center gap-3 border-b border-neutral-800 bg-neutral-950/40 px-6 py-2.5">
+        <div className="flex flex-wrap items-center gap-3 border-b border-line bg-page/40 px-6 py-2.5">
           <div className="flex items-center gap-1.5" role="group" aria-label="Origen">
             {ALL_SOURCES.map((s) => {
               const on = sources.includes(s);
@@ -233,7 +233,7 @@ export default function RustBridgeModal({
                   onClick={() => toggleSource(s)}
                   aria-pressed={on}
                   className={`rounded-md px-2.5 py-1 text-[11px] font-medium transition-colors ${
-                    on ? 'bg-rose-600 text-white shadow' : 'bg-neutral-800/80 text-neutral-400 hover:bg-neutral-700'
+                    on ? 'bg-rose-600 text-on-accent shadow' : 'bg-raised/80 text-muted hover:bg-raised-2'
                   }`}
                 >
                   {SOURCE_LABELS[s]}
@@ -246,7 +246,7 @@ export default function RustBridgeModal({
             value={minLevel}
             onChange={(e) => setMinLevel(e.target.value as ConsoleLevel)}
             aria-label="Nivel mínimo"
-            className="rounded-md border border-neutral-700 bg-neutral-800 px-2 py-1 text-[11px] text-neutral-200"
+            className="rounded-md border border-line-strong bg-raised px-2 py-1 text-[11px] text-ink-2"
           >
             {LEVEL_OPTIONS.map((o) => (
               <option key={o.value} value={o.value}>
@@ -255,13 +255,13 @@ export default function RustBridgeModal({
             ))}
           </select>
 
-          <label className="flex min-w-[10rem] flex-1 items-center gap-1.5 rounded-md border border-neutral-700 bg-neutral-800 px-2 py-1">
-            <Search className="h-3 w-3 text-neutral-500" />
+          <label className="flex min-w-[10rem] flex-1 items-center gap-1.5 rounded-md border border-line-strong bg-raised px-2 py-1">
+            <Search className="h-3 w-3 text-subtle" />
             <input
               value={query}
               onChange={(e) => setQuery(e.target.value)}
               placeholder="Buscar (p. ej. th15, dxvk, error)"
-              className="w-full bg-transparent text-[11px] text-neutral-200 outline-none placeholder:text-neutral-500"
+              className="w-full bg-transparent text-[11px] text-ink-2 outline-none placeholder:text-subtle"
             />
           </label>
         </div>
@@ -269,9 +269,9 @@ export default function RustBridgeModal({
         {/* Registros */}
         <div className="flex-1 overflow-y-auto bg-black/80 p-3 font-mono text-xs">
           {visible.length === 0 ? (
-            <div className="space-y-2 py-16 text-center text-neutral-500">
+            <div className="space-y-2 py-16 text-center text-subtle">
               <Terminal className="mx-auto h-8 w-8 opacity-30" />
-              <p className="text-sm font-semibold text-neutral-400">
+              <p className="text-sm font-semibold text-muted">
                 {all.length === 0 ? 'Sin actividad todavía' : 'Ningún registro coincide con los filtros'}
               </p>
               <p className="mx-auto max-w-md text-xs">
@@ -295,8 +295,8 @@ export default function RustBridgeModal({
         </div>
 
         {/* Pie */}
-        <div className="flex flex-wrap items-center justify-between gap-2 border-t border-neutral-800 bg-neutral-950/90 px-6 py-3">
-          <span className="font-mono text-[11px] text-neutral-400">
+        <div className="flex flex-wrap items-center justify-between gap-2 border-t border-line bg-page/90 px-6 py-3">
+          <span className="font-mono text-[11px] text-muted">
             {visible.length} de {all.length} {all.length === 1 ? 'registro' : 'registros'}
             {fileError && <span className="ml-3 text-rose-400">{fileError}</span>}
           </span>
@@ -304,27 +304,27 @@ export default function RustBridgeModal({
             {onClearLogs && (
               <button
                 onClick={onClearLogs}
-                className="flex items-center gap-1.5 rounded-lg border border-neutral-700 bg-neutral-800 px-3 py-1.5 text-[11px] text-neutral-300 transition-colors hover:bg-neutral-700"
+                className="flex items-center gap-1.5 rounded-lg border border-line-strong bg-raised px-3 py-1.5 text-[11px] text-ink-soft transition-colors hover:bg-raised-2"
                 title="Vacía la consola (launcher.log se conserva)"
               >
-                <Trash2 className="h-3 w-3 text-neutral-400" />
+                <Trash2 className="h-3 w-3 text-muted" />
                 Limpiar
               </button>
             )}
             {launcherLogPath && (
               <button
                 onClick={openLauncherFile}
-                className="flex items-center gap-1.5 rounded-lg border border-neutral-700 bg-neutral-800 px-3 py-1.5 text-[11px] text-neutral-300 transition-colors hover:bg-neutral-700"
+                className="flex items-center gap-1.5 rounded-lg border border-line-strong bg-raised px-3 py-1.5 text-[11px] text-ink-soft transition-colors hover:bg-raised-2"
                 title="Abre logs/launcher.log con el historial completo"
               >
-                <FileText className="h-3 w-3 text-neutral-400" />
+                <FileText className="h-3 w-3 text-muted" />
                 Abrir launcher.log
               </button>
             )}
             <button
               onClick={handleCopy}
               disabled={visible.length === 0}
-              className="flex items-center gap-1.5 rounded-lg bg-rose-600 px-3 py-1.5 text-[11px] font-semibold text-white shadow transition-colors hover:bg-rose-500 disabled:opacity-50"
+              className="flex items-center gap-1.5 rounded-lg bg-rose-600 px-3 py-1.5 text-[11px] font-semibold text-on-accent shadow transition-colors hover:bg-rose-500 disabled:opacity-50"
               title="Copia los registros visibles (tu carpeta personal aparece como ~)"
             >
               {copied ? <Check className="h-3 w-3 text-emerald-300" /> : <Copy className="h-3 w-3" />}

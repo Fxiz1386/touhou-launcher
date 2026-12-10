@@ -532,7 +532,7 @@ export default function App() {
   );
 
   return (
-    <div className={`relative min-h-screen w-full bg-neutral-950 text-neutral-100 flex flex-col font-sans selection:bg-rose-600 selection:text-white theme-${effectiveTheme} lg:h-screen lg:overflow-hidden`}>
+    <div className={`relative min-h-screen w-full bg-page text-ink flex flex-col font-sans selection:bg-rose-600 selection:text-white theme-${effectiveTheme} lg:h-screen lg:overflow-hidden`}>
       {/* Danmaku Ambient Background Canvas */}
       <DanmakuCanvas mode={danmakuMode} theme={effectiveTheme} paused={runningGameId !== null} />
 
@@ -573,16 +573,16 @@ export default function App() {
 
       {/* Onboarding Moriya Shrine Banner if no games installed */}
       {installedCount === 0 && (
-        <div className="welcome-banner mx-6 mb-4 flex flex-col md:flex-row items-center justify-between gap-4 rounded-xl border border-rose-500/30 bg-gradient-to-r from-rose-950/60 via-neutral-900 to-neutral-900 p-4 shadow-lg backdrop-blur-md">
+        <div className="welcome-banner mx-6 mb-4 flex flex-col md:flex-row items-center justify-between gap-4 rounded-xl border border-rose-500/30 bg-gradient-to-r from-rose-950/60 via-surface to-surface p-4 shadow-lg backdrop-blur-md">
           <div className="flex items-center gap-3.5">
             <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-rose-600/20 text-rose-400">
               <Download className="h-5 w-5" />
             </div>
             <div>
-              <p className="text-sm font-bold text-neutral-100">
+              <p className="text-sm font-bold text-ink">
                 ¡Bienvenido a Touhou Project Launcher!
               </p>
-              <p className="text-xs text-neutral-300">
+              <p className="text-xs text-ink-soft">
                 Aún no tienes ningún juego instalado. Puedes descargar tus entregas favoritas de forma segura y completa desde <strong>Moriya Shrine</strong> (.zip o .7z). Al guardarlo en <code className="text-rose-300 font-mono">~/Descargas</code>, el launcher lo detectará automáticamente.
               </p>
             </div>
@@ -596,20 +596,20 @@ export default function App() {
                   window.open('https://moriyashrine.org/resources/categories/games.5/', '_blank');
                 }
               }}
-              className="flex items-center gap-2 rounded-lg bg-rose-600 hover:bg-rose-500 text-white px-4 py-2 text-xs font-semibold shadow transition-all cursor-pointer"
+              className="flex items-center gap-2 rounded-lg bg-rose-600 hover:bg-rose-500 text-on-accent px-4 py-2 text-xs font-semibold shadow transition-all cursor-pointer"
             >
               <ExternalLink className="h-3.5 w-3.5" />
               <span>Explorar Moriya Shrine</span>
             </button>
             <button
               onClick={() => setIsZipInstallerOpen(true)}
-              className="flex items-center gap-1.5 rounded-lg border border-neutral-700 bg-neutral-800 hover:bg-neutral-700 text-neutral-200 px-3 py-2 text-xs font-semibold transition-colors cursor-pointer"
+              className="flex items-center gap-1.5 rounded-lg border border-line-strong bg-raised hover:bg-raised-2 text-ink-2 px-3 py-2 text-xs font-semibold transition-colors cursor-pointer"
             >
               <span>Instalar Archivo Local</span>
             </button>
             <button
               onClick={() => setIsBundleImportOpen(true)}
-              className="flex items-center gap-1.5 rounded-lg border border-neutral-700 bg-neutral-800 hover:bg-neutral-700 text-neutral-200 px-3 py-2 text-xs font-semibold transition-colors cursor-pointer"
+              className="flex items-center gap-1.5 rounded-lg border border-line-strong bg-raised hover:bg-raised-2 text-ink-2 px-3 py-2 text-xs font-semibold transition-colors cursor-pointer"
             >
               <span>Importar juegos</span>
             </button>
@@ -622,7 +622,7 @@ export default function App() {
         {/* Left / Top Library Section */}
         <section
           aria-label="Catálogo de juegos Touhou"
-          className="flex-1 flex flex-col border-r border-neutral-800/80 min-w-0 overflow-hidden lg:min-h-0"
+          className="flex-1 flex flex-col border-r border-line/80 min-w-0 overflow-hidden lg:min-h-0"
         >
           {/* Library Toolbar */}
           <LibraryToolbar
@@ -682,7 +682,7 @@ export default function App() {
         {selectedGame && (
           <aside
             aria-label="Panel de configuración y ejecución del juego"
-            className="w-full lg:w-[clamp(560px,40vw,820px)] shrink-0 border-t lg:border-t-0 border-neutral-800 flex flex-col bg-neutral-950/90 backdrop-blur-md lg:min-h-0 lg:overflow-hidden"
+            className="w-full lg:w-[clamp(560px,40vw,820px)] shrink-0 border-t lg:border-t-0 border-line flex flex-col bg-page/90 backdrop-blur-md lg:min-h-0 lg:overflow-hidden"
           >
             <GameDetailView
               game={selectedGame}

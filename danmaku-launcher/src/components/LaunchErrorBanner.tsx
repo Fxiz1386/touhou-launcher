@@ -26,17 +26,17 @@ export default function LaunchErrorBanner({ failure, onDismiss, onOpenSystemDoct
   return (
     <div
       role="alert"
-      className="mx-6 mt-3 mb-2 rounded-xl border border-rose-500/30 bg-gradient-to-r from-rose-950/60 via-neutral-900 to-neutral-900 px-4 py-3 shadow-lg backdrop-blur-md"
+      className="mx-6 mt-3 mb-2 rounded-xl border border-rose-500/30 bg-gradient-to-r from-rose-950/60 via-surface to-surface px-4 py-3 shadow-lg backdrop-blur-md"
     >
       <div className="flex items-start gap-3">
         <div className="mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-rose-500/15 text-rose-300">
           <AlertTriangle className="h-4 w-4" />
         </div>
         <div className="min-w-0 flex-1">
-          <p className="text-sm font-semibold text-neutral-100">
+          <p className="text-sm font-semibold text-ink">
             {failure.gameTitle} {failure.heading ?? 'no pudo iniciarse'}
           </p>
-          <p className="mt-0.5 break-words text-xs text-neutral-400">{failure.error}</p>
+          <p className="mt-0.5 break-words text-xs text-muted">{failure.error}</p>
 
           <div className="mt-2 flex flex-wrap items-center gap-2">
             <button
@@ -51,7 +51,7 @@ export default function LaunchErrorBanner({ failure, onDismiss, onOpenSystemDoct
               <button
                 type="button"
                 onClick={openLog}
-                className="inline-flex items-center gap-1.5 rounded-lg bg-neutral-800 px-3 py-1.5 text-xs font-medium text-neutral-200 hover:bg-neutral-700"
+                className="inline-flex items-center gap-1.5 rounded-lg bg-raised px-3 py-1.5 text-xs font-medium text-ink-2 hover:bg-raised-2"
               >
                 <FileText className="h-3.5 w-3.5" />
                 Abrir log
@@ -62,7 +62,7 @@ export default function LaunchErrorBanner({ failure, onDismiss, onOpenSystemDoct
                 type="button"
                 onClick={() => setShowDetails((v) => !v)}
                 aria-expanded={showDetails}
-                className="inline-flex items-center gap-1 px-2 py-1.5 text-xs text-neutral-400 hover:text-neutral-200"
+                className="inline-flex items-center gap-1 px-2 py-1.5 text-xs text-muted hover:text-ink-2"
               >
                 {showDetails ? <ChevronUp className="h-3.5 w-3.5" /> : <ChevronDown className="h-3.5 w-3.5" />}
                 Detalles
@@ -72,7 +72,7 @@ export default function LaunchErrorBanner({ failure, onDismiss, onOpenSystemDoct
           </div>
 
           {showDetails && failure.logTail && (
-            <pre className="mt-2 max-h-48 overflow-auto whitespace-pre-wrap break-all rounded-lg bg-black/40 p-2 font-mono text-[11px] leading-relaxed text-neutral-300">
+            <pre className="mt-2 max-h-48 overflow-auto whitespace-pre-wrap break-all rounded-lg bg-black/40 p-2 font-mono text-[11px] leading-relaxed text-ink-soft">
               {failure.logTail}
             </pre>
           )}
@@ -81,7 +81,7 @@ export default function LaunchErrorBanner({ failure, onDismiss, onOpenSystemDoct
           type="button"
           onClick={onDismiss}
           aria-label="Cerrar aviso"
-          className="rounded-md p-1 text-neutral-500 hover:bg-neutral-800 hover:text-neutral-200"
+          className="rounded-md p-1 text-subtle hover:bg-raised hover:text-ink-2"
         >
           <X className="h-4 w-4" />
         </button>

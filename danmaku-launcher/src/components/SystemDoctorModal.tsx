@@ -36,7 +36,7 @@ const resultStatusLabel: Record<RepairActionResultStatus, string> = {
 
 const resultStatusClass: Record<RepairActionResultStatus, string> = {
   ok: 'border-emerald-500/40 bg-emerald-950/40 text-emerald-300',
-  skipped: 'border-neutral-700 bg-neutral-800/60 text-neutral-300',
+  skipped: 'border-line-strong bg-raised/60 text-ink-soft',
   failed: 'border-rose-500/40 bg-rose-950/40 text-rose-300',
 };
 
@@ -196,10 +196,10 @@ export default function SystemDoctorModal({
         aria-modal="true"
         aria-labelledby="system-doctor-title"
         onClick={(event) => event.stopPropagation()}
-        className="relative flex max-h-[90vh] w-full max-w-2xl flex-col overflow-hidden rounded-2xl border border-neutral-800 bg-neutral-900 shadow-2xl"
+        className="relative flex max-h-[90vh] w-full max-w-2xl flex-col overflow-hidden rounded-2xl border border-line bg-surface shadow-2xl"
       >
         {/* Header */}
-        <div className="flex items-center justify-between border-b border-neutral-800 bg-neutral-950/70 px-6 py-4">
+        <div className="flex items-center justify-between border-b border-line bg-page/70 px-6 py-4">
           <div className="flex items-center gap-2.5">
             <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-amber-600/20 text-amber-400">
               <Wrench className="h-4 w-4" />
@@ -207,11 +207,11 @@ export default function SystemDoctorModal({
             <div>
               <h3
                 id="system-doctor-title"
-                className="text-sm font-bold text-neutral-100"
+                className="text-sm font-bold text-ink"
               >
                 Diagnóstico y Reparación del Sistema
               </h3>
-              <p className="text-[11px] text-neutral-400">
+              <p className="text-[11px] text-muted">
                 Comprueba dependencias, Wine y D3DX11 · No instala nada hasta que lo confirmes
               </p>
             </div>
@@ -219,7 +219,7 @@ export default function SystemDoctorModal({
           <button
             onClick={onClose}
             aria-label="Cerrar diagnóstico del sistema"
-            className="rounded-lg p-1.5 text-neutral-400 hover:bg-neutral-800 hover:text-white"
+            className="rounded-lg p-1.5 text-muted hover:bg-raised hover:text-ink"
           >
             <X className="h-4 w-4" />
           </button>
@@ -228,15 +228,15 @@ export default function SystemDoctorModal({
         {/* Content */}
         <div className="flex-1 overflow-y-auto p-6 space-y-5 text-xs">
           {firstRun && (
-            <div className="flex items-start gap-3 rounded-xl border border-rose-500/40 bg-gradient-to-r from-rose-950/50 via-neutral-900 to-neutral-900 p-4 text-neutral-200">
+            <div className="flex items-start gap-3 rounded-xl border border-rose-500/40 bg-gradient-to-r from-rose-950/50 via-surface to-surface p-4 text-ink-2">
               <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-rose-600/20 text-rose-400">
                 <Sparkles className="h-4 w-4" />
               </div>
               <div>
-                <p className="font-bold text-neutral-100">
+                <p className="font-bold text-ink">
                   Primera ejecución: revisemos lo necesario para jugar
                 </p>
-                <p className="mt-1 text-[11px] leading-relaxed text-neutral-300">
+                <p className="mt-1 text-[11px] leading-relaxed text-ink-soft">
                   Este diagnóstico solo comprueba dependencias, Wine y D3DX11; no instala
                   nada automáticamente. Se pedirá permiso de administrador únicamente si
                   pulsás «Instalar todo lo necesario» y luego confirmás «Sí, reparar ahora».
@@ -246,7 +246,7 @@ export default function SystemDoctorModal({
           )}
 
           {loading && (
-            <div className="flex items-center gap-3 rounded-xl border border-neutral-800 bg-neutral-950/70 p-4 text-neutral-300">
+            <div className="flex items-center gap-3 rounded-xl border border-line bg-page/70 p-4 text-ink-soft">
               <Loader2 className="h-4 w-4 animate-spin text-amber-400" />
               <span>Consultando <code className="font-mono text-amber-300">cli doctor</code>…</span>
             </div>
@@ -279,15 +279,15 @@ export default function SystemDoctorModal({
           {report && !loading && (
             <>
               {/* Distro + package manager */}
-              <div className="flex items-center justify-between gap-3 rounded-xl border border-neutral-800 bg-neutral-950/70 p-4">
+              <div className="flex items-center justify-between gap-3 rounded-xl border border-line bg-page/70 p-4">
                 <div className="min-w-0">
-                  <p className="text-[10px] uppercase tracking-wider text-neutral-500">
+                  <p className="text-[10px] uppercase tracking-wider text-subtle">
                     Sistema detectado
                   </p>
-                  <p className="truncate font-semibold text-neutral-100">
+                  <p className="truncate font-semibold text-ink">
                     {report.distro.name}
                   </p>
-                  <p className="text-[11px] text-neutral-400">
+                  <p className="text-[11px] text-muted">
                     Gestor de paquetes:{' '}
                     <span className="font-mono text-rose-300">
                       {report.distro.package_manager}
@@ -310,7 +310,7 @@ export default function SystemDoctorModal({
                 {report.checks.map((check) => (
                   <div
                     key={check.id}
-                    className="flex items-start gap-3 rounded-xl border border-neutral-800 bg-neutral-950/60 p-3.5"
+                    className="flex items-start gap-3 rounded-xl border border-line bg-page/60 p-3.5"
                   >
                     <span
                       className={`mt-0.5 shrink-0 rounded-md border px-2 py-0.5 text-[10px] font-bold ${
@@ -323,16 +323,16 @@ export default function SystemDoctorModal({
                     </span>
                     <div className="min-w-0 flex-1">
                       <div className="flex flex-wrap items-center gap-2">
-                        <span className="font-semibold text-neutral-100">
+                        <span className="font-semibold text-ink">
                           {check.label}
                         </span>
                         {!check.required && (
-                          <span className="rounded border border-neutral-700 bg-neutral-800/60 px-1.5 py-0.5 text-[10px] text-neutral-400">
+                          <span className="rounded border border-line-strong bg-raised/60 px-1.5 py-0.5 text-[10px] text-muted">
                             Opcional
                           </span>
                         )}
                       </div>
-                      <p className="mt-0.5 break-all font-mono text-[11px] text-neutral-400">
+                      <p className="mt-0.5 break-all font-mono text-[11px] text-muted">
                         {check.detail}
                       </p>
                       {check.status !== 'ok' && check.fix && (
@@ -354,7 +354,7 @@ export default function SystemDoctorModal({
                 }`}
               >
                 <div className="flex flex-wrap items-center justify-between gap-2">
-                  <div className="flex items-center gap-2 font-semibold text-neutral-100">
+                  <div className="flex items-center gap-2 font-semibold text-ink">
                     <CheckCircle2
                       className={`h-4 w-4 ${
                         report.th175_ready ? 'text-emerald-400' : 'text-amber-400'
@@ -372,15 +372,15 @@ export default function SystemDoctorModal({
                     {report.th175_ready ? 'th175 listo' : 'th175 necesita D3DX11'}
                   </span>
                 </div>
-                <p className="text-[11px] leading-relaxed text-neutral-300">
+                <p className="text-[11px] leading-relaxed text-ink-soft">
                   {report.th175_ready
                     ? 'La DLL d3dx11_43 está presente en el prefijo Wine; th175 puede iniciarse.'
                     : 'Falta d3dx11_43.dll en el prefijo Wine. th175 no arrancará hasta instalarla.'}
                 </p>
-                <p className="break-all font-mono text-[11px] text-neutral-400">
+                <p className="break-all font-mono text-[11px] text-muted">
                   Prefijo: {report.d3dx11.prefix}
                 </p>
-                <p className="break-all font-mono text-[11px] text-neutral-400">
+                <p className="break-all font-mono text-[11px] text-muted">
                   DLL: {report.d3dx11.path || 'no encontrada'}
                 </p>
               </div>
@@ -395,7 +395,7 @@ export default function SystemDoctorModal({
                   }`}
                 >
                   <div className="flex flex-wrap items-center justify-between gap-2">
-                    <div className="flex items-center gap-2 font-semibold text-neutral-100">
+                    <div className="flex items-center gap-2 font-semibold text-ink">
                       <CheckCircle2
                         className={`h-4 w-4 ${
                           report.dxvk.status === 'ok' ? 'text-emerald-400' : 'text-amber-400'
@@ -413,14 +413,14 @@ export default function SystemDoctorModal({
                       {report.dxvk.status === 'ok' ? 'Activo' : 'No instalado'}
                     </span>
                   </div>
-                  <p className="text-[11px] leading-relaxed text-neutral-300">{report.dxvk.detail}</p>
+                  <p className="text-[11px] leading-relaxed text-ink-soft">{report.dxvk.detail}</p>
                 </div>
               )}
 
               {/* Repair plan */}
-              <div className="space-y-3 border-t border-neutral-800 pt-4">
+              <div className="space-y-3 border-t border-line pt-4">
                 <div className="flex items-center justify-between gap-3">
-                  <h4 className="text-xs font-bold text-neutral-100">
+                  <h4 className="text-xs font-bold text-ink">
                     Plan de reparación
                   </h4>
                   {!repairPlan && (
@@ -428,7 +428,7 @@ export default function SystemDoctorModal({
                       onClick={prepareRepair}
                       disabled={planLoading || repairing}
                       aria-label="Preparar plan de reparación sin ejecutarlo"
-                      className="flex items-center gap-1.5 rounded-lg border border-neutral-700 bg-neutral-800 px-3 py-1.5 text-xs font-semibold text-neutral-200 transition-colors hover:bg-neutral-700 hover:text-white disabled:cursor-not-allowed disabled:opacity-50"
+                      className="flex items-center gap-1.5 rounded-lg border border-line-strong bg-raised px-3 py-1.5 text-xs font-semibold text-ink-2 transition-colors hover:bg-raised-2 hover:text-ink disabled:cursor-not-allowed disabled:opacity-50"
                     >
                       {planLoading ? (
                         <Loader2 className="h-3.5 w-3.5 animate-spin" />
@@ -440,7 +440,7 @@ export default function SystemDoctorModal({
                   )}
                 </div>
 
-                <p className="text-[11px] leading-relaxed text-neutral-400">
+                <p className="text-[11px] leading-relaxed text-muted">
                   «Preparar reparación» solo consulta <code className="font-mono text-rose-300">cli repair</code> y
                   muestra las acciones previstas. No modifica el sistema.
                 </p>
@@ -462,17 +462,17 @@ export default function SystemDoctorModal({
                     {repairPlan.actions.map((action) => (
                       <div
                         key={action.id}
-                        className="rounded-xl border border-neutral-800 bg-neutral-950/60 p-3.5 space-y-1.5"
+                        className="rounded-xl border border-line bg-page/60 p-3.5 space-y-1.5"
                       >
                         <div className="flex flex-wrap items-center gap-2">
-                          <span className="font-semibold text-neutral-100">
+                          <span className="font-semibold text-ink">
                             {action.label}
                           </span>
                           <span
                             className={`rounded border px-1.5 py-0.5 text-[10px] font-semibold ${
                               action.available
                                 ? 'border-sky-500/40 bg-sky-950/40 text-sky-300'
-                                : 'border-neutral-700 bg-neutral-800/60 text-neutral-400'
+                                : 'border-line-strong bg-raised/60 text-muted'
                             }`}
                           >
                             {action.available ? 'Disponible' : 'No disponible automáticamente'}
@@ -493,15 +493,15 @@ export default function SystemDoctorModal({
                           )}
                         </div>
                         {action.packages && action.packages.length > 0 && (
-                          <p className="text-[11px] text-neutral-400">
+                          <p className="text-[11px] text-muted">
                             Paquetes:{' '}
-                            <span className="font-mono text-neutral-300">
+                            <span className="font-mono text-ink-soft">
                               {action.packages.join(', ')}
                             </span>
                           </p>
                         )}
                         {action.command.length > 0 && (
-                          <p className="break-all font-mono text-[10px] text-neutral-500">
+                          <p className="break-all font-mono text-[10px] text-subtle">
                             {action.command.join(' ')}
                           </p>
                         )}
@@ -528,14 +528,14 @@ export default function SystemDoctorModal({
                     <div className="flex items-center justify-end gap-2">
                       <button
                         onClick={() => setConfirming(false)}
-                        className="rounded-lg border border-neutral-700 px-3 py-1.5 text-xs font-medium text-neutral-300 transition-colors hover:bg-neutral-800"
+                        className="rounded-lg border border-line-strong px-3 py-1.5 text-xs font-medium text-ink-soft transition-colors hover:bg-raised"
                       >
                         Cancelar
                       </button>
                       <button
                         onClick={executeRepair}
                         aria-label="Confirmar y ejecutar la reparación ahora"
-                        className="flex items-center gap-1.5 rounded-lg bg-rose-600 px-4 py-1.5 text-xs font-semibold text-white shadow transition-all hover:bg-rose-500"
+                        className="flex items-center gap-1.5 rounded-lg bg-rose-600 px-4 py-1.5 text-xs font-semibold text-on-accent shadow transition-all hover:bg-rose-500"
                       >
                         <Play className="h-3.5 w-3.5 fill-current" />
                         Sí, reparar ahora
@@ -555,7 +555,7 @@ export default function SystemDoctorModal({
                       </p>
                       {repairStep && (
                         <div
-                          className="mt-2 h-1.5 w-full overflow-hidden rounded-full bg-neutral-800"
+                          className="mt-2 h-1.5 w-full overflow-hidden rounded-full bg-raised"
                           role="progressbar"
                           aria-valuemin={0}
                           aria-valuemax={repairStep.total}
@@ -610,7 +610,7 @@ export default function SystemDoctorModal({
                         <button
                           onClick={executeRepair}
                           disabled={repairing}
-                          className="flex items-center gap-1.5 rounded-lg bg-amber-600 px-3 py-1.5 text-xs font-semibold text-white transition-colors hover:bg-amber-500 disabled:opacity-50"
+                          className="flex items-center gap-1.5 rounded-lg bg-amber-600 px-3 py-1.5 text-xs font-semibold text-on-accent transition-colors hover:bg-amber-500 disabled:opacity-50"
                         >
                           <RefreshCw className="h-3.5 w-3.5" />
                           Reintentar
@@ -621,10 +621,10 @@ export default function SystemDoctorModal({
                     {(repairResult.results || []).map((result) => (
                       <div
                         key={result.id}
-                        className="rounded-xl border border-neutral-800 bg-neutral-950/60 p-3.5 space-y-1.5"
+                        className="rounded-xl border border-line bg-page/60 p-3.5 space-y-1.5"
                       >
                         <div className="flex flex-wrap items-center gap-2">
-                          <span className="font-semibold text-neutral-100">
+                          <span className="font-semibold text-ink">
                             {repairResult.plan?.actions.find((a) => a.id === result.id)?.label ?? result.id}
                           </span>
                           <span
@@ -637,14 +637,14 @@ export default function SystemDoctorModal({
                           <p className="text-xs text-amber-200">{result.hint}</p>
                         )}
                         {result.status === 'skipped' && (result.error || result.output) && (
-                          <p className="text-[11px] text-neutral-400">{result.error || result.output}</p>
+                          <p className="text-[11px] text-muted">{result.error || result.output}</p>
                         )}
                         {result.status !== 'skipped' && (result.error || result.output) && (
-                          <details className="text-[10px] text-neutral-500">
-                            <summary className="cursor-pointer select-none hover:text-neutral-300">
+                          <details className="text-[10px] text-subtle">
+                            <summary className="cursor-pointer select-none hover:text-ink-soft">
                               Detalle técnico
                             </summary>
-                            <p className="mt-1 max-h-32 overflow-y-auto whitespace-pre-wrap break-all font-mono text-neutral-400">
+                            <p className="mt-1 max-h-32 overflow-y-auto whitespace-pre-wrap break-all font-mono text-muted">
                               {[result.error, result.output].filter(Boolean).join('\n')}
                             </p>
                           </details>
@@ -658,7 +658,7 @@ export default function SystemDoctorModal({
           )}
 
           {!report && !loading && !doctorError && (
-            <div className="flex items-center gap-2 rounded-xl border border-neutral-800 bg-neutral-950/70 p-4 text-neutral-400">
+            <div className="flex items-center gap-2 rounded-xl border border-line bg-page/70 p-4 text-muted">
               <MinusCircle className="h-4 w-4" />
               <span>Sin datos de diagnóstico todavía.</span>
             </div>
@@ -666,12 +666,12 @@ export default function SystemDoctorModal({
         </div>
 
         {/* Footer */}
-        <div className="flex flex-wrap items-center justify-between gap-3 border-t border-neutral-800 bg-neutral-950/70 px-6 py-4">
+        <div className="flex flex-wrap items-center justify-between gap-3 border-t border-line bg-page/70 px-6 py-4">
           <button
             onClick={loadDoctor}
             disabled={loading || repairing}
             aria-label="Volver a comprobar el diagnóstico del sistema"
-            className="flex items-center gap-1.5 rounded-lg border border-neutral-700 px-3.5 py-2 text-xs font-medium text-neutral-300 transition-colors hover:bg-neutral-800 disabled:cursor-not-allowed disabled:opacity-50"
+            className="flex items-center gap-1.5 rounded-lg border border-line-strong px-3.5 py-2 text-xs font-medium text-ink-soft transition-colors hover:bg-raised disabled:cursor-not-allowed disabled:opacity-50"
           >
             <RefreshCw className={`h-3.5 w-3.5 ${loading ? 'animate-spin' : ''}`} />
             <span>Volver a comprobar</span>
@@ -682,7 +682,7 @@ export default function SystemDoctorModal({
               <button
                 onClick={() => setConfirming(true)}
                 aria-label={firstRun ? 'Instalar todo lo necesario' : 'Reparar ahora'}
-                className={`flex items-center gap-1.5 rounded-lg bg-rose-600 font-semibold text-white shadow transition-all hover:bg-rose-500 ${
+                className={`flex items-center gap-1.5 rounded-lg bg-rose-600 font-semibold text-on-accent shadow transition-all hover:bg-rose-500 ${
                   firstRun ? 'px-5 py-3 text-sm' : 'px-4 py-2 text-xs'
                 }`}
               >
@@ -697,7 +697,7 @@ export default function SystemDoctorModal({
             )}
             <button
               onClick={onClose}
-              className="rounded-lg bg-neutral-800 px-4 py-2 text-xs font-medium text-neutral-200 transition-colors hover:bg-neutral-700"
+              className="rounded-lg bg-raised px-4 py-2 text-xs font-medium text-ink-2 transition-colors hover:bg-raised-2"
             >
               Cerrar
             </button>

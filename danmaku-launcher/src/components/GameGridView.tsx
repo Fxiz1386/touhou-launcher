@@ -24,9 +24,9 @@ export default function GameGridView({
 }: GameGridViewProps) {
   if (games.length === 0) {
     return (
-      <div className="flex flex-col items-center justify-center p-16 text-center text-neutral-400">
-        <p className="text-base font-semibold text-neutral-300">No se encontraron juegos de Touhou</p>
-        <p className="mt-1 text-xs text-neutral-500">Prueba ajustando el término de búsqueda o la era seleccionada.</p>
+      <div className="flex flex-col items-center justify-center p-16 text-center text-muted">
+        <p className="text-base font-semibold text-ink-soft">No se encontraron juegos de Touhou</p>
+        <p className="mt-1 text-xs text-subtle">Prueba ajustando el término de búsqueda o la era seleccionada.</p>
       </div>
     );
   }
@@ -43,8 +43,8 @@ export default function GameGridView({
             onClick={() => onSelectGame(game)}
             className={`group relative flex flex-col rounded-xl p-2 transition-all duration-200 cursor-pointer ${
               isSelected
-                ? 'bg-neutral-800/90 ring-2 ring-rose-500 shadow-lg shadow-rose-950/30'
-                : 'bg-neutral-900/60 hover:bg-neutral-800/70 border border-neutral-800/60'
+                ? 'bg-raised/90 ring-2 ring-rose-500 shadow-lg shadow-rose-950/30'
+                : 'bg-surface/60 hover:bg-raised/70 border border-line/60'
             }`}
           >
             {/* Box Cover */}
@@ -70,7 +70,7 @@ export default function GameGridView({
                         e.stopPropagation();
                         onLaunchGame(game);
                       }}
-                      className="flex items-center gap-2 rounded-lg bg-rose-600 hover:bg-rose-500 text-white px-4 py-2 text-xs font-bold shadow-lg transform active:scale-95 transition-all"
+                      className="flex items-center gap-2 rounded-lg bg-rose-600 hover:bg-rose-500 text-on-accent px-4 py-2 text-xs font-bold shadow-lg transform active:scale-95 transition-all"
                     >
                       <Play className="h-4 w-4 fill-current" />
                       <span>JUGAR</span>
@@ -81,7 +81,7 @@ export default function GameGridView({
                         e.stopPropagation();
                         onInstallPrompt(game);
                       }}
-                      className="flex items-center gap-2 rounded-lg bg-neutral-800 hover:bg-neutral-700 text-neutral-200 px-3 py-2 text-xs font-semibold shadow-lg border border-neutral-600"
+                      className="flex items-center gap-2 rounded-lg bg-raised hover:bg-raised-2 text-ink-2 px-3 py-2 text-xs font-semibold shadow-lg border border-line-strong"
                     >
                       <Download className="h-3.5 w-3.5" />
                       <span>Instalar</span>
@@ -105,7 +105,7 @@ export default function GameGridView({
               >
                 <Heart
                   className={`h-3.5 w-3.5 transition-colors ${
-                    game.isFavorite ? 'fill-rose-500 text-rose-500' : 'text-neutral-300 hover:text-rose-400'
+                    game.isFavorite ? 'fill-rose-500 text-rose-500' : 'text-ink-soft hover:text-rose-400'
                   }`}
                 />
               </button>
@@ -116,15 +116,15 @@ export default function GameGridView({
               <div className="flex items-center justify-between text-[11px]">
                 <span className="font-mono font-semibold text-rose-400">{game.code}</span>
                 {game.installed ? (
-                  <span className="flex items-center gap-1 text-neutral-400">
+                  <span className="flex items-center gap-1 text-muted">
                     <Clock className="h-3 w-3" />
                     <span>{formatPlaytime(game.playTimeMinutes)}</span>
                   </span>
                 ) : (
-                  <span className="text-neutral-500 text-[10px]">No instalado</span>
+                  <span className="text-subtle text-[10px]">No instalado</span>
                 )}
               </div>
-              <p className="mt-0.5 text-xs font-medium text-neutral-200 line-clamp-1">
+              <p className="mt-0.5 text-xs font-medium text-ink-2 line-clamp-1">
                 {game.titleEnglish}
               </p>
               {game.highScore > 0 && (

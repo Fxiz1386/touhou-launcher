@@ -169,16 +169,16 @@ export default function UpdateBanner() {
   };
 
   return (
-    <div className="mx-6 mt-3 mb-2 flex flex-col gap-3 rounded-xl border border-sky-500/30 bg-gradient-to-r from-sky-950/60 via-neutral-900 to-neutral-900 px-4 py-3 shadow-lg backdrop-blur-md md:flex-row md:items-center md:justify-between">
+    <div className="mx-6 mt-3 mb-2 flex flex-col gap-3 rounded-xl border border-sky-500/30 bg-gradient-to-r from-sky-950/60 via-surface to-surface px-4 py-3 shadow-lg backdrop-blur-md md:flex-row md:items-center md:justify-between">
       <div className="flex items-start gap-3">
         <div className="mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-sky-500/15 text-sky-300">
           <ArrowUpCircle className="h-4 w-4" />
         </div>
         <div className="min-w-0">
-          <p className="text-sm font-semibold text-neutral-100">
+          <p className="text-sm font-semibold text-ink">
             Hay una versión nueva: {withV(info.remoteVersion)} (tenés {withV(info.localVersion)})
           </p>
-          <div className="mt-0.5 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-neutral-400">
+          <div className="mt-0.5 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted">
             {sizeLabel && <span>Aproximadamente {sizeLabel}</span>}
             {phase === 'installing' && (
               <span className="text-sky-300">Verificando e instalando…</span>
@@ -196,7 +196,7 @@ export default function UpdateBanner() {
 
           {phase === 'downloading' && (
             <div className="mt-2 flex items-center gap-2">
-              <div className="h-1.5 w-40 overflow-hidden rounded-full bg-neutral-800">
+              <div className="h-1.5 w-40 overflow-hidden rounded-full bg-raised">
                 <div
                   className={`h-full rounded-full bg-sky-400 transition-all ${
                     percent === null ? 'w-1/2 animate-pulse' : ''
@@ -204,7 +204,7 @@ export default function UpdateBanner() {
                   style={percent === null ? undefined : { width: `${percent}%` }}
                 />
               </div>
-              <span className="text-[11px] tabular-nums text-neutral-400">
+              <span className="text-[11px] tabular-nums text-muted">
                 {percent === null ? 'Descargando…' : `${percent}%`}
               </span>
             </div>
@@ -217,7 +217,7 @@ export default function UpdateBanner() {
           type="button"
           onClick={handlePrimary}
           disabled={busy}
-          className="flex items-center gap-1.5 rounded-lg bg-sky-600 px-3 py-1.5 text-xs font-semibold text-white shadow transition-colors hover:bg-sky-500 disabled:cursor-not-allowed disabled:opacity-60"
+          className="flex items-center gap-1.5 rounded-lg bg-sky-600 px-3 py-1.5 text-xs font-semibold text-on-accent shadow transition-colors hover:bg-sky-500 disabled:cursor-not-allowed disabled:opacity-60"
         >
           {phase === 'done' ? (
             <RotateCw className="h-3.5 w-3.5" />
@@ -233,7 +233,7 @@ export default function UpdateBanner() {
           type="button"
           onClick={openReleases}
           disabled={busy}
-          className="flex items-center gap-1.5 rounded-lg border border-neutral-700 bg-neutral-800/80 px-3 py-1.5 text-xs font-semibold text-neutral-200 transition-colors hover:bg-neutral-700 disabled:cursor-not-allowed disabled:opacity-60"
+          className="flex items-center gap-1.5 rounded-lg border border-line-strong bg-raised/80 px-3 py-1.5 text-xs font-semibold text-ink-2 transition-colors hover:bg-raised-2 disabled:cursor-not-allowed disabled:opacity-60"
         >
           <ExternalLink className="h-3.5 w-3.5" />
           <span>Ver novedades</span>
@@ -245,7 +245,7 @@ export default function UpdateBanner() {
             onClick={() => setDismissed(true)}
             disabled={busy}
             aria-label="Ocultar aviso de actualización"
-            className="flex items-center gap-1 rounded-lg px-2 py-1.5 text-xs font-medium text-neutral-400 transition-colors hover:text-neutral-200 disabled:cursor-not-allowed disabled:opacity-60"
+            className="flex items-center gap-1 rounded-lg px-2 py-1.5 text-xs font-medium text-muted transition-colors hover:text-ink-2 disabled:cursor-not-allowed disabled:opacity-60"
           >
             <X className="h-3.5 w-3.5" />
             <span>Ahora no</span>
