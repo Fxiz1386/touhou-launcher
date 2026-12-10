@@ -10,6 +10,12 @@ const {
 } = require('./first-run.cjs');
 const { parseLaunchOutput, isAllowedLogPath, launchSummaryEntries, isFreshLog } = require('./launch-result.cjs');
 const { summarizeSystem, exportFileName } = require('./system-summary.cjs');
+const { createDiscordPresence, buildActivity } = require('./discord-rpc.cjs');
+
+// Discord Rich Presence (aplicación «Touhou Launcher»; el ID es público).
+// TOUHOU_DISCORD=0 lo desactiva; TOUHOU_DISCORD_CLIENT_ID permite otro ID.
+const DISCORD_CLIENT_ID = process.env.TOUHOU_DISCORD_CLIENT_ID || '1580719323457257726';
+const COVER_BASE_URL = 'https://raw.githubusercontent.com/Fxiz1386/touhou-launcher/main/danmaku-launcher/public/covers';
 const { createRepairProgressParser } = require('./repair-progress.cjs');
 const { createLauncherLog, captureConsole, tailLines } = require('./launcher-log.cjs');
 const { ensureGameDesktopEntry } = require('./game-desktop-entry.cjs');
@@ -49,9 +55,17 @@ if (!fs.existsSync(PROJECT_DIR)) {
   fs.mkdirSync(PROJECT_DIR, { recursive: true });
 }
 
+// (definido tras el registro: usa launcherLog para depuración)
+let discordPresence = { setActivity() {}, clear() {}, close() {} };
+
 // Registro propio del launcher: <proyecto>/logs/launcher.log + consola en vivo.
 const launcherLog = createLauncherLog({ filePath: path.join(PROJECT_DIR, 'logs', 'launcher.log') });
 captureConsole(launcherLog);
+discordPresence = createDiscordPresence({
+  clientId: process.env.TOUHOU_DISCORD === '0' ? '' : DISCORD_CLIENT_ID,
+  log: (m) => launcherLog.log('debug', 'launcher', m),
+});
+app.on('will-quit', () => discordPresence.close());
 // Ventana que recibe las entradas en vivo (se asigna al crear la principal).
 let logWindow = null;
 launcherLog.subscribe((entry) => {
@@ -1048,11 +1062,20 @@ ipcMain.handle('launch-game', async (_event, payload) => {
     // TOUHOU_KEEP_WINDOW=1 lo desactiva.
     const minimized = minimizeForGame();
     const launchStartedAt = Date.now();
+    discordPresence.setActivity(
+      buildActivity({
+        title: typeof title === 'string' && title ? title : String(gameId).toUpperCase(),
+        code: String(gameId).toUpperCase(),
+        startedAt: launchStartedAt,
+        coverUrl: safeCover ? `${COVER_BASE_URL}/${safeCover}.jpg` : null,
+      })
+    );
     let stdout;
     let stderr;
     try {
       ({ stdout, stderr } = await runCli(['launch', gameId, backendMode, backendLang]));
     } finally {
+      discordPresence.clear();
       // Al terminar (o si el juego no llegó a arrancar) vuelve al frente para
       // mostrar el resultado o el error.
       if (minimized) restoreAfterGame();
