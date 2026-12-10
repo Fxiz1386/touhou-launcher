@@ -1,4 +1,3 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
 import {
   Wrench,
   X,
@@ -15,12 +14,10 @@ import {
 } from 'lucide-react';
 import type {
   DoctorReport,
-  RepairPlan,
-  RepairResult,
-  RepairStep,
   RepairActionResultStatus,
 } from '../types/touhou.ts';
 import ModalFrame from './ModalFrame.tsx';
+import { useSystemDoctor } from '../hooks/useSystemDoctor.ts';
 
 interface SystemDoctorModalProps {
   isOpen: boolean;
@@ -46,154 +43,31 @@ export default function SystemDoctorModal({
   onClose,
   firstRun = false,
 }: SystemDoctorModalProps) {
-  const [report, setReport] = useState<DoctorReport | null>(null);
-  const [loading, setLoading] = useState(false);
-  const [doctorError, setDoctorError] = useState<string | null>(null);
-
-  const [repairPlan, setRepairPlan] = useState<RepairPlan | null>(null);
-  const [planLoading, setPlanLoading] = useState(false);
-  const [planError, setPlanError] = useState<string | null>(null);
-
-  const [confirming, setConfirming] = useState(false);
-  const [repairing, setRepairing] = useState(false);
-  const [repairStep, setRepairStep] = useState<RepairStep | null>(null);
-  const repairingRef = useRef(false);
-  // Evita preparar el plan más de una vez por apertura en primera ejecución.
-  const autoPreparedRef = useRef(false);
-  const [repairResult, setRepairResult] = useState<RepairResult | null>(null);
-  const [repairError, setRepairError] = useState<string | null>(null);
-
-  const loadDoctor = useCallback(async () => {
-    setLoading(true);
-    setDoctorError(null);
-    try {
-      if (!window.danmakuAPI?.getDoctor) {
-        setDoctorError('El backend nativo no está disponible en este entorno.');
-        setReport(null);
-        return;
-      }
-      const next = await window.danmakuAPI.getDoctor();
-      if (!next || next.success === false) {
-        setDoctorError(next?.error || 'El diagnóstico no devolvió resultados.');
-        setReport(null);
-        return;
-      }
-      setReport(next);
-    } catch (err) {
-      setDoctorError(String(err));
-      setReport(null);
-    } finally {
-      setLoading(false);
-    }
-  }, []);
-
-  // Solo consulta `cli repair` y muestra las acciones previstas: no instala
-  // nada por sí mismo. Se reutiliza al pulsar el botón y en primera ejecución.
-  const prepareRepair = useCallback(async () => {
-    setPlanLoading(true);
-    setPlanError(null);
-    setRepairResult(null);
-    setRepairError(null);
-    setConfirming(false);
-    try {
-      if (!window.danmakuAPI?.getRepairPlan) {
-        setPlanError('El backend nativo no está disponible en este entorno.');
-        return;
-      }
-      const plan = await window.danmakuAPI.getRepairPlan();
-      if (!plan || plan.success === false) {
-        setPlanError(plan?.error || 'El plan de reparación no devolvió resultados.');
-        setRepairPlan(null);
-        return;
-      }
-      setRepairPlan(plan);
-    } catch (err) {
-      setPlanError(String(err));
-      setRepairPlan(null);
-    } finally {
-      setPlanLoading(false);
-    }
-  }, []);
-
-  // Al abrir, pedimos un diagnóstico fresco y limpiamos el estado de reparación.
-  // En la primera ejecución preparamos el plan automáticamente una sola vez por
-  // apertura, para que el usuario vea el botón de instalación sin pasos extra.
-  useEffect(() => {
-    if (!isOpen) {
-      autoPreparedRef.current = false;
-      return;
-    }
-    setRepairPlan(null);
-    setPlanError(null);
-    setRepairResult(null);
-    setRepairError(null);
-    setConfirming(false);
-    loadDoctor();
-    if (firstRun && !autoPreparedRef.current) {
-      autoPreparedRef.current = true;
-      void prepareRepair();
-    }
-  }, [isOpen, firstRun, loadDoctor, prepareRepair]);
-
-  // Cierre accesible con Escape.
-  useEffect(() => {
-    if (!isOpen) return;
-    const handleKeyDown = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') onClose();
-    };
-    window.addEventListener('keydown', handleKeyDown);
-    return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [isOpen, onClose]);
-
-  const executeRepair = async () => {
-    // Guard síncrono: `setRepairing` no aplica hasta el siguiente render, así
-    // que dos clics/teclas en el mismo tick podrían duplicar la reparación.
-    if (repairingRef.current || repairing) return;
-    repairingRef.current = true;
-    setConfirming(false);
-    setRepairing(true);
-    setRepairError(null);
-    setRepairResult(null);
-    setRepairStep(null);
-    const unsubscribe = window.danmakuAPI?.onRepairProgress?.((step) => setRepairStep(step));
-    try {
-      if (!window.danmakuAPI?.runRepair) {
-        setRepairError('El backend nativo no está disponible en este entorno.');
-        return;
-      }
-      const result = await window.danmakuAPI.runRepair();
-      if (!result) {
-        setRepairError('La reparación no devolvió resultados.');
-        return;
-      }
-      setRepairResult(result);
-      if (!result.success && (!result.results || result.results.length === 0)) {
-        setRepairError(result.error || 'La reparación falló sin detalle del backend.');
-      }
-    } catch (err) {
-      setRepairError(String(err));
-    } finally {
-      unsubscribe?.();
-      setRepairStep(null);
-      repairingRef.current = false;
-      setRepairing(false);
-      // Refrescamos el diagnóstico para reflejar el nuevo estado del sistema.
-      await loadDoctor();
-    }
-  };
+  const {
+    report,
+    loading,
+    doctorError,
+    repairPlan,
+    planLoading,
+    planError,
+    confirming,
+    setConfirming,
+    repairing,
+    repairStep,
+    repairResult,
+    repairError,
+    loadDoctor,
+    prepareRepair,
+    executeRepair,
+    availableActions,
+    hasActions,
+  } = useSystemDoctor(isOpen, firstRun);
 
   if (!isOpen) return null;
-
-  const availableActions = repairPlan?.actions.filter((action) => action.available) ?? [];
-  const hasActions = (repairPlan?.actions.length ?? 0) > 0;
 
   return (
     <ModalFrame label="Diagnóstico y reparación del sistema" onBackdropClick={onClose}>
       <div
-        role="dialog"
-        aria-modal="true"
-        aria-labelledby="system-doctor-title"
-        onClick={(event) => event.stopPropagation()}
         className="relative flex max-h-[90vh] w-full max-w-2xl flex-col overflow-hidden rounded-2xl border border-line bg-surface shadow-2xl"
       >
         {/* Header */}

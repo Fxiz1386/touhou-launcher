@@ -113,8 +113,12 @@ try {
   ];
 
   for (const theme of ['dark', 'light']) {
-    await call('Page.reload');
-    await sleep(800);
+    // Recargar durante el arranque aborta la carga y ensucia launcher.log:
+    // solo se recarga a partir de la segunda pasada.
+    if (theme !== 'dark') {
+      await call('Page.reload');
+      await sleep(800);
+    }
     await waitReady();
     await setTheme(theme);
     await sleep(300);

@@ -3,7 +3,7 @@ import { DANMAKU_MODE_LABELS, type DanmakuMode } from './DanmakuCanvas.tsx';
 import type { ThemeMode, EffectiveTheme } from '../utils/themeLogic.ts';
 
 interface NavbarProps {
-  onOpenRustBridge: () => void;
+  onOpenLogConsole: () => void;
   onOpenZipInstaller: () => void;
   onOpenBundleImport: () => void;
   onOpenGamepadHelp: () => void;
@@ -22,7 +22,7 @@ interface NavbarProps {
 }
 
 export default function Navbar({
-  onOpenRustBridge,
+  onOpenLogConsole,
   onOpenZipInstaller,
   onOpenBundleImport,
   onOpenGamepadHelp,
@@ -108,7 +108,7 @@ export default function Navbar({
         </button>
 
         <button
-          onClick={onOpenRustBridge}
+          onClick={onOpenLogConsole}
           className="flex items-center gap-1.5 text-ink-soft hover:text-ink transition-colors whitespace-nowrap py-1"
         >
           <Terminal className="h-4 w-4" />

@@ -26,7 +26,7 @@ import {
 } from '../utils/logConsole.ts';
 import ModalFrame from './ModalFrame.tsx';
 
-interface RustBridgeModalProps {
+interface LogConsoleModalProps {
   isOpen: boolean;
   onClose: () => void;
   ipcLogs: RustIpcLog[];
@@ -129,7 +129,7 @@ function LogRow({ entry, expanded, onToggle }: { entry: ConsoleEntry; expanded: 
   );
 }
 
-export default function RustBridgeModal({
+export default function LogConsoleModal({
   isOpen,
   onClose,
   ipcLogs,
@@ -137,7 +137,7 @@ export default function RustBridgeModal({
   launcherLogPath = null,
   homeDir = null,
   onClearLogs,
-}: RustBridgeModalProps) {
+}: LogConsoleModalProps) {
   const [copied, setCopied] = useState(false);
   const [sources, setSources] = useState<ConsoleSource[]>(ALL_SOURCES);
   const [minLevel, setMinLevel] = useState<ConsoleLevel>('info');

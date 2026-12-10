@@ -1,13 +1,12 @@
-import { useState, useEffect } from 'react';
 import { X, Archive, Sparkles, CheckCircle2, ShieldCheck, FolderOpen, AlertCircle, KeyRound, Lock } from 'lucide-react';
-import type { TouhouGame, BackendDetectedZip, RustIpcLog } from '../types/touhou.ts';
+import type { RustIpcLog } from '../types/touhou.ts';
 import ModalFrame from './ModalFrame.tsx';
+import { useZipInstaller } from '../hooks/useZipInstaller.ts';
 
 interface ZipInstallerModalProps {
   isOpen: boolean;
   onClose: () => void;
   onGameInstalled: (gameCode: string) => void;
-  availableGames: TouhouGame[];
   onAddLog?: (
     command: string,
     payload: Record<string, unknown>,
@@ -24,211 +23,31 @@ export default function ZipInstallerModal({
   isOpen,
   onClose,
   onGameInstalled,
-  availableGames,
   onAddLog,
   onUpdateLog,
 }: ZipInstallerModalProps) {
-  const [selectedPath, setSelectedPath] = useState<string>('');
-  const [selectedFileName, setSelectedFileName] = useState<string>('');
-  const [detectedDownloads, setDetectedDownloads] = useState<BackendDetectedZip[]>([]);
-  const [installStep, setInstallStep] = useState<'idle' | 'extracting' | 'completed' | 'error'>('idle');
-  // Suposición por nombre de archivo (solo para el registro); el juego y la
-  // carpeta reales llegan en la respuesta del backend (`installed`).
-  const [detectedGame, setDetectedGame] = useState<string>('');
-  const [installed, setInstalled] = useState<{ gameName: string; targetDir: string | null } | null>(null);
-  const [errorMessage, setErrorMessage] = useState<string | null>(null);
-  const [customPassword, setCustomPassword] = useState<string>('');
-  const [showPasswordInput, setShowPasswordInput] = useState<boolean>(false);
-
-  // Scan downloads when modal opens
-  useEffect(() => {
-    if (isOpen && window.danmakuAPI) {
-      window.danmakuAPI.scanDownloads().then((zips) => {
-        if (zips && zips.length > 0) {
-          setDetectedDownloads(zips);
-          if (!selectedPath) {
-            setSelectedPath(zips[0].path);
-            setSelectedFileName(zips[0].fileName);
-            if (zips[0].gameId) setDetectedGame(zips[0].gameId);
-          }
-        }
-      }).catch(console.error);
-    }
-  }, [isOpen]);
+  const {
+    selectedPath,
+    setSelectedPath,
+    selectedFileName,
+    setSelectedFileName,
+    detectedDownloads,
+    installStep,
+    setInstallStep,
+    detectedGame,
+    setDetectedGame,
+    installed,
+    errorMessage,
+    customPassword,
+    setCustomPassword,
+    showPasswordInput,
+    setShowPasswordInput,
+    handlePickFile,
+    handleStartInstall,
+    resetAndClose,
+  } = useZipInstaller({ isOpen, onClose, onGameInstalled, onAddLog, onUpdateLog });
 
   if (!isOpen) return null;
-
-  const guessGameFromFilename = (fileName: string) => {
-    const lower = fileName.toLowerCase();
-    // Spin-offs first
-    if (lower.includes('th185') || lower.includes('18.5') || lower.includes('black market')) return 'TH185';
-    if (lower.includes('th175') || lower.includes('17.5') || lower.includes('sunken fossil')) return 'TH175';
-    if (lower.includes('th165') || lower.includes('16.5') || lower.includes('violet detector')) return 'TH165';
-    if (lower.includes('th155') || lower.includes('15.5') || lower.includes('antinomy')) return 'TH155';
-    if (lower.includes('th145') || lower.includes('14.5') || lower.includes('urban legend')) return 'TH145';
-    if (lower.includes('th143') || lower.includes('14.3') || lower.includes('impossible spell')) return 'TH143';
-    if (lower.includes('th135') || lower.includes('13.5') || lower.includes('hopeless masquerade')) return 'TH135';
-    if (lower.includes('th128') || lower.includes('12.8') || lower.includes('fairy wars')) return 'TH128';
-    if (lower.includes('th125') || lower.includes('12.5') || lower.includes('double spoiler')) return 'TH125';
-    if (lower.includes('th123') || lower.includes('12.3') || lower.includes('hisoutensoku')) return 'TH123';
-    if (lower.includes('th105') || lower.includes('10.5') || lower.includes('scarlet weather')) return 'TH105';
-    if (lower.includes('th095') || lower.includes('9.5') || lower.includes('shoot the bullet')) return 'TH095';
-    if (lower.includes('th075') || lower.includes('7.5') || lower.includes('immaterial and missing')) return 'TH075';
-    // Mainline reverse order
-    if (lower.includes('th20') || lower.includes('fossilized wonders')) return 'TH20';
-    if (lower.includes('th19') || lower.includes('unfinished dream')) return 'TH19';
-    if (lower.includes('th18') || lower.includes('unconnected marketeers')) return 'TH18';
-    if (lower.includes('th17') || lower.includes('wily beast')) return 'TH17';
-    if (lower.includes('th16') || lower.includes('hidden star')) return 'TH16';
-    if (lower.includes('th15') || lower.includes('legacy of lunatic')) return 'TH15';
-    if (lower.includes('th14') || lower.includes('double dealing')) return 'TH14';
-    if (lower.includes('th13') || lower.includes('ten desires')) return 'TH13';
-    if (lower.includes('th12') || lower.includes('fantastic object') || lower.includes('ufo')) return 'TH12';
-    if (lower.includes('th11') || lower.includes('subterranean animism') || lower.includes('chireiden')) return 'TH11';
-    if (lower.includes('th10') || lower.includes('mountain of faith') || lower.includes('fuujinroku')) return 'TH10';
-    if (lower.includes('th09') || lower.includes('flower view') || lower.includes('kaeizuka')) return 'TH09';
-    if (lower.includes('th08') || lower.includes('imperishable night') || lower.includes('eiyashou')) return 'TH08';
-    if (lower.includes('th07') || lower.includes('cherry blossom') || lower.includes('youyoumu')) return 'TH07';
-    if (lower.includes('th06') || lower.includes('scarlet devil') || lower.includes('koumakyou')) return 'TH06';
-    if (lower.includes('th05') || lower.includes('mystic square')) return 'TH05';
-    if (lower.includes('th04') || lower.includes('lotus land')) return 'TH04';
-    if (lower.includes('th03') || lower.includes('phantasmagoria of dim')) return 'TH03';
-    if (lower.includes('th02') || lower.includes('story of eastern')) return 'TH02';
-    if (lower.includes('th01') || lower.includes('highly responsive')) return 'TH01';
-    return 'Touhou';
-  };
-
-  const handlePickFile = async () => {
-    if (!window.danmakuAPI) return;
-    try {
-      const picked = await window.danmakuAPI.pickZipFile();
-      if (picked) {
-        setSelectedPath(picked);
-        const name = picked.split('/').pop() || picked;
-        setSelectedFileName(name);
-        setDetectedGame(guessGameFromFilename(name));
-      }
-    } catch (e) {
-      console.error('Failed to pick zip file:', e);
-    }
-  };
-
-  const handleStartInstall = async (overridePassword?: string) => {
-    if (!selectedPath) {
-      await handlePickFile();
-      return;
-    }
-
-    if (!window.danmakuAPI) {
-      setInstallStep('error');
-      setErrorMessage('El instalador solo funciona dentro del launcher de escritorio.');
-      return;
-    }
-
-    setInstallStep('extracting');
-    setErrorMessage(null);
-    setInstalled(null);
-
-    const pwdToUse = overridePassword !== undefined ? overridePassword : customPassword;
-    const fileName = selectedFileName || selectedPath.split('/').pop() || selectedPath;
-    const logId = onAddLog?.(
-      'extract_archive:start',
-      {
-        archive_path: selectedPath,
-        file_name: fileName,
-        detected_target: detectedGame || 'desconocido',
-        extractor: '7z / Native Rust',
-        password_mode: pwdToUse ? 'custom' : 'auto (moriyashrine.org)',
-      },
-      {
-        status: 'extracting',
-        message: `Descomprimiendo y procesando archivo ${fileName}...`,
-      },
-      'running'
-    );
-
-    try {
-      const res = await window.danmakuAPI.installZip(selectedPath, pwdToUse || undefined);
-      if (res.success) {
-        const gameCode = res.game_id || detectedGame;
-        setDetectedGame(gameCode);
-        setInstalled({
-          gameName: res.game_name || res.game_id || 'el juego',
-          targetDir: res.target_dir ?? null,
-        });
-        setInstallStep('completed');
-
-        if (logId && onUpdateLog) {
-          onUpdateLog(logId, {
-            status: 'success',
-            response: {
-              status: 'extracted',
-              files_extracted: res.files_extracted,
-              game_id: res.game_id,
-              game_name: res.game_name,
-            },
-          });
-        }
-
-        onAddLog?.(
-          'install_game:success',
-          {
-            game_id: res.game_id || gameCode,
-            game_name: res.game_name || detectedGame,
-            target_dir: res.target_dir ?? null,
-            files_extracted: res.files_extracted,
-          },
-          { status: 'ready_to_play' },
-          'success'
-        );
-
-        onGameInstalled(gameCode);
-      } else {
-        setInstallStep('error');
-        setErrorMessage(res.error || 'Error al descomprimir el archivo.');
-        if (res.error && (res.error.toLowerCase().includes('contraseña') || res.error.toLowerCase().includes('password'))) {
-          setShowPasswordInput(true);
-        }
-
-        if (logId && onUpdateLog) {
-          onUpdateLog(logId, {
-            status: 'error',
-            response: { error: res.error },
-          });
-        }
-
-        onAddLog?.(
-          'install_game:error',
-          { archive_path: selectedPath },
-          { error: res.error || 'Fallo durante la extracción del archivo' },
-          'error'
-        );
-      }
-    } catch (err) {
-      setInstallStep('error');
-      setErrorMessage(String(err));
-
-      if (logId && onUpdateLog) {
-        onUpdateLog(logId, {
-          status: 'error',
-          response: { error: String(err) },
-        });
-      }
-
-      onAddLog?.(
-        'install_game:error',
-        { archive_path: selectedPath },
-        { error: String(err) },
-        'error'
-      );
-    }
-  };
-
-  const resetAndClose = () => {
-    setInstallStep('idle');
-    setErrorMessage(null);
-    onClose();
-  };
 
   return (
     <ModalFrame label="Instalador de archivos">

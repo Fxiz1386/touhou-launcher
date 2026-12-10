@@ -16,7 +16,7 @@ import GameDetailView from './components/GameDetailView.tsx';
 import ZipInstallerModal from './components/ZipInstallerModal.tsx';
 import BundleImportModal from './components/BundleImportModal.tsx';
 import UninstallModal from './components/UninstallModal.tsx';
-import RustBridgeModal from './components/RustBridgeModal.tsx';
+import LogConsoleModal from './components/LogConsoleModal.tsx';
 import GamepadHelpModal from './components/GamepadHelpModal.tsx';
 import ThemeSelectorModal from './components/ThemeSelectorModal.tsx';
 import SystemDoctorModal from './components/SystemDoctorModal.tsx';
@@ -241,7 +241,7 @@ export default function App() {
       <DanmakuCanvas mode={danmakuMode} theme={effectiveTheme} paused={runningGameId !== null} />
 
       <Navbar
-        onOpenRustBridge={() => modals.open('logs')}
+        onOpenLogConsole={() => modals.open('logs')}
         onOpenZipInstaller={() => modals.open('zip')}
         onOpenBundleImport={() => modals.open('bundle')}
         onOpenGamepadHelp={() => modals.open('gamepad')}
@@ -386,7 +386,6 @@ export default function App() {
         isOpen={modals.isOpen('zip')}
         onClose={modals.close}
         onGameInstalled={() => refreshGamesStatus()}
-        availableGames={games}
         onAddLog={addIpcLog}
         onUpdateLog={updateIpcLog}
       />
@@ -405,7 +404,7 @@ export default function App() {
         onConfirmUninstall={handleConfirmUninstall}
       />
 
-      <RustBridgeModal
+      <LogConsoleModal
         isOpen={modals.isOpen('logs')}
         onClose={modals.close}
         ipcLogs={logs.ipcLogs}
