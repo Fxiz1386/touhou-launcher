@@ -1036,7 +1036,7 @@ ipcMain.handle('launch-game', async (_event, payload) => {
     const gameEntry = ensureGameDesktopEntry({
       gameId,
       name: typeof title === 'string' && title ? title : String(gameId).toUpperCase(),
-      coverPath: safeCover ? path.join(__dirname, '../dist/covers', `${safeCover}.png`) : null,
+      coverPath: safeCover ? path.join(__dirname, '../dist/covers', `${safeCover}.jpg`) : null,
       execPath: process.env.APPIMAGE || path.join(PROJECT_DIR, 'launch.sh'),
       nativeImage,
     });

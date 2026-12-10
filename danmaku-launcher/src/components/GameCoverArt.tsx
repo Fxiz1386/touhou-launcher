@@ -40,7 +40,7 @@ export default function GameCoverArt({
       <div className="cover-box relative flex h-14 w-10 shrink-0 flex-col items-center justify-between overflow-hidden rounded-md border border-line-strong/80 bg-surface shadow">
         {!imageError ? (
           <img
-            src={`./covers/${coverKey}.png`}
+            src={`./covers/${coverKey}.jpg`}
             alt={game.code}
             onError={() => setImageError(true)}
             className="absolute inset-0 h-full w-full object-cover"
@@ -67,7 +67,7 @@ export default function GameCoverArt({
       {/* Background Cover Image or Fallback Gradient */}
       {!imageError ? (
         <img
-          src={`./covers/${coverKey}.png`}
+          src={`./covers/${coverKey}.jpg`}
           alt={game.titleEnglish}
           onError={() => setImageError(true)}
           className="absolute inset-0 h-full w-full object-cover transition-transform duration-500 group-hover/cover:scale-105"
