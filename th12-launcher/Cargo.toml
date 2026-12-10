@@ -12,4 +12,5 @@ rusqlite = { version = "0.43.0", features = ["bundled"] }
 tar = "0.4"
 ruzstd = "0.9"
 sha2 = "0.10"
+encoding_rs = "0.8"
 

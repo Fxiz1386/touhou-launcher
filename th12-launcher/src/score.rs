@@ -255,6 +255,34 @@ pub fn parse_th06_score_file(bytes: &[u8]) -> Option<(u64, u64)> {
 /// Récord real del juego (0 si no hay score.dat legible). Busca en la carpeta
 /// del juego y en el AppData de ShanghaiAlice dentro del prefijo.
 pub fn scan_game_high_score(game: &GameDef, game_dir: &Path, pfx_dir: &Path) -> u64 {
+    // TH10–TH12: decodificador verificado (checksums y tamaños por capítulo).
+    if let Some(layout) = crate::scoredata::th10_family::layout_for(game.id) {
+        return score_file_candidates(game, game_dir, pfx_dir)
+            .iter()
+            .filter_map(|p| fs::read(p).ok())
+            .find_map(|b| crate::scoredata::th10_family::parse(&b, layout).ok())
+            .map(|d| crate::scoredata::th10_family::best_score(&d))
+            .unwrap_or(0);
+    }
+    for path in score_file_candidates(game, game_dir, pfx_dir) {
+        if let Ok(bytes) = fs::read(&path) {
+            if game.id == "th06" {
+                if let Some((score, _)) = parse_th06_score_file(&bytes) {
+                    if score > 0 {
+                        return score;
+                    }
+                }
+            } else if let Some((score, _)) = parse_modern_score_file(&bytes) {
+                return score;
+            }
+        }
+    }
+    0
+}
+
+/// Rutas donde puede estar el `score.dat` de un juego (las que existen):
+/// la carpeta del juego y el AppData de ShanghaiAlice dentro del prefijo.
+pub fn score_file_candidates(game: &GameDef, game_dir: &Path, pfx_dir: &Path) -> Vec<PathBuf> {
     let mut candidates: Vec<PathBuf> = Vec::new();
 
     // 1. Local game folder
@@ -273,23 +301,7 @@ pub fn scan_game_high_score(game: &GameDef, game_dir: &Path, pfx_dir: &Path) -> 
         }
     }
 
-    for path in candidates {
-        if path.exists() {
-            if let Ok(bytes) = fs::read(&path) {
-                if game.id == "th06" {
-                    if let Some((score, _)) = parse_th06_score_file(&bytes) {
-                        if score > 0 {
-                            return score;
-                        }
-                    }
-                } else if let Some((score, _)) = parse_modern_score_file(&bytes) {
-                    return score;
-                }
-            }
-        }
-    }
-
-    0
+    candidates.into_iter().filter(|p| p.is_file()).collect()
 }
 
 #[cfg(test)]
