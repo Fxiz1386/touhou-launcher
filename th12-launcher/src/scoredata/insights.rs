@@ -1,7 +1,7 @@
 //! Frases de resumen derivadas solo de los datos (sin valoraciones inventadas)
 //! y agregación de las sesiones del launcher por semana.
 
-use super::th10_family::{ScoreData, LEVELS};
+use super::th10_family::ScoreData;
 use serde::Serialize;
 
 /// Partidas mínimas para hablar de preferencias.
@@ -53,7 +53,8 @@ pub fn insights(d: &ScoreData) -> Vec<Insight> {
         }
     }
 
-    let clears: Vec<String> = LEVELS
+    let clears: Vec<String> = d
+        .levels
         .iter()
         .zip(d.total.clears.iter())
         .filter(|(_, n)| **n > 0)
@@ -129,24 +130,25 @@ mod tests {
     use crate::scoredata::th10_family::{CharacterSummary, Ranking, RankingEntry, SpellCard};
 
     fn chara(name: &str, plays: u32) -> CharacterSummary {
-        CharacterSummary { character: name.into(), plays, clears: [0; 5], play_time_seconds: 0 }
+        CharacterSummary { character: name.into(), plays, clears: vec![0; 5], play_time_seconds: 0 }
     }
 
     fn data() -> ScoreData {
         ScoreData {
             game_id: "th12",
             characters: vec![],
+            levels: vec!["Easy", "Normal", "Hard", "Lunatic", "Extra"],
             rankings: vec![Ranking {
                 character: "Sanae A".into(),
                 level: "Normal",
                 entries: vec![RankingEntry { score: 12_345_670, name: "FXIZ".into(), stage_progress: 8, continues: 0, date: 1, slow_rate: 0.0 }],
             }],
             per_character: vec![chara("Reimu A", 2), chara("Sanae A", 8), chara("Marisa B", 0)],
-            total: CharacterSummary { character: "Total".into(), plays: 10, clears: [0, 3, 1, 0, 0], play_time_seconds: 4_500 },
+            total: CharacterSummary { character: "Total".into(), plays: 10, clears: vec![0, 3, 1, 0, 0], play_time_seconds: 4_500 },
             spellcards: vec![
-                SpellCard { id: 1, name: "Fácil".into(), level: "Normal", attempts: 10, captures: 9 },
-                SpellCard { id: 2, name: "Difícil".into(), level: "Normal", attempts: 12, captures: 1 },
-                SpellCard { id: 3, name: "Pocos intentos".into(), level: "Hard", attempts: 2, captures: 0 },
+                SpellCard { id: 1, name: "Fácil".into(), level: "Normal", attempts: 10, captures: 9, practice_attempts: 0, practice_captures: 0 },
+                SpellCard { id: 2, name: "Difícil".into(), level: "Normal", attempts: 12, captures: 1, practice_attempts: 0, practice_captures: 0 },
+                SpellCard { id: 3, name: "Pocos intentos".into(), level: "Hard", attempts: 2, captures: 0, practice_attempts: 0, practice_captures: 0 },
             ],
             practice: vec![],
         }
@@ -171,7 +173,7 @@ mod tests {
         let mut d = data();
         d.per_character = vec![chara("Reimu A", 2), chara("Sanae A", 1)];
         d.total.plays = 3;
-        d.total.clears = [0; 5];
+        d.total.clears = vec![0; 5];
         d.spellcards.retain(|c| c.attempts < 5);
         d.rankings.clear();
         d.total.play_time_seconds = 30;

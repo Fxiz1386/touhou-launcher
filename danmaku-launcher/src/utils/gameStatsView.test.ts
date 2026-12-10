@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { cardsByDifficulty, formatDuration, rankingFor, rankingLevels, stageLabel, weeklyBars } from './gameStatsView.ts';
+import { cardsByDifficulty, clearTiles, formatDuration, rankingFor, rankingLevels, stageLabel, weeklyBars } from './gameStatsView.ts';
 import type { GameScoreData } from '../types/touhou.ts';
 
 const e = (score: number, date = 1) => ({ score, name: 'A', stage_progress: 3, continues: 0, date, slow_rate: 0 });
@@ -8,17 +8,18 @@ const e = (score: number, date = 1) => ({ score, name: 'A', stage_progress: 3, c
 const DATA: GameScoreData = {
   game_id: 'th12',
   characters: [],
+  levels: ['Easy', 'Normal', 'Hard', 'Lunatic', 'Extra', 'Overdrive'],
   rankings: [
     { character: 'Reimu A', level: 'Hard', entries: [e(500)] },
     { character: 'Sanae A', level: 'Normal', entries: [e(300), e(100)] },
     { character: 'Reimu A', level: 'Normal', entries: [e(200)] },
   ],
   per_character: [],
-  total: { character: 'Total', plays: 0, clears: [0, 0, 0, 0, 0], play_time_seconds: 0 },
+  total: { character: 'Total', plays: 0, clears: [0, 2, 0, 0, 0, 1], play_time_seconds: 0 },
   spellcards: [
-    { id: 1, name: 'A', level: 'Normal', attempts: 4, captures: 4 },
-    { id: 2, name: 'B', level: 'Normal', attempts: 2, captures: 0 },
-    { id: 3, name: 'C', level: 'Hard', attempts: 6, captures: 0 },
+    { id: 1, name: 'A', level: 'Normal', attempts: 4, captures: 4, practice_attempts: 0, practice_captures: 0 },
+    { id: 2, name: 'B', level: 'Normal', attempts: 2, captures: 0, practice_attempts: 0, practice_captures: 0 },
+    { id: 3, name: 'C', level: 'Hard', attempts: 6, captures: 0, practice_attempts: 0, practice_captures: 0 },
   ],
   practice: [],
 };
@@ -60,5 +61,13 @@ test('etiquetas', () => {
   assert.equal(stageLabel(8), 'Completado');
   assert.equal(stageLabel(7), 'Extra');
   assert.equal(stageLabel(2), 'Fase 2');
+  assert.equal(stageLabel(9), 'Extra completado');
   assert.equal(formatDuration(3660), '1 h 1 min');
+});
+
+test('clears por nivel incluyen Overdrive y omiten ceros', () => {
+  assert.deepEqual(clearTiles(DATA), [
+    { level: 'Normal', clears: 2 },
+    { level: 'Overdrive', clears: 1 },
+  ]);
 });

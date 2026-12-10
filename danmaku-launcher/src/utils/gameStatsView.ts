@@ -1,12 +1,11 @@
 // Presentación pura de `cli game-stats` para la sección «Estadísticas».
 import type { GameScoreData, GameStatsResponse, StatsLevel } from '../types/touhou.ts';
 
-export const LEVELS: StatsLevel[] = ['Easy', 'Normal', 'Hard', 'Lunatic', 'Extra'];
-
 export function stageLabel(progress: number): string {
   if (progress >= 1 && progress <= 6) return `Fase ${progress}`;
   if (progress === 7) return 'Extra';
   if (progress === 8) return 'Completado';
+  if (progress === 9) return 'Extra completado';
   return '—';
 }
 
@@ -50,9 +49,14 @@ export function weeklyBars(res: GameStatsResponse) {
   };
 }
 
-/** Dificultades con alguna puntuación, en orden del juego. */
+/** Dificultades con alguna puntuación, en el orden del juego. */
 export function rankingLevels(data: GameScoreData): StatsLevel[] {
-  return LEVELS.filter((lv) => data.rankings.some((r) => r.level === lv));
+  return data.levels.filter((lv) => data.rankings.some((r) => r.level === lv));
+}
+
+/** Clears del total por nivel, solo los niveles con alguno. */
+export function clearTiles(data: GameScoreData): { level: StatsLevel; clears: number }[] {
+  return data.levels.map((level, i) => ({ level, clears: data.total.clears[i] ?? 0 })).filter((t) => t.clears > 0);
 }
 
 /** Top 10 de una dificultad mezclando personajes (cada entrada con su personaje). */

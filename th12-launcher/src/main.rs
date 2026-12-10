@@ -109,7 +109,17 @@ fn game_stats_json(game_id: &str, games_dir: &Path, pfx_dir: &Path) -> serde_jso
         out["reason"] = "Todavía no hay puntuaciones guardadas: juega una partida para empezar.".into();
         return out;
     }
-    match files.iter().filter_map(|p| std::fs::read(p).ok()).map(|b| th10_family::parse(&b, layout)).next() {
+    // El primero que se lea y valide; si ninguno, el último error.
+    let mut parsed: Option<Result<th10_family::ScoreData, String>> = None;
+    for bytes in files.iter().filter_map(|p| std::fs::read(p).ok()) {
+        let r = th10_family::parse(&bytes, layout);
+        let ok = r.is_ok();
+        parsed = Some(r);
+        if ok {
+            break;
+        }
+    }
+    match parsed {
         Some(Ok(data)) => {
             out["supported"] = true.into();
             out["insights"] = serde_json::to_value(insights::insights(&data)).unwrap_or_default();

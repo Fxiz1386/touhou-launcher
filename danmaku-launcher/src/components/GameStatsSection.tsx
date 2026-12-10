@@ -2,8 +2,8 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { BarChart3, Info, Loader2, RefreshCw } from 'lucide-react';
 import type { GameScoreData, GameStatsResponse, StatsLevel } from '../types/touhou.ts';
 import {
-  LEVELS,
   cardsByDifficulty,
+  clearTiles,
   formatDate,
   formatDuration,
   formatScore,
@@ -163,8 +163,13 @@ function SpellCards({ data }: { data: GameScoreData }) {
               <div className="h-1.5 rounded-full bg-chart" style={{ width: `${Math.round(c.rate * 100)}%` }} />
             </div>
             <div className="mt-0.5 text-right font-mono text-ink-soft">
-              {c.captures}/{c.attempts} · {percent(c.rate)}
+              {c.attempts > 0 ? `${c.captures}/${c.attempts} · ${percent(c.rate)}` : 'sin intentos en partida'}
             </div>
+            {c.practice_attempts > 0 && (
+              <div className="text-right text-subtle" title="Modo práctica de cartas">
+                práctica {c.practice_captures}/{c.practice_attempts}
+              </div>
+            )}
           </div>
         </li>
       ))}
@@ -265,8 +270,8 @@ export default function GameStatsSection({ gameId, isRunning }: { gameId: string
                   value={formatDuration(data.total.play_time_seconds)}
                   hint="Tiempo que el propio juego registra jugando (sin menús)"
                 />
-                {LEVELS.filter((_, i) => data.total.clears[i] > 0).map((lv) => (
-                  <Tile key={lv} label={`Clears ${lv}`} value={String(data.total.clears[LEVELS.indexOf(lv)])} />
+                {clearTiles(data).map((t) => (
+                  <Tile key={t.level} label={`Clears ${t.level}`} value={String(t.clears)} />
                 ))}
               </div>
             )}

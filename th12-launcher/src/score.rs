@@ -293,7 +293,8 @@ pub fn score_file_candidates(game: &GameDef, game_dir: &Path, pfx_dir: &Path) ->
     // 1. Local game folder
     candidates.push(game_dir.join("score.dat"));
     candidates.push(game_dir.join(format!("score{}.dat", game.id)));
-    candidates.push(game_dir.join(format!("{}.dat", game.id)));
+    // Nunca `<juego>.dat`: es el archivo de datos del juego (gráficos, música),
+    // no las puntuaciones; leerlo daba récords inventados.
 
     // 2. Wine prefix AppData
     // e.g. pfx/drive_c/users/*/AppData/Roaming/ShanghaiAlice/<game_id>/scorethXX.dat

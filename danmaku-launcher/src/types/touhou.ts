@@ -434,12 +434,13 @@ export interface ExportLogsResult {
 }
 
 /** `cli game-stats`: score.dat verificado (TH10–TH12 por ahora) + sesiones del launcher. */
-export type StatsLevel = 'Easy' | 'Normal' | 'Hard' | 'Lunatic' | 'Extra';
+/** Easy…Extra, y Overdrive en TH13. */
+export type StatsLevel = string;
 
 export interface StatsRankingEntry {
   score: number;
   name: string;
-  /** 1–6 fase, 7 Extra, 8 completado. */
+  /** 1–6 fase, 7 Extra, 8 completado, 9 Extra completado. */
   stage_progress: number;
   continues: number;
   date: number;
@@ -449,17 +450,28 @@ export interface StatsRankingEntry {
 export interface StatsCharacter {
   character: string;
   plays: number;
-  clears: [number, number, number, number, number];
+  /** Alineado con `GameScoreData.levels`. */
+  clears: number[];
   play_time_seconds: number;
 }
 
 export interface GameScoreData {
   game_id: string;
   characters: string[];
+  levels: StatsLevel[];
   rankings: { character: string; level: StatsLevel; entries: StatsRankingEntry[] }[];
   per_character: StatsCharacter[];
   total: StatsCharacter;
-  spellcards: { id: number; name: string; level: StatsLevel; attempts: number; captures: number }[];
+  spellcards: {
+    id: number;
+    name: string;
+    level: StatsLevel;
+    attempts: number;
+    captures: number;
+    /** Modo práctica de cartas (TH13+). */
+    practice_attempts: number;
+    practice_captures: number;
+  }[];
   practice: { level: StatsLevel; stage: number; score: number; character: string }[];
 }
 
