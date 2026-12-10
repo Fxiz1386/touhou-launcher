@@ -48,4 +48,21 @@ function isAllowedLogPath(projectDir, candidate) {
   return resolved.startsWith(logsDir + path.sep) && resolved.endsWith('.log');
 }
 
-module.exports = { parseLaunchOutput, isAllowedLogPath };
+/**
+ * Líneas propias del backend (`[launcher] ...`) de un log de juego, ya con
+ * su nivel: lo que lleva «AVISO» sale como aviso. Se leen una sola vez al
+ * terminar la partida (nunca en vivo) para no competir con el juego.
+ */
+function launchSummaryEntries(logText, max = 40) {
+  if (typeof logText !== 'string') return [];
+  return logText
+    .split('\n')
+    .filter((l) => l.startsWith('[launcher] '))
+    .slice(0, max)
+    .map((l) => {
+      const message = l.slice('[launcher] '.length).trim();
+      return { level: /AVISO/.test(message) ? 'warn' : 'info', message };
+    });
+}
+
+module.exports = { parseLaunchOutput, isAllowedLogPath, launchSummaryEntries };

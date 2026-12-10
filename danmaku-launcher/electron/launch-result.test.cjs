@@ -2,7 +2,7 @@
 
 const test = require('node:test');
 const assert = require('node:assert');
-const { parseLaunchOutput, isAllowedLogPath } = require('./launch-result.cjs');
+const { parseLaunchOutput, isAllowedLogPath, launchSummaryEntries } = require('./launch-result.cjs');
 
 test('éxito: toma la última línea JSON', () => {
   const r = parseLaunchOutput('ruido\n{"success":true,"session_seconds":42}\n');
@@ -39,4 +39,13 @@ test('solo se permiten logs dentro de <proyecto>/logs', () => {
   assert.ok(!isAllowedLogPath('/p', '/p/logs/x.sh'));
   assert.ok(!isAllowedLogPath('/p', '/p/logsx/th10.log'));
   assert.ok(!isAllowedLogPath('/p', null));
+});
+
+test('resumen: solo líneas [launcher] y AVISO como aviso', () => {
+  const r = launchSummaryEntries('[launcher] Wine: wine-11.0\nerr:d3d ruido\n[launcher] Render: WineD3D. AVISO: sin DXVK\n');
+  assert.deepStrictEqual(r, [
+    { level: 'info', message: 'Wine: wine-11.0' },
+    { level: 'warn', message: 'Render: WineD3D. AVISO: sin DXVK' },
+  ]);
+  assert.deepStrictEqual(launchSummaryEntries(undefined), []);
 });

@@ -8,7 +8,7 @@ const {
   firstRunMarkerPath,
   markFirstRunDone,
 } = require('./first-run.cjs');
-const { parseLaunchOutput, isAllowedLogPath } = require('./launch-result.cjs');
+const { parseLaunchOutput, isAllowedLogPath, launchSummaryEntries } = require('./launch-result.cjs');
 const { createRepairProgressParser } = require('./repair-progress.cjs');
 const { createLauncherLog, captureConsole, tailLines } = require('./launcher-log.cjs');
 const { ensureGameDesktopEntry } = require('./game-desktop-entry.cjs');
@@ -1058,6 +1058,14 @@ ipcMain.handle('launch-game', async (_event, payload) => {
     // El registro del juego existe también cuando todo va bien: la consola lo enlaza.
     const gameLog = path.join(PROJECT_DIR, 'logs', `${gameId}.log`);
     if (!result.logPath && fs.existsSync(gameLog)) result.logPath = gameLog;
+    // Cómo se lanzó (motor gráfico, Wine, Gamescope…), volcado una vez a la consola.
+    try {
+      for (const e of launchSummaryEntries(fs.readFileSync(gameLog, 'utf8'))) {
+        launcherLog.log(e.level, 'backend', `${String(gameId).toUpperCase()}: ${e.message}`);
+      }
+    } catch {
+      // Sin log del juego no hay resumen.
+    }
     return result;
   } catch (err) {
     console.error('launch-game error:', err);
