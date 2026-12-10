@@ -8,6 +8,11 @@
  * ningún componente con clases neutral-*.
  */
 :root {
+  /* Tipografía (fuentes incluidas; ver src/main.tsx). */
+  /* Noto Sans JP: la que se veía realmente con Google Fonts (Plus Jakarta Sans
+     nunca llegaba a aplicarse); se mantiene para no cambiar el aspecto. */
+  --tk-font-sans: 'Noto Sans JP', 'Hiragino Sans', 'Yu Gothic', sans-serif;
+  --tk-font-mono: 'JetBrains Mono Variable', 'Noto Sans JP', ui-monospace, monospace;
   --tk-page: #0a0a0a;
   --tk-surface: #171717;
   --tk-raised: #262626;
@@ -39,6 +44,8 @@
 }
 
 @theme inline {
+  --font-sans: var(--tk-font-sans);
+  --font-mono: var(--tk-font-mono);
   --color-page: var(--tk-page);
   --color-surface: var(--tk-surface);
   --color-raised: var(--tk-raised);
@@ -61,7 +68,7 @@
 
 @layer base {
   body {
-    font-family: 'Plus Jakarta Sans', 'Noto Sans JP', 'Hiragino Sans', 'Yu Gothic', sans-serif;
+    font-family: var(--tk-font-sans);
     transition: background-color 0.3s ease, color 0.3s ease;
   }
 

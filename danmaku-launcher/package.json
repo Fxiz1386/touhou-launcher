@@ -18,6 +18,9 @@
     "test:electron": "node --test electron/version.test.cjs electron/update-cache.test.cjs electron/first-run.test.cjs electron/updater.test.cjs electron/desktop-entry.test.cjs electron/game-desktop-entry.test.cjs electron/launch-result.test.cjs electron/repair-progress.test.cjs electron/launcher-log.test.cjs electron/app-home.test.cjs electron/system-summary.test.cjs electron/discord-rpc.test.cjs electron/preferences.test.cjs"
   },
   "dependencies": {
+    "@fontsource-variable/jetbrains-mono": "5.3.1",
+    "@fontsource/noto-sans-jp": "5.3.2",
+    "@fontsource/opendyslexic": "5.3.1",
     "@tailwindcss/vite": "^4.3.3",
     "@vitejs/plugin-react": "^6.1.1",
     "lucide-react": "^0.546.0",
