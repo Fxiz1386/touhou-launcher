@@ -481,6 +481,15 @@ pub fn early_exit_message(title: &str, elapsed: u64, code: Option<i32>, log_path
     )
 }
 
+/// `<juego>.log` → `<juego>.prev.log` antes de un lanzamiento nuevo: así el
+/// registro de la partida que falló sigue ahí aunque el jugador vuelva a
+/// abrir el juego para reproducirlo.
+pub fn rotate_previous_log(path: &Path) {
+    if path.exists() {
+        let _ = std::fs::rename(path, path.with_extension("prev.log"));
+    }
+}
+
 /// Log por juego: se trunca en cada lanzamiento y recibe stdout/stderr del
 /// proceso. Si no se puede crear, el lanzamiento sigue sin log.
 pub struct LaunchLog {
@@ -492,6 +501,7 @@ impl LaunchLog {
         if let Some(parent) = path.parent() {
             let _ = std::fs::create_dir_all(parent);
         }
+        rotate_previous_log(path);
         let file = std::fs::File::create(path).ok();
         let mut log = LaunchLog { file };
         log.note(&format!(
@@ -894,6 +904,18 @@ pub fn ensure_dinput8_com_redirect(pfx_dir: &Path) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn test_log_anterior_se_conserva_como_prev() {
+        let dir = std::env::temp_dir().join(format!("rotate-{}", std::process::id()));
+        let _ = std::fs::create_dir_all(&dir);
+        let log = dir.join("th07.log");
+        std::fs::write(&log, "partida que falló").unwrap();
+        let _ = LaunchLog::create(&log, "th07", "es", "fullscreen_fsr");
+        assert_eq!(std::fs::read_to_string(dir.join("th07.prev.log")).unwrap(), "partida que falló");
+        assert!(std::fs::read_to_string(&log).unwrap().contains("Lanzamiento de th07"));
+        let _ = std::fs::remove_dir_all(&dir);
+    }
 
     #[test]
     fn test_resumen_avisa_cuando_no_hay_dxvk() {

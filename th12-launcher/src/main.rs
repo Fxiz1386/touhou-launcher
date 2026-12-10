@@ -4,6 +4,7 @@ mod config;
 mod controls;
 mod core;
 mod doctor;
+mod export;
 mod installer;
 mod models;
 mod patcher;
@@ -11,6 +12,7 @@ mod repair;
 mod runner;
 mod scanner;
 mod score;
+mod sysinfo;
 
 use std::env;
 use std::path::{Path, PathBuf};
@@ -151,6 +153,21 @@ fn run_cli(args: &[String]) -> Result<(), String> {
                 let _ = settings.save(&settings_path);
             }
             println!("{}", serde_json::to_string_pretty(&list).unwrap_or_default());
+        }
+        "sysinfo" => {
+            println!("{}", serde_json::to_string_pretty(&sysinfo::collect(&root)).unwrap_or_default());
+        }
+        "export-logs" => {
+            let Some(dest) = args.get(1) else {
+                print_import_error(serde_json::json!({
+                    "success": false,
+                    "error": "Uso: cli export-logs <archivo.zip>",
+                }));
+            };
+            match export::export_logs(&root, std::path::Path::new(dest)) {
+                Ok(result) => println!("{}", serde_json::to_string_pretty(&result).unwrap_or_default()),
+                Err(e) => print_import_error(serde_json::json!({ "success": false, "error": e })),
+            }
         }
         "doctor" => {
             match doctor::diagnose(&root) {
@@ -548,7 +565,7 @@ fn launch_failure(error: &str, log_path: Option<&Path>) -> ! {
 
 /// Comandos de `touhou-launcher cli ...` (los usa la GUI danmaku-launcher).
 const CLI_USAGE: &str = "Uso: touhou-launcher cli <comando> [args]\n\
-Comandos: status, doctor, repair, launch, install, import-bundle, scan, config,\n\
+Comandos: status, doctor, sysinfo, export-logs, repair, launch, install, import-bundle, scan, config,\n\
           uninstall, update-patches, record-session, telemetry-stats, telemetry-recent\n\
 La interfaz gráfica es danmaku-launcher: ábrela con ./launch.sh o con el AppImage.";
 
