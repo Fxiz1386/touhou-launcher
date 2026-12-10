@@ -8,7 +8,7 @@ const {
   firstRunMarkerPath,
   markFirstRunDone,
 } = require('./first-run.cjs');
-const { parseLaunchOutput, isAllowedLogPath, launchSummaryEntries } = require('./launch-result.cjs');
+const { parseLaunchOutput, isAllowedLogPath, launchSummaryEntries, isFreshLog } = require('./launch-result.cjs');
 const { summarizeSystem, exportFileName } = require('./system-summary.cjs');
 const { createRepairProgressParser } = require('./repair-progress.cjs');
 const { createLauncherLog, captureConsole, tailLines } = require('./launcher-log.cjs');
@@ -1047,6 +1047,7 @@ ipcMain.handle('launch-game', async (_event, payload) => {
     // con el juego. Sigue vivo para seguir la partida y registrar el tiempo.
     // TOUHOU_KEEP_WINDOW=1 lo desactiva.
     const minimized = minimizeForGame();
+    const launchStartedAt = Date.now();
     let stdout;
     let stderr;
     try {
@@ -1060,14 +1061,23 @@ ipcMain.handle('launch-game', async (_event, payload) => {
     if (!result.success) console.error('launch-game falló:', result.error);
     // El registro del juego existe también cuando todo va bien: la consola lo enlaza.
     const gameLog = path.join(PROJECT_DIR, 'logs', `${gameId}.log`);
-    if (!result.logPath && fs.existsSync(gameLog)) result.logPath = gameLog;
-    // Cómo se lanzó (motor gráfico, Wine, Gamescope…), volcado una vez a la consola.
+    let freshLog = false;
     try {
-      for (const e of launchSummaryEntries(fs.readFileSync(gameLog, 'utf8'))) {
-        launcherLog.log(e.level, 'backend', `${String(gameId).toUpperCase()}: ${e.message}`);
-      }
+      freshLog = isFreshLog(fs.statSync(gameLog).mtimeMs, launchStartedAt);
     } catch {
-      // Sin log del juego no hay resumen.
+      // Sin log del juego.
+    }
+    // Un log de la partida anterior no se enlaza ni se resume como si fuera este.
+    if (!result.logPath && freshLog) result.logPath = gameLog;
+    if (freshLog) {
+      // Cómo se lanzó (motor gráfico, Wine, Gamescope…), volcado una vez a la consola.
+      try {
+        for (const e of launchSummaryEntries(fs.readFileSync(gameLog, 'utf8'))) {
+          launcherLog.log(e.level, 'backend', `${String(gameId).toUpperCase()}: ${e.message}`);
+        }
+      } catch {
+        // Ilegible: sin resumen.
+      }
     }
     return result;
   } catch (err) {
