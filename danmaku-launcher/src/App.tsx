@@ -3,7 +3,7 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Download, ExternalLink } from 'lucide-react';
 import Navbar from './components/Navbar.tsx';
 import UpdateBanner from './components/UpdateBanner.tsx';
@@ -13,20 +13,20 @@ import LibraryToolbar from './components/LibraryToolbar.tsx';
 import GameGridView from './components/GameGridView.tsx';
 import GameListView from './components/GameListView.tsx';
 import GameDetailView from './components/GameDetailView.tsx';
-import ZipInstallerModal from './components/ZipInstallerModal.tsx';
-import BundleImportModal from './components/BundleImportModal.tsx';
+import AddGamesModal from './components/AddGamesModal.tsx';
 import UninstallModal from './components/UninstallModal.tsx';
 import LogConsoleModal from './components/LogConsoleModal.tsx';
-import GamepadHelpModal from './components/GamepadHelpModal.tsx';
-import ThemeSelectorModal from './components/ThemeSelectorModal.tsx';
+import PreferencesModal from './components/PreferencesModal.tsx';
 import SystemDoctorModal from './components/SystemDoctorModal.tsx';
 import { useGamepad } from './hooks/useGamepad.ts';
 import { useLibrary } from './hooks/useLibrary.ts';
 import { useLogs } from './hooks/useLogs.ts';
 import { useModals } from './hooks/useModals.ts';
-import { useDanmakuMode, useTheme } from './hooks/usePreferences.ts';
+import { usePreferences } from './hooks/usePreferences.ts';
+import { useWindowFocus } from './hooks/useWindowFocus.ts';
 import type { TouhouGame, LaunchFailure } from './types/touhou.ts';
 import { resolveLaunchOptions } from './utils/launcherLogic.ts';
+import { importantWarningCount } from './utils/systemInfoView.ts';
 
 const MORIYA_URL = 'https://moriyashrine.org/resources/categories/games.5/';
 
@@ -36,8 +36,29 @@ export default function App() {
   const logs = useLogs();
   const { addIpcLog, updateIpcLog } = logs;
   const modals = useModals();
-  const { themeMode, setThemeMode, effectiveTheme } = useTheme();
-  const { danmakuMode, cycleDanmakuMode } = useDanmakuMode();
+  const prefs = usePreferences();
+  const { effectiveTheme, danmakuMode } = prefs;
+
+  // Avisos del sistema (punto en «Sistema»): una sola consulta, unos segundos
+  // después de arrancar para no retrasar la apertura.
+  const [systemWarnings, setSystemWarnings] = useState(0);
+  useEffect(() => {
+    const t = window.setTimeout(() => {
+      window.danmakuAPI
+        ?.getSystemInfo?.()
+        .then((info) => setSystemWarnings(importantWarningCount(info)))
+        .catch(() => {});
+    }, 4000);
+    return () => window.clearTimeout(t);
+  }, []);
+  // Tras cerrar el Diagnóstico (quizá se reparó algo) se vuelve a comprobar.
+  const lastModal = useRef(modals.openModal);
+  useEffect(() => {
+    if (lastModal.current === 'doctor' && modals.openModal !== 'doctor') {
+      window.danmakuAPI?.getSystemInfo?.().then((info) => setSystemWarnings(importantWarningCount(info))).catch(() => {});
+    }
+    lastModal.current = modals.openModal;
+  }, [modals.openModal]);
 
   // Partida en curso: solo el id y la hora de inicio. El contador lo lleva
   // RunningTimer, así la app no se repinta entera cada segundo.
@@ -48,6 +69,7 @@ export default function App() {
 
   // Con cualquier modal abierto, flechas/mando no mueven la biblioteca de detrás.
   const anyModalOpen = modals.openModal !== null || gameToUninstall !== null;
+  const windowFocused = useWindowFocus();
 
   const closeModals = () => {
     modals.close();
@@ -63,7 +85,7 @@ export default function App() {
   const handleLaunchGame = async (game: TouhouGame) => {
     if (!game.installed) {
       library.setSelectedGameId(game.id);
-      modals.open('zip');
+      modals.open('add');
       return;
     }
     // Un solo juego a la vez. Sin backend (p. ej. `npm run dev`) no se simula nada.
@@ -194,10 +216,10 @@ export default function App() {
 
   const promptInstall = (game: TouhouGame) => {
     library.setSelectedGameId(game.id);
-    modals.open('zip');
+    modals.open('add');
   };
 
-  const { gamepadConnected, gamepadName } = useGamepad({
+  const { gamepadConnected } = useGamepad({
     // Durante la partida el mando es del juego: el launcher no lo escucha.
     enabled: runningGameId === null,
     onNavigateNext: () => {
@@ -209,7 +231,10 @@ export default function App() {
     onSelect: () => {
       if (!anyModalOpen && selectedGame?.installed && !runningGameId) handleLaunchGame(selectedGame);
     },
-    onBack: closeModals,
+    // En Preferencias el botón B no cierra: así se puede probar en el mando (Esc sí cierra).
+    onBack: () => {
+      if (modals.openModal !== 'prefs') closeModals();
+    },
   });
 
   // Teclado: flechas recorren la biblioteca y Escape cierra el modal abierto.
@@ -238,24 +263,26 @@ export default function App() {
 
   return (
     <div className={`relative min-h-screen w-full bg-page text-ink flex flex-col font-sans selection:bg-rose-600 selection:text-white theme-${effectiveTheme} lg:h-screen lg:overflow-hidden`}>
-      <DanmakuCanvas mode={danmakuMode} theme={effectiveTheme} paused={runningGameId !== null} />
+      {/* Congelado sin foco o con un modal encima: el fondo no se ve y su
+          animación (con los desenfoques encima) costaba ~40 % de un núcleo. */}
+      <DanmakuCanvas
+        mode={danmakuMode}
+        theme={effectiveTheme}
+        paused={runningGameId !== null}
+        frozen={anyModalOpen || !windowFocused}
+      />
 
       <Navbar
         onOpenLogConsole={() => modals.open('logs')}
-        onOpenZipInstaller={() => modals.open('zip')}
-        onOpenBundleImport={() => modals.open('bundle')}
-        onOpenGamepadHelp={() => modals.open('gamepad')}
+        onOpenAddGames={() => modals.open('add')}
+        onOpenPreferences={() => modals.open('prefs')}
         gamepadConnected={gamepadConnected}
-        danmakuMode={danmakuMode}
-        onToggleDanmaku={cycleDanmakuMode}
+        systemWarnings={systemWarnings}
         onQuickLaunch={() => {
           if (quickLaunch.game && quickLaunch.canLaunch) handleLaunchGame(quickLaunch.game);
         }}
         quickLaunchGameName={quickLaunch.game?.code ?? null}
         quickLaunchEnabled={quickLaunch.canLaunch}
-        themeMode={themeMode}
-        effectiveTheme={effectiveTheme}
-        onOpenThemeSelector={() => modals.open('theme')}
         onOpenSystemDoctor={() => modals.open('doctor')}
       />
 
@@ -274,7 +301,7 @@ export default function App() {
 
       {/* Aviso de bienvenida (sin juegos instalados) */}
       {library.installedCount === 0 && (
-        <div className="welcome-banner mx-6 mb-4 flex flex-col md:flex-row items-center justify-between gap-4 rounded-xl border border-rose-500/30 bg-gradient-to-r from-rose-950/60 via-surface to-surface p-4 shadow-lg backdrop-blur-md">
+        <div className="welcome-banner mx-6 mb-4 flex flex-col md:flex-row items-center justify-between gap-4 rounded-xl border border-rose-500/30 bg-gradient-to-r from-rose-950/60 via-surface to-surface p-4 shadow-lg">
           <div className="flex items-center gap-3.5">
             <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-rose-600/20 text-rose-400">
               <Download className="h-5 w-5" />
@@ -298,16 +325,10 @@ export default function App() {
               <span>Explorar Moriya Shrine</span>
             </button>
             <button
-              onClick={() => modals.open('zip')}
+              onClick={() => modals.open('add')}
               className="flex items-center gap-1.5 rounded-lg border border-line-strong bg-raised hover:bg-raised-2 text-ink-2 px-3 py-2 text-xs font-semibold transition-colors cursor-pointer"
             >
-              <span>Instalar Archivo Local</span>
-            </button>
-            <button
-              onClick={() => modals.open('bundle')}
-              className="flex items-center gap-1.5 rounded-lg border border-line-strong bg-raised hover:bg-raised-2 text-ink-2 px-3 py-2 text-xs font-semibold transition-colors cursor-pointer"
-            >
-              <span>Importar juegos</span>
+              <span>Añadir juegos</span>
             </button>
           </div>
         </div>
@@ -334,6 +355,7 @@ export default function App() {
             onViewModeChange={library.setViewMode}
             totalGamesCount={library.filteredGames.length}
             installedCount={library.installedCount}
+            catalogCount={games.length}
           />
 
           <div className="flex-1 overflow-y-auto">
@@ -364,7 +386,7 @@ export default function App() {
         {selectedGame && (
           <aside
             aria-label="Panel de configuración y ejecución del juego"
-            className="w-full lg:w-[clamp(560px,40vw,820px)] shrink-0 border-t lg:border-t-0 border-line flex flex-col bg-page/90 backdrop-blur-md lg:min-h-0 lg:overflow-hidden"
+            className="w-full lg:w-[clamp(560px,40vw,820px)] shrink-0 border-t lg:border-t-0 border-line flex flex-col bg-page/95 lg:min-h-0 lg:overflow-hidden"
           >
             <GameDetailView
               game={selectedGame}
@@ -373,7 +395,7 @@ export default function App() {
               isRunning={runningGameId === selectedGame.id}
               runningSince={running?.gameId === selectedGame.id ? running.since : null}
               onUpdateConfig={handleUpdateConfig}
-              onInstallPrompt={() => modals.open('zip')}
+              onInstallPrompt={() => modals.open('add')}
               onOpenDirectory={handleOpenDirectory}
               onUninstallPrompt={(g) => setGameToUninstall(g)}
             />
@@ -382,19 +404,14 @@ export default function App() {
       </main>
 
       {/* Modales */}
-      <ZipInstallerModal
-        isOpen={modals.isOpen('zip')}
+      <AddGamesModal
+        isOpen={modals.isOpen('add')}
         onClose={modals.close}
         onGameInstalled={() => refreshGamesStatus()}
-        onAddLog={addIpcLog}
-        onUpdateLog={updateIpcLog}
-      />
-
-      <BundleImportModal
-        isOpen={modals.isOpen('bundle')}
-        onClose={modals.close}
         onImported={refreshGamesStatus}
         onBusyChange={modals.setBundleBusy}
+        onAddLog={addIpcLog}
+        onUpdateLog={updateIpcLog}
       />
 
       <UninstallModal
@@ -414,18 +431,12 @@ export default function App() {
         onClearLogs={logs.clearLogs}
       />
 
-      <GamepadHelpModal
-        isOpen={modals.isOpen('gamepad')}
+      <PreferencesModal
+        isOpen={modals.isOpen('prefs')}
         onClose={modals.close}
-        gamepadConnected={gamepadConnected}
-        gamepadName={gamepadName}
-      />
-
-      <ThemeSelectorModal
-        isOpen={modals.isOpen('theme')}
-        onClose={modals.close}
-        currentMode={themeMode}
-        onSelectMode={setThemeMode}
+        values={prefs.values}
+        locked={prefs.locked}
+        onChange={prefs.set}
       />
 
       <SystemDoctorModal isOpen={modals.isOpen('doctor')} onClose={modals.close} firstRun={modals.isFirstRun} />

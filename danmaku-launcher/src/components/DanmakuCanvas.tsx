@@ -17,6 +17,11 @@ interface DanmakuCanvasProps {
   theme?: EffectiveTheme;
   /** Detiene la animación (p. ej. mientras hay un juego en marcha, para no robarle GPU). */
   paused?: boolean;
+  /**
+   * Congela la animación sin perder su estado (ventana sin foco o un modal
+   * encima): no pide fotogramas y, al volver, sigue donde estaba.
+   */
+  frozen?: boolean;
 }
 
 /*
@@ -240,8 +245,10 @@ interface Emitter {
 
 const MAX_BULLETS = 420;
 
-export default function DanmakuCanvas({ mode, theme = 'dark', paused = false }: DanmakuCanvasProps) {
+export default function DanmakuCanvas({ mode, theme = 'dark', paused = false, frozen = false }: DanmakuCanvasProps) {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
+  const frozenRef = useRef(frozen);
+  const setFrozenRef = useRef<((f: boolean) => void) | null>(null);
 
   useEffect(() => {
     if (mode === 'off') return;
@@ -508,25 +515,46 @@ export default function DanmakuCanvas({ mode, theme = 'dark', paused = false }: 
       frame(dt);
     };
 
-    if (reduceMotion || paused) {
+    const staticFrame = () => {
       // Un fotograma estático y representativo (con balas ya en pantalla).
       if (mode === 'danmaku') for (let i = 0; i < 90; i++) frame(1 / 30);
       else frame(0);
+    };
+
+    if (reduceMotion || paused) {
+      staticFrame();
     } else {
-      rafId = requestAnimationFrame(loop);
+      const setFrozen = (f: boolean) => {
+        cancelAnimationFrame(rafId);
+        rafId = 0;
+        if (!f) {
+          last = performance.now();
+          rafId = requestAnimationFrame(loop);
+        }
+      };
+      setFrozenRef.current = setFrozen;
+      if (frozenRef.current) staticFrame();
+      setFrozen(frozenRef.current);
     }
 
     const handleResize = () => {
       resize();
-      if (reduceMotion || paused) frame(0);
+      // Redimensionar borra el lienzo: sin animación, se repinta el estado actual.
+      if (reduceMotion || paused || frozenRef.current) frame(0);
     };
     window.addEventListener('resize', handleResize);
 
     return () => {
       window.removeEventListener('resize', handleResize);
       cancelAnimationFrame(rafId);
+      setFrozenRef.current = null;
     };
   }, [mode, theme, paused]);
+
+  useEffect(() => {
+    frozenRef.current = frozen;
+    setFrozenRef.current?.(frozen);
+  }, [frozen]);
 
   if (mode === 'off') return null;
 

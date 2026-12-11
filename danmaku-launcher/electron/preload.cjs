@@ -16,6 +16,7 @@ contextBridge.exposeInMainWorld('danmakuAPI', {
   installZip: (zipPath, password) => ipcRenderer.invoke('install-zip', zipPath, password),
   pickZipFile: () => ipcRenderer.invoke('pick-zip-file'),
   pickBundleFile: () => ipcRenderer.invoke('pick-bundle-file'),
+  pickGameArchive: () => ipcRenderer.invoke('pick-game-archive'),
   importBundle: (payload) => ipcRenderer.invoke('import-bundle', payload),
   scanDownloads: () => ipcRenderer.invoke('scan-downloads'),
   uninstallGame: (payload) => ipcRenderer.invoke('uninstall-game', payload),
@@ -27,6 +28,18 @@ contextBridge.exposeInMainWorld('danmakuAPI', {
   getTelemetryRecent: (payload) => ipcRenderer.invoke('get-telemetry-recent', payload),
   getDoctor: () => ipcRenderer.invoke('get-doctor'),
   getSystemInfo: () => ipcRenderer.invoke('get-system-info'),
+  getGameStats: (gameId) => ipcRenderer.invoke('get-game-stats', gameId),
+  getAppInfo: () => ipcRenderer.invoke('get-app-info'),
+  openDataFolder: () => ipcRenderer.invoke('open-data-folder'),
+  getPreferences: () => ipcRenderer.invoke('get-preferences'),
+  setPreference: (key, value) => ipcRenderer.invoke('set-preference', key, value),
+  importPreferences: (values) => ipcRenderer.invoke('import-preferences', values),
+  onPreferencesChanged: (callback) => {
+    if (typeof callback !== 'function') return () => {};
+    const listener = (_event, snapshot) => callback(snapshot);
+    ipcRenderer.on('preferences-changed', listener);
+    return () => ipcRenderer.removeListener('preferences-changed', listener);
+  },
   exportLogs: () => ipcRenderer.invoke('export-logs'),
   showExportInFolder: () => ipcRenderer.invoke('show-export-in-folder'),
   getRepairPlan: () => ipcRenderer.invoke('get-repair-plan'),

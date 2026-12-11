@@ -46,11 +46,15 @@ impl<'a> BitReader<'a> {
 }
 
 pub fn decrypt_th_crypt(data: &[u8], body_size: usize) -> Vec<u8> {
-    let mut key: u8 = 0xAC;
-    let step: u8 = 0x35;
-    let block: usize = 0x10;
+    decrypt_th_crypt_with(data, body_size, 0xAC, 0x35, 0x10, body_size)
+}
+
+/// ThCrypt genérico: TH10+ usa (0xAC, 0x35, 0x10, todo el cuerpo) y TH08
+/// (0x59, 0x79, 0x100, 0xC00) antes de su XOR clásico.
+pub fn decrypt_th_crypt_with(data: &[u8], body_size: usize, key: u8, step: u8, block: usize, limit: usize) -> Vec<u8> {
+    let mut key = key;
     let mut size = body_size;
-    let mut limit = body_size;
+    let mut limit = limit;
 
     let mut out = vec![0u8; data.len()];
     let mut addup = size % block;
@@ -88,14 +92,17 @@ pub fn decrypt_th_crypt(data: &[u8], body_size: usize) -> Vec<u8> {
             }
         }
 
-        limit -= cur_block;
+        limit = limit.saturating_sub(cur_block);
         size -= cur_block;
         in_offset += cur_block;
         out_offset += cur_block;
     }
 
-    if addup > 0 && in_offset + addup <= data.len() && out_offset + addup <= out.len() {
-        out[out_offset..out_offset + addup].copy_from_slice(&data[in_offset..in_offset + addup]);
+    // Lo que queda sin descifrar (el resto de bloque, o todo lo que pasa del
+    // límite en TH08) se copia tal cual.
+    if in_offset < data.len() && out_offset < out.len() {
+        let n = (data.len() - in_offset).min(out.len() - out_offset);
+        out[out_offset..out_offset + n].copy_from_slice(&data[in_offset..in_offset + n]);
     }
 
     out
@@ -133,139 +140,37 @@ pub fn lzss_decompress(input: &[u8], expected_size: usize) -> Vec<u8> {
     decompressed
 }
 
-/// Parse modern Touhou score files (TH10 to TH19)
-/// Returns (max_score, 0).
-///
-/// El tiempo jugado NO se lee de score.dat: la disposición tras el ranking
-/// cambia entre entregas (TH13+ tiene más niveles) y se leía basura (3509 h
-/// en TH13/TH14; incluso TH10–TH12 daban 0 o tiempos menores que los reales).
-/// El tiempo exacto es el que mide el launcher en cada sesión.
-pub fn parse_modern_score_file(bytes: &[u8]) -> Option<(u64, u64)> {
-    if bytes.len() < 24 {
-        return None;
-    }
+// El lector «moderno» genérico (una sola disposición para TH10–TH19, sin
+// validar) se retiró: aceptaba casi cualquier archivo y podía inventar
+// récords. TH10–TH18 usan `scoredata` (verificado); el resto no muestra
+// récord hasta tener un lector verificado.
 
-    // Signature: 4 bytes (e.g. TH21, TH31, etc.)
-    if bytes[0] != b'T' || bytes[1] != b'H' {
-        return None;
-    }
-
-    let encoded_body_size = u32::from_le_bytes(bytes[16..20].try_into().ok()?) as usize;
-    let decoded_body_size = u32::from_le_bytes(bytes[20..24].try_into().ok()?) as usize;
-
-    if 24 + encoded_body_size > bytes.len() {
-        return None;
-    }
-
-    let body = &bytes[24..24 + encoded_body_size];
-    let decrypted = decrypt_th_crypt(body, encoded_body_size);
-    let decomp = lzss_decompress(&decrypted, decoded_body_size);
-
-    let mut offset = 0;
-    let mut max_score: u64 = 0;
-
-    while offset + 12 <= decomp.len() {
-        let sig = &decomp[offset..offset + 2];
-        let ch_size = u32::from_le_bytes(decomp[offset + 4..offset + 8].try_into().unwrap_or([0; 4])) as usize;
-        if ch_size < 12 || offset + ch_size > decomp.len() {
-            break;
-        }
-
-        let chapter_data = &decomp[offset + 12..offset + ch_size];
-
-        if sig == b"CR" && chapter_data.len() >= 4 {
-            // 5 levels x 10 ranking entries
-            // Each entry:
-            // Score: u32 (score / 10)
-            // StageProgress: u8
-            // ContinueCount: u8
-            // Name: 10 bytes
-            // DateTime: u32
-            // SlowRate: f32
-            // Plus 4 extra bytes in TH11+
-            let mut score_offset = 4;
-            let entry_size = 28;
-
-            for _lv in 0..5 {
-                for _rank in 0..10 {
-                    if score_offset + entry_size <= chapter_data.len() {
-                        let sc = u32::from_le_bytes(chapter_data[score_offset..score_offset + 4].try_into().unwrap_or([0; 4])) as u64;
-                        let name_bytes = &chapter_data[score_offset + 6..score_offset + 16];
-                        let name_str = String::from_utf8_lossy(name_bytes);
-                        let clean_name = name_str.trim_matches(|c: char| c == '\0' || c == ' ' || c == '-');
-
-                        // Real score is sc * 10. Filter out unplayed default placeholder scores (where name is "--------" or empty)
-                        if !clean_name.is_empty() && clean_name != "ZUN" {
-                            let real_score = sc * 10;
-                            if real_score > max_score {
-                                max_score = real_score;
-                            }
-                        }
-                        score_offset += entry_size;
-                    }
-                }
-            }
-        }
-
-        offset += ch_size;
-    }
-
-    Some((max_score, 0))
-}
-
-/// Parse classic Touhou score files (TH06)
-pub fn parse_th06_score_file(bytes: &[u8]) -> Option<(u64, u64)> {
-    if bytes.len() < 16 {
-        return None;
-    }
-
-    let mut data = bytes.to_vec();
-    let mut temp: u8 = 0;
-    for i in 2..data.len() {
-        temp = temp.wrapping_add(data[i - 1]);
-        temp = (temp >> 5) | (temp << 3);
-        data[i] ^= temp;
-    }
-
-    let mut max_score: u64 = 0;
-    let mut offset = 12; // skip FileHeader
-
-    while offset + 8 <= data.len() {
-        let sig = &data[offset..offset + 4];
-        let ch_size = u16::from_le_bytes(data[offset + 4..offset + 6].try_into().unwrap_or([0; 2])) as usize;
-        if ch_size < 8 || offset + ch_size > data.len() {
-            break;
-        }
-
-        if sig == b"HSCR" && ch_size >= 28 {
-            let sc = u32::from_le_bytes(data[offset + 8..offset + 12].try_into().unwrap_or([0; 4])) as u64;
-            let name_bytes = &data[offset + 15..offset + 24];
-            let name_str = String::from_utf8_lossy(name_bytes);
-            let clean_name = name_str.trim_matches(|c: char| c == '\0' || c == ' ');
-
-            // In TH06, default entries are "Nanashi"
-            if clean_name != "Nanashi" && !clean_name.is_empty() {
-                if sc > max_score {
-                    max_score = sc;
-                }
-            }
-        }
-
-        offset += ch_size;
-    }
-
-    Some((max_score, 0))
-}
 
 /// Récord real del juego (0 si no hay score.dat legible). Busca en la carpeta
 /// del juego y en el AppData de ShanghaiAlice dentro del prefijo.
 pub fn scan_game_high_score(game: &GameDef, game_dir: &Path, pfx_dir: &Path) -> u64 {
+    // Solo lectores verificados (TH06–TH08 y TH10–TH18); el resto, sin récord.
+    if !crate::scoredata::supports(game.id) {
+        return 0;
+    }
+    score_file_candidates(game, game_dir, pfx_dir)
+        .iter()
+        .filter_map(|p| fs::read(p).ok())
+        .find_map(|b| crate::scoredata::parse_for(game.id, &b).ok())
+        .map(|d| crate::scoredata::th10_family::best_score(&d))
+        .unwrap_or(0)
+}
+
+/// Rutas donde puede estar el `score.dat` de un juego (las que existen):
+/// la carpeta del juego y el AppData de ShanghaiAlice dentro del prefijo.
+pub fn score_file_candidates(game: &GameDef, game_dir: &Path, pfx_dir: &Path) -> Vec<PathBuf> {
     let mut candidates: Vec<PathBuf> = Vec::new();
 
     // 1. Local game folder
     candidates.push(game_dir.join("score.dat"));
     candidates.push(game_dir.join(format!("score{}.dat", game.id)));
-    candidates.push(game_dir.join(format!("{}.dat", game.id)));
+    // Nunca `<juego>.dat`: es el archivo de datos del juego (gráficos, música),
+    // no las puntuaciones; leerlo daba récords inventados.
 
     // 2. Wine prefix AppData
     // e.g. pfx/drive_c/users/*/AppData/Roaming/ShanghaiAlice/<game_id>/scorethXX.dat
@@ -278,23 +183,7 @@ pub fn scan_game_high_score(game: &GameDef, game_dir: &Path, pfx_dir: &Path) -> 
         }
     }
 
-    for path in candidates {
-        if path.exists() {
-            if let Ok(bytes) = fs::read(&path) {
-                if game.id == "th06" {
-                    if let Some((score, _)) = parse_th06_score_file(&bytes) {
-                        if score > 0 {
-                            return score;
-                        }
-                    }
-                } else if let Some((score, _)) = parse_modern_score_file(&bytes) {
-                    return score;
-                }
-            }
-        }
-    }
-
-    0
+    candidates.into_iter().filter(|p| p.is_file()).collect()
 }
 
 #[cfg(test)]
@@ -319,18 +208,8 @@ mod tests {
                 let _ = lzss_decompress(&data, declared * 10);
                 let mut file = b"TH21".to_vec();
                 file.extend_from_slice(&data);
-                let _ = parse_modern_score_file(&file);
-            }
-        }
-    }
-
-    #[test]
-    fn test_th12_score_file() {
-        let path = Path::new("../Touhou 12 - Undefined Fantastic Object/scoreth12.dat");
-        if path.exists() {
-            if let Ok(bytes) = fs::read(path) {
-                let res = parse_modern_score_file(&bytes);
-                assert!(res.is_some());
+                let th12 = crate::scoredata::th10_family::layout_for("th12").unwrap();
+                let _ = crate::scoredata::th10_family::parse(&file, th12);
             }
         }
     }

@@ -119,7 +119,7 @@ function LogRow({ entry, expanded, onToggle }: { entry: ConsoleEntry; expanded: 
         <span className={`shrink-0 w-12 rounded border px-1 text-center text-xs font-bold ${LEVEL_STYLE[entry.level]}`}>
           {LEVEL_LABELS[entry.level]}
         </span>
-        <span className="shrink-0 w-16 text-xs uppercase tracking-wide text-subtle">{SOURCE_LABELS[entry.source]}</span>
+        <span className="shrink-0 w-[5.5em] text-xs uppercase tracking-wide text-subtle">{SOURCE_LABELS[entry.source]}</span>
         <span className="min-w-0 flex-1 break-words">
           {entry.title}
           {running && (

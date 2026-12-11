@@ -1073,6 +1073,18 @@ mod tests {
         std::fs::write(&broken, "#!/bin/sh\nexit 127\n").unwrap();
         for p in [&ok, &broken] {
             std::fs::set_permissions(p, std::fs::Permissions::from_mode(0o755)).unwrap();
+            // Otro test en paralelo puede hacer fork() justo cuando el
+            // script aún está abierto para escritura y heredar ese
+            // descriptor: exec falla con ETXTBSY (26) un instante. Se espera
+            // a que se pueda ejecutar para que el test no sea intermitente.
+            for _ in 0..100 {
+                match Command::new(p).status() {
+                    Err(e) if e.raw_os_error() == Some(26) => {
+                        std::thread::sleep(std::time::Duration::from_millis(10))
+                    }
+                    _ => break,
+                }
+            }
         }
         assert!(binary_loads(&ok));
         assert!(!binary_loads(&broken));

@@ -144,6 +144,7 @@ export function mergeBackendStatus(
       executablePath: found.path ?? (found.installed ? game.executablePath : ''),
       playTimeMinutes: found.play_time_minutes ?? game.playTimeMinutes,
       highScore: found.high_score ?? game.highScore,
+      scoreSupported: found.score_supported ?? game.scoreSupported,
       lastPlayed: found.last_played ?? game.lastPlayed,
       controls: found.controls ?? game.controls,
       config: {

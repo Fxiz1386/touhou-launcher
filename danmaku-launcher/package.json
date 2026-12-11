@@ -4,7 +4,7 @@
   "desktopName": "touhou-launcher.desktop",
   "description": "Lanzador oficial y optimizado de Touhou Project para Linux",
   "private": true,
-  "version": "1.4.1",
+  "version": "1.5.0",
   "main": "electron/main.cjs",
   "scripts": {
     "dev": "vite --port=3000 --host=0.0.0.0",
@@ -15,9 +15,12 @@
     "lint": "tsc --noEmit",
     "test": "node --test src/utils/*.test.ts",
     "smoke": "npm run build && node ../tools/gui-smoke.mjs ../gui-smoke",
-    "test:electron": "node --test electron/version.test.cjs electron/update-cache.test.cjs electron/first-run.test.cjs electron/updater.test.cjs electron/desktop-entry.test.cjs electron/game-desktop-entry.test.cjs electron/launch-result.test.cjs electron/repair-progress.test.cjs electron/launcher-log.test.cjs electron/app-home.test.cjs electron/system-summary.test.cjs"
+    "test:electron": "node --test electron/version.test.cjs electron/update-cache.test.cjs electron/first-run.test.cjs electron/updater.test.cjs electron/desktop-entry.test.cjs electron/game-desktop-entry.test.cjs electron/launch-result.test.cjs electron/repair-progress.test.cjs electron/launcher-log.test.cjs electron/app-home.test.cjs electron/system-summary.test.cjs electron/discord-rpc.test.cjs electron/preferences.test.cjs"
   },
   "dependencies": {
+    "@fontsource-variable/jetbrains-mono": "5.3.1",
+    "@fontsource/noto-sans-jp": "5.3.2",
+    "@fontsource/opendyslexic": "5.3.1",
     "@tailwindcss/vite": "^4.3.3",
     "@vitejs/plugin-react": "^6.1.1",
     "lucide-react": "^0.546.0",

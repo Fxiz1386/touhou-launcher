@@ -79,6 +79,8 @@ export interface TouhouGame {
   lastPlayed: string | null;
   playTimeMinutes: number;
   highScore: number;
+  /** El backend sabe leer sus puntuaciones (si es false, no hay «Récord»). */
+  scoreSupported?: boolean;
   difficulties: GameDifficulty[];
   characters: PlayableCharacter[];
   replays: GameReplay[];
@@ -119,15 +121,19 @@ export interface BackendGameStatus {
   play_time_minutes?: number;
   play_time_seconds?: number;
   high_score?: number;
+  score_supported?: boolean;
   last_played?: string | null;
   controls?: GameControlsInfo;
 }
 
 export interface BackendDetectedZip {
+  /** `archive` = un juego (.zip/.7z/.rar); `bundle` = paquete de varios (.tar.zst). */
+  kind?: 'archive' | 'bundle';
   path: string;
   fileName: string;
   gameId: string | null;
   gameTitle: string | null;
+  sizeBytes?: number;
 }
 
 export interface BundleGameImport {
@@ -318,6 +324,7 @@ export interface DanmakuAPI {
   installZip: (zipPath: string, password?: string) => Promise<{ success: boolean; game_id?: string; game_name?: string; target_dir?: string; files_extracted?: number; error?: string }>;
   pickZipFile: () => Promise<string | null>;
   pickBundleFile: () => Promise<string | null>;
+  pickGameArchive?: () => Promise<string | null>;
   importBundle: (payload: { bundlePath: string; force?: boolean }) => Promise<BundleImportResult>;
   scanDownloads: () => Promise<BackendDetectedZip[]>;
   uninstallGame: (payload: { gameId: string; keepSaves?: boolean }) => Promise<{ success: boolean; error?: string }>;
@@ -335,6 +342,16 @@ export interface DanmakuAPI {
   getTelemetryRecent: (payload?: { gameId?: string; limit?: number }) => Promise<{ success: boolean; sessions?: TelemetrySessionRecord[]; error?: string }>;
   getDoctor: () => Promise<DoctorReport>;
   getSystemInfo?: () => Promise<SystemInfo>;
+  getGameStats?: (gameId: string) => Promise<GameStatsResponse>;
+  getAppInfo?: () => Promise<{ version: string; dataDir: string; appImage: boolean }>;
+  openDataFolder?: () => Promise<{ success: boolean; error?: string }>;
+  getPreferences?: () => Promise<PreferencesSnapshot>;
+  setPreference?: <K extends PreferenceKey>(
+    key: K,
+    value: LauncherPreferences[K]
+  ) => Promise<PreferencesSnapshot & { success: boolean; error?: string }>;
+  importPreferences?: (values: Partial<LauncherPreferences>) => Promise<PreferencesSnapshot>;
+  onPreferencesChanged?: (callback: (snapshot: PreferencesSnapshot) => void) => () => void;
   exportLogs?: () => Promise<ExportLogsResult>;
   showExportInFolder?: () => Promise<{ success: boolean; error?: string }>;
   getRepairPlan: () => Promise<RepairPlan>;
@@ -430,4 +447,91 @@ export interface ExportLogsResult {
   files?: number;
   logs?: string[];
   bytes?: number;
+}
+
+/** `cli game-stats`: score.dat verificado (TH10–TH12 por ahora) + sesiones del launcher. */
+/** Easy…Extra, y Overdrive en TH13. */
+export type StatsLevel = string;
+
+export interface StatsRankingEntry {
+  score: number;
+  name: string;
+  /** 1–6 fase, 7 Extra, 8 completado, 9 Extra completado, 10 Phantasm. */
+  stage_progress: number;
+  continues: number;
+  /** UNIX; 0 si el juego no guarda la fecha completa. */
+  date: number;
+  slow_rate: number;
+  /** TH07–TH08: «mm/dd» sin año. */
+  date_label?: string;
+  /** TH08: fallos y bombas de esa partida. */
+  misses?: number;
+  bombs?: number;
+  /** TH16: estación de la partida. */
+  season?: string;
+}
+
+export interface StatsCharacter {
+  character: string;
+  plays: number;
+  /** Alineado con `GameScoreData.levels`. */
+  clears: number[];
+  play_time_seconds: number;
+}
+
+export interface GameScoreData {
+  game_id: string;
+  characters: string[];
+  levels: StatsLevel[];
+  /** TH06 no guarda partidas, tiempo ni clears. */
+  has_play_counts: boolean;
+  rankings: { character: string; level: StatsLevel; entries: StatsRankingEntry[] }[];
+  per_character: StatsCharacter[];
+  total: StatsCharacter;
+  spellcards: {
+    id: number;
+    name: string;
+    level: StatsLevel;
+    attempts: number;
+    captures: number;
+    /** Modo práctica de cartas (TH13+). */
+    practice_attempts: number;
+    practice_captures: number;
+  }[];
+  practice: { level: StatsLevel; stage: number; stage_label: string; score: number; character: string }[];
+}
+
+export interface GameStatsResponse {
+  success: boolean;
+  error?: string;
+  game_id?: string;
+  supported?: boolean;
+  reason?: string;
+  sessions_total?: number;
+  sessions_weekly?: { weeks_ago: number; seconds: number; sessions: number }[];
+  insights?: { kind: string; text: string }[];
+  data?: GameScoreData;
+}
+
+/** Preferencias del launcher (userData/preferences.json en el proceso principal). */
+export interface LauncherPreferences {
+  theme: 'dark' | 'light';
+  background: 'sakura' | 'danmaku' | 'minimal' | 'off';
+  minimizeOnPlay: boolean;
+  discordPresence: boolean;
+  checkUpdates: boolean;
+  /** Fuente de la interfaz (OpenDyslexic para dislexia). */
+  font: 'default' | 'dyslexic';
+  /** Escala del texto (solo las letras). */
+  textScale: 0.9 | 1 | 1.15 | 1.3;
+}
+
+export type PreferenceKey = keyof LauncherPreferences;
+
+export interface PreferencesSnapshot {
+  values: LauncherPreferences;
+  /** Claves fijadas por una variable de entorno (la UI no deja cambiarlas). */
+  locked: Partial<Record<PreferenceKey, boolean>>;
+  /** Lo guardado en disco (para saber qué falta migrar). */
+  stored?: Partial<LauncherPreferences>;
 }

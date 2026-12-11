@@ -8,6 +8,13 @@
  * ningún componente con clases neutral-*.
  */
 :root {
+  /* Tipografía (fuentes incluidas; ver src/main.tsx). */
+  /* Noto Sans JP: la que se veía realmente con Google Fonts (Plus Jakarta Sans
+     nunca llegaba a aplicarse); se mantiene para no cambiar el aspecto. */
+  --tk-font-sans: 'Noto Sans JP', 'Hiragino Sans', 'Yu Gothic', sans-serif;
+  --tk-font-mono: 'JetBrains Mono Variable', 'Noto Sans JP', ui-monospace, monospace;
+  /* Tamaño del texto (Preferencias → Accesibilidad): solo escala las letras. */
+  --tk-text-scale: 1;
   --tk-page: #0a0a0a;
   --tk-surface: #171717;
   --tk-raised: #262626;
@@ -19,6 +26,8 @@
   --tk-ink-soft: #d4d4d4;
   --tk-muted: #a3a3a3;
   --tk-subtle: #737373;
+  /* Serie única de gráficas (validado con dataviz: contraste ≥ 3:1 sobre surface). */
+  --tk-chart: #f43f5e;
 }
 
 .theme-light {
@@ -33,9 +42,33 @@
   --tk-ink-soft: #4b5563;
   --tk-muted: #4b5563;
   --tk-subtle: #6b7280;
+  --tk-chart: #e11d48;
+}
+
+/* `text-large:` aplica estilos con el texto al 115 % o más (p. ej. compactar
+   la barra superior para que no se salga). */
+@custom-variant text-large (&:where(html[data-text-large], html[data-text-large] *));
+
+/* Tamaños de Tailwind multiplicados por --tk-text-scale (el interlineado de
+   Tailwind es relativo, así que escala solo). */
+@theme {
+  --text-xs: calc(0.75rem * var(--tk-text-scale));
+  --text-sm: calc(0.875rem * var(--tk-text-scale));
+  --text-base: calc(1rem * var(--tk-text-scale));
+  --text-lg: calc(1.125rem * var(--tk-text-scale));
+  --text-xl: calc(1.25rem * var(--tk-text-scale));
+  --text-2xl: calc(1.5rem * var(--tk-text-scale));
+}
+
+/* OpenDyslexic (Preferencias → Accesibilidad). No tiene kanji: el japonés
+   sigue en Noto Sans JP. Lo monoespaciado se queda en JetBrains Mono. */
+html[data-font='dyslexic'] {
+  --tk-font-sans: 'OpenDyslexic', 'Noto Sans JP', 'Hiragino Sans', sans-serif;
 }
 
 @theme inline {
+  --font-sans: var(--tk-font-sans);
+  --font-mono: var(--tk-font-mono);
   --color-page: var(--tk-page);
   --color-surface: var(--tk-surface);
   --color-raised: var(--tk-raised);
@@ -47,17 +80,18 @@
   --color-ink-soft: var(--tk-ink-soft);
   --color-muted: var(--tk-muted);
   --color-subtle: var(--tk-subtle);
+  --color-chart: var(--tk-chart);
   /* Escala: text-xs (12px) es el mínimo de la interfaz; text-micro solo para
      el texto sobre portadas, donde 12px no cabe. */
-  --text-micro: 0.625rem;
-  --text-micro--line-height: 0.875rem;
+  --text-micro: calc(0.625rem * var(--tk-text-scale));
+  --text-micro--line-height: calc(0.875rem * var(--tk-text-scale));
   /* Texto sobre color (botones rosas, banner con degradado): blanco en ambos temas. */
   --color-on-accent: #ffffff;
 }
 
 @layer base {
   body {
-    font-family: 'Plus Jakarta Sans', 'Noto Sans JP', 'Hiragino Sans', 'Yu Gothic', sans-serif;
+    font-family: var(--tk-font-sans);
     transition: background-color 0.3s ease, color 0.3s ease;
   }
 

@@ -17,6 +17,8 @@ interface LibraryToolbarProps {
   onViewModeChange: (mode: 'grid' | 'list') => void;
   totalGamesCount: number;
   installedCount: number;
+  /** Juegos del catálogo (sin filtrar): si todos están instalados, el filtro sobra. */
+  catalogCount: number;
 }
 
 export default function LibraryToolbar({
@@ -34,6 +36,7 @@ export default function LibraryToolbar({
   onViewModeChange,
   totalGamesCount,
   installedCount,
+  catalogCount,
 }: LibraryToolbarProps) {
   const eras: { id: TouhouEra; label: string }[] = [
     { id: 'all', label: 'Todos los Juegos' },
@@ -61,7 +64,8 @@ export default function LibraryToolbar({
 
         {/* Filters and View controls */}
         <div className="flex flex-wrap items-center gap-2">
-          {/* Quick toggle: Installed only */}
+          {/* Filtro «solo instalados»: se oculta si todos lo están (no filtraría nada). */}
+          {(installedCount < catalogCount || onlyInstalled) && (
           <button
             onClick={onToggleOnlyInstalled}
             className={`flex items-center gap-1.5 rounded-lg border px-3 py-1.5 text-xs font-medium transition-colors ${
@@ -73,6 +77,7 @@ export default function LibraryToolbar({
             <CheckCircle2 className="h-3.5 w-3.5" />
             <span>Instalados ({installedCount})</span>
           </button>
+          )}
 
           {/* Quick toggle: Favorites */}
           <button

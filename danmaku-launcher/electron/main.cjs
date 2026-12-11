@@ -10,6 +10,14 @@ const {
 } = require('./first-run.cjs');
 const { parseLaunchOutput, isAllowedLogPath, launchSummaryEntries, isFreshLog } = require('./launch-result.cjs');
 const { summarizeSystem, exportFileName } = require('./system-summary.cjs');
+const { createDiscordPresence, buildActivity } = require('./discord-rpc.cjs');
+const { createPreferenceStore } = require('./preferences.cjs');
+
+// Discord Rich Presence (aplicación «Touhou Launcher»; el ID es público).
+// Se activa con la preferencia «discordPresence» (TOUHOU_DISCORD=0 la fija a
+// desactivada); TOUHOU_DISCORD_CLIENT_ID permite otro ID.
+const DISCORD_CLIENT_ID = process.env.TOUHOU_DISCORD_CLIENT_ID || '1580719323457257726';
+const COVER_BASE_URL = 'https://raw.githubusercontent.com/Fxiz1386/touhou-launcher/main/danmaku-launcher/public/covers';
 const { createRepairProgressParser } = require('./repair-progress.cjs');
 const { createLauncherLog, captureConsole, tailLines } = require('./launcher-log.cjs');
 const { ensureGameDesktopEntry } = require('./game-desktop-entry.cjs');
@@ -49,9 +57,31 @@ if (!fs.existsSync(PROJECT_DIR)) {
   fs.mkdirSync(PROJECT_DIR, { recursive: true });
 }
 
+// (definido tras el registro: usa launcherLog para depuración)
+let discordPresence = { setActivity() {}, clear() {}, close() {} };
+
 // Registro propio del launcher: <proyecto>/logs/launcher.log + consola en vivo.
 const launcherLog = createLauncherLog({ filePath: path.join(PROJECT_DIR, 'logs', 'launcher.log') });
 captureConsole(launcherLog);
+
+// Preferencias del launcher (userData/preferences.json; ver preferences.cjs).
+const preferences = createPreferenceStore({ filePath: path.join(app.getPath('userData'), 'preferences.json') });
+const pref = (key) => preferences.get().values[key];
+
+function startDiscordPresence() {
+  discordPresence.close();
+  discordPresence = createDiscordPresence({
+    clientId: pref('discordPresence') ? DISCORD_CLIENT_ID : '',
+    log: (m) => launcherLog.log('debug', 'launcher', m),
+  });
+}
+startDiscordPresence();
+preferences.onChange((snapshot, key) => {
+  if (key === 'discordPresence') startDiscordPresence();
+  launcherLog.info('launcher', `Preferencia cambiada: ${key} = ${JSON.stringify(snapshot.values[key])}`);
+  if (logWindow && !logWindow.isDestroyed()) logWindow.webContents.send('preferences-changed', snapshot);
+});
+app.on('will-quit', () => discordPresence.close());
 // Ventana que recibe las entradas en vivo (se asigna al crear la principal).
 let logWindow = null;
 launcherLog.subscribe((entry) => {
@@ -102,7 +132,7 @@ console.log(
 );
 
 // Consultas frecuentes: se registran como depuración para no tapar lo importante.
-const ROUTINE_CLI = new Set(['status', 'telemetry-stats', 'telemetry-recent', 'doctor', 'repair', 'sysinfo']);
+const ROUTINE_CLI = new Set(['status', 'telemetry-stats', 'telemetry-recent', 'doctor', 'repair', 'sysinfo', 'game-stats']);
 
 /** Registra una llamada terminada al backend con su duración y stderr. */
 function logBackendCall(args, startedAt, error, stderr) {
@@ -525,7 +555,7 @@ async function resolveUpdateInfo({ force = false } = {}) {
 
 async function checkVersionAndNotify() {
   const localVersion = app.getVersion();
-  const disabled = process.env.TOUHOU_UPDATE_DISABLED === '1';
+  const disabled = !pref('checkUpdates');
   const online = isOnlineNow();
   const cachePath = getUpdateCachePath();
   // La lectura es best-effort: si la caché está corrupta o no existe, sigue.
@@ -916,7 +946,7 @@ async function runStartupSequence() {
     }
     writeStartupState({ ...priorState, justUpdatedTo: undefined });
   }
-  if (process.env.APPIMAGE && process.env.TOUHOU_UPDATE_DISABLED !== '1' && !skipAutoUpdate) {
+  if (process.env.APPIMAGE && pref('checkUpdates') && !skipAutoUpdate) {
     step('Buscando actualizaciones…', '', { blocking: true });
     const info = await resolveUpdateInfo({ force: true });
     if (info.status === 'update-available') {
@@ -1006,7 +1036,7 @@ ipcMain.handle('get-games-status', async () => {
 });
 
 function minimizeForGame() {
-  if (process.env.TOUHOU_KEEP_WINDOW === '1') return false;
+  if (!pref('minimizeOnPlay')) return false;
   if (!mainWindow || mainWindow.isDestroyed() || mainWindow.isMinimized()) return false;
   mainWindow.minimize();
   return true;
@@ -1036,7 +1066,7 @@ ipcMain.handle('launch-game', async (_event, payload) => {
     const gameEntry = ensureGameDesktopEntry({
       gameId,
       name: typeof title === 'string' && title ? title : String(gameId).toUpperCase(),
-      coverPath: safeCover ? path.join(__dirname, '../dist/covers', `${safeCover}.png`) : null,
+      coverPath: safeCover ? path.join(__dirname, '../dist/covers', `${safeCover}.jpg`) : null,
       execPath: process.env.APPIMAGE || path.join(PROJECT_DIR, 'launch.sh'),
       nativeImage,
     });
@@ -1045,14 +1075,23 @@ ipcMain.handle('launch-game', async (_event, payload) => {
     // Mientras se juega, el launcher se minimiza: Chromium deja de pintar y
     // estrangula la página (el fondo animado ya se pausa), así que no compite
     // con el juego. Sigue vivo para seguir la partida y registrar el tiempo.
-    // TOUHOU_KEEP_WINDOW=1 lo desactiva.
+    // Preferencia «minimizeOnPlay» (TOUHOU_KEEP_WINDOW=1 la fija a desactivada).
     const minimized = minimizeForGame();
     const launchStartedAt = Date.now();
+    discordPresence.setActivity(
+      buildActivity({
+        title: typeof title === 'string' && title ? title : String(gameId).toUpperCase(),
+        code: String(gameId).toUpperCase(),
+        startedAt: launchStartedAt,
+        coverUrl: safeCover ? `${COVER_BASE_URL}/${safeCover}.jpg` : null,
+      })
+    );
     let stdout;
     let stderr;
     try {
       ({ stdout, stderr } = await runCli(['launch', gameId, backendMode, backendLang]));
     } finally {
+      discordPresence.clear();
       // Al terminar (o si el juego no llegó a arrancar) vuelve al frente para
       // mostrar el resultado o el error.
       if (minimized) restoreAfterGame();
@@ -1162,6 +1201,21 @@ ipcMain.handle('pick-zip-file', async () => {
     return result.filePaths[0];
   }
   return null;
+});
+
+// Selector único de «Añadir juegos»: juegos sueltos y paquetes.
+ipcMain.handle('pick-game-archive', async () => {
+  const result = await dialog.showOpenDialog(mainWindow, {
+    title: 'Elegir un juego (.zip, .7z, .rar) o un paquete de juegos (.tar.zst)',
+    properties: ['openFile'],
+    filters: [
+      { name: 'Juegos y paquetes de Touhou', extensions: ['zip', '7z', 'rar', 'zst'] },
+      { name: 'Un juego (.zip, .7z, .rar)', extensions: ['zip', '7z', 'rar'] },
+      { name: 'Paquete de juegos (.tar.zst)', extensions: ['zst'] },
+      { name: 'Todos los archivos', extensions: ['*'] },
+    ],
+  });
+  return !result.canceled && result.filePaths.length > 0 ? result.filePaths[0] : null;
 });
 
 ipcMain.handle('install-zip', async (_event, zipPath, password) => {
@@ -1371,6 +1425,32 @@ ipcMain.handle('open-external', async (_event, url) => {
 });
 
 // DIAGNOSTIC / REPAIR IPC HANDLERS
+// Datos de la app para Preferencias (versión y carpeta de datos).
+ipcMain.handle('get-app-info', () => ({
+  version: app.getVersion(),
+  dataDir: PROJECT_DIR,
+  appImage: Boolean(process.env.APPIMAGE),
+}));
+ipcMain.handle('open-data-folder', async () => {
+  const error = await shell.openPath(PROJECT_DIR);
+  return error ? { success: false, error } : { success: true };
+});
+
+// Preferencias: lectura, cambio validado en main y migración única.
+ipcMain.handle('get-preferences', () => preferences.get());
+ipcMain.handle('set-preference', (_event, key, value) => {
+  try {
+    return { success: true, ...preferences.set(String(key), value) };
+  } catch (err) {
+    return { success: false, error: String(err && err.message ? err.message : err), ...preferences.get() };
+  }
+});
+ipcMain.handle('import-preferences', (_event, values) => {
+  const imported = preferences.importMissing(values);
+  if (imported.length) launcherLog.info('launcher', `Preferencias migradas desde la interfaz: ${imported.join(', ')}`);
+  return preferences.get();
+});
+
 // Información del sistema (cli sysinfo). La primera consulta de cada sesión
 // deja un resumen y los avisos en launcher.log.
 let systemSummaryLogged = false;
@@ -1421,6 +1501,17 @@ ipcMain.handle('show-export-in-folder', () => {
   if (!lastExportPath || !fs.existsSync(lastExportPath)) return { success: false, error: 'El archivo ya no existe' };
   shell.showItemInFolder(lastExportPath);
   return { success: true };
+});
+
+// Estadísticas de un juego (score.dat verificado + sesiones del launcher).
+ipcMain.handle('get-game-stats', async (_event, gameId) => {
+  if (typeof gameId !== 'string' || !/^th[0-9]{2,3}$/.test(gameId)) return { success: false, error: 'Juego no válido' };
+  try {
+    const { stdout } = await runCli(['game-stats', gameId]);
+    return JSON.parse(stdout);
+  } catch (err) {
+    return { success: false, error: String(err) };
+  }
 });
 
 ipcMain.handle('get-doctor', async () => {

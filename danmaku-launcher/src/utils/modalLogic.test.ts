@@ -6,9 +6,9 @@ test('sin modal abierto no hay nada que cerrar', () => {
   assert.equal(canCloseModal(null, { bundleBusy: false }), false);
 });
 
-test('el bundle no se cierra mientras importa', () => {
-  assert.equal(canCloseModal('bundle', { bundleBusy: true }), false);
-  assert.equal(canCloseModal('bundle', { bundleBusy: false }), true);
+test('«Añadir juegos» no se cierra mientras importa un paquete', () => {
+  assert.equal(canCloseModal('add', { bundleBusy: true }), false);
+  assert.equal(canCloseModal('add', { bundleBusy: false }), true);
   assert.equal(canCloseModal('doctor', { bundleBusy: true }), true);
 });
 

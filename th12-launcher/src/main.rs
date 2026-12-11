@@ -12,6 +12,7 @@ mod repair;
 mod runner;
 mod scanner;
 mod score;
+mod scoredata;
 mod sysinfo;
 
 use std::env;
@@ -64,6 +65,70 @@ fn get_project_root() -> PathBuf {
         }
     }
     current
+}
+
+/// Estadísticas de un juego: score.dat verificado + sesiones del launcher.
+fn game_stats_json(game_id: &str, games_dir: &Path, pfx_dir: &Path) -> serde_json::Value {
+    use scoredata::{insights, th10_family};
+    let Some(def) = find_game_def(game_id) else {
+        return serde_json::json!({ "success": false, "error": format!("Juego desconocido: {}", game_id) });
+    };
+
+    // Sesiones del launcher (cualquier juego), últimas 8 semanas.
+    let sessions: Vec<(String, i64)> = core::telemetry::TelemetryDatabase::open_default()
+        .ok()
+        .and_then(|db| db.get_recent_sessions(Some(def.id), 1000).ok())
+        .unwrap_or_default()
+        .into_iter()
+        .map(|s| (s.launched_at, s.play_time_seconds))
+        .collect();
+    let now = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|d| d.as_secs() as i64)
+        .unwrap_or(0);
+    let weekly = insights::weekly(&sessions, now, 8);
+
+    let mut out = serde_json::json!({
+        "success": true,
+        "game_id": def.id,
+        "supported": false,
+        "sessions_weekly": weekly,
+        "sessions_total": sessions.len(),
+    });
+    if !scoredata::supports(def.id) {
+        out["reason"] = "Las estadísticas de este juego aún no están disponibles.".into();
+        return out;
+    }
+    let status = GameStatus::check(def, games_dir);
+    let Some(dir) = status.path else {
+        out["reason"] = "El juego no está instalado.".into();
+        return out;
+    };
+    let files = score::score_file_candidates(def, &dir, pfx_dir);
+    if files.is_empty() {
+        out["reason"] = "Todavía no hay puntuaciones guardadas: juega una partida para empezar.".into();
+        return out;
+    }
+    // El primero que se lea y valide; si ninguno, el último error.
+    let mut parsed: Option<Result<th10_family::ScoreData, String>> = None;
+    for bytes in files.iter().filter_map(|p| std::fs::read(p).ok()) {
+        let r = scoredata::parse_for(def.id, &bytes);
+        let ok = r.is_ok();
+        parsed = Some(r);
+        if ok {
+            break;
+        }
+    }
+    match parsed {
+        Some(Ok(data)) => {
+            out["supported"] = true.into();
+            out["insights"] = serde_json::to_value(insights::insights(&data)).unwrap_or_default();
+            out["data"] = serde_json::to_value(&data).unwrap_or_default();
+        }
+        Some(Err(e)) => out["reason"] = format!("No se pudo leer score.dat con seguridad: {}", e).into(),
+        None => out["reason"] = "No se pudo leer score.dat.".into(),
+    }
+    out
 }
 
 fn print_import_error(value: serde_json::Value) -> ! {
@@ -135,6 +200,8 @@ fn run_cli(args: &[String]) -> Result<(), String> {
                     "play_time_seconds": stats.play_time_seconds,
                     "play_time_minutes": stats.play_time_seconds / 60,
                     "high_score": stats.high_score,
+                    // ¿Hay lector verificado de puntuaciones? (si no, la GUI no muestra «Récord»)
+                    "score_supported": scoredata::supports(def.id),
                     "last_played": stats.last_played,
                 });
                 // Additive field: older GUI builds simply ignore it. If a title
@@ -163,6 +230,12 @@ fn run_cli(args: &[String]) -> Result<(), String> {
                 let _ = settings.save(&settings_path);
             }
             println!("{}", serde_json::to_string_pretty(&list).unwrap_or_default());
+        }
+        "game-stats" => {
+            let Some(game_id) = args.get(1) else {
+                print_import_error(serde_json::json!({ "success": false, "error": "Uso: cli game-stats <juego>" }));
+            };
+            println!("{}", serde_json::to_string_pretty(&game_stats_json(game_id, &games_dir, &pfx_dir)).unwrap_or_default());
         }
         "sysinfo" => {
             println!("{}", serde_json::to_string_pretty(&sysinfo::collect(&root)).unwrap_or_default());
@@ -335,14 +408,26 @@ fn run_cli(args: &[String]) -> Result<(), String> {
         }
         "scan" => {
             let found = scanner::scan_for_zips(&games_dir);
-            let out: Vec<_> = found.into_iter().map(|item| {
+            let mut out: Vec<_> = found.into_iter().map(|item| {
                 serde_json::json!({
+                    "kind": "archive",
                     "path": item.zip_path.to_string_lossy().to_string(),
                     "fileName": item.filename,
                     "gameId": item.game_id,
                     "gameTitle": item.game_title,
                 })
             }).collect();
+            // Paquetes de varias entregas: se importan con `import-bundle`.
+            out.extend(scanner::scan_for_bundles(&games_dir).into_iter().map(|b| {
+                serde_json::json!({
+                    "kind": "bundle",
+                    "path": b.path.to_string_lossy().to_string(),
+                    "fileName": b.filename,
+                    "gameId": null,
+                    "gameTitle": null,
+                    "sizeBytes": b.size_bytes,
+                })
+            }));
             println!("{}", serde_json::to_string(&out).unwrap_or_default());
         }
         "config" => {
@@ -575,7 +660,7 @@ fn launch_failure(error: &str, log_path: Option<&Path>) -> ! {
 
 /// Comandos de `touhou-launcher cli ...` (los usa la GUI danmaku-launcher).
 const CLI_USAGE: &str = "Uso: touhou-launcher cli <comando> [args]\n\
-Comandos: status, doctor, sysinfo, export-logs, repair, launch, install, import-bundle, scan, config,\n\
+Comandos: status, game-stats, doctor, sysinfo, export-logs, repair, launch, install, import-bundle, scan, config,\n\
           uninstall, update-patches, record-session, telemetry-stats, telemetry-recent\n\
 La interfaz gráfica es danmaku-launcher: ábrela con ./launch.sh o con el AppImage.";
 
