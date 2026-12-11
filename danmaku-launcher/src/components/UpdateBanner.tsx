@@ -169,7 +169,7 @@ export default function UpdateBanner() {
   };
 
   return (
-    <div className="mx-6 mt-3 mb-2 flex flex-col gap-3 rounded-xl border border-sky-500/30 bg-gradient-to-r from-sky-950/60 via-surface to-surface px-4 py-3 shadow-lg backdrop-blur-md md:flex-row md:items-center md:justify-between">
+    <div className="mx-6 mt-3 mb-2 flex flex-col gap-3 rounded-xl border border-sky-500/30 bg-gradient-to-r from-sky-950/60 via-surface to-surface px-4 py-3 shadow-lg md:flex-row md:items-center md:justify-between">
       <div className="flex items-start gap-3">
         <div className="mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-sky-500/15 text-sky-300">
           <ArrowUpCircle className="h-4 w-4" />

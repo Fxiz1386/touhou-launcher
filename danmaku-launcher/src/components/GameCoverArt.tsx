@@ -88,16 +88,16 @@ export default function GameCoverArt({
       <div className={`relative z-10 flex items-start justify-between ${isCompact ? '' : 'pr-10'} ${isCompact ? 'p-1.5' : 'p-3'}`}>
         {/* flex-wrap: si la portada es estrecha la insignia baja de línea en vez de chocar con el corazón. */}
         <div className="flex min-w-0 flex-wrap items-center gap-1.5">
-          <span className="shrink-0 rounded-md bg-black/75 px-1.5 py-0.5 font-mono text-micro font-bold tracking-wider text-on-accent backdrop-blur-md border border-white/15 shadow">
+          <span className="shrink-0 rounded-md bg-black/75 px-1.5 py-0.5 font-mono text-micro font-bold tracking-wider text-on-accent border border-white/15 shadow">
             {game.code}
           </span>
           {showBadges && !isCompact && (
             game.installed ? (
-              <span className="shrink-0 rounded-md bg-emerald-950/90 px-1.5 py-0.5 text-xs font-semibold text-emerald-300 border border-emerald-500/40 backdrop-blur-sm shadow">
+              <span className="shrink-0 rounded-md bg-emerald-950/90 px-1.5 py-0.5 text-xs font-semibold text-emerald-300 border border-emerald-500/40 shadow">
                 Instalado
               </span>
             ) : (
-              <span className="shrink-0 rounded-md bg-amber-950/90 px-1.5 py-0.5 text-xs font-semibold text-amber-300 border border-amber-500/40 backdrop-blur-sm shadow">
+              <span className="shrink-0 rounded-md bg-amber-950/90 px-1.5 py-0.5 text-xs font-semibold text-amber-300 border border-amber-500/40 shadow">
                 No instalado
               </span>
             )

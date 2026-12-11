@@ -29,7 +29,7 @@ export default function Navbar({
   onOpenSystemDoctor,
 }: NavbarProps) {
   return (
-    <header className="sticky top-0 z-30 flex h-16 w-full items-center justify-between gap-8 text-large:gap-4 border-b border-line bg-page/85 px-6 backdrop-blur-md">
+    <header className="sticky top-0 z-30 flex h-16 w-full items-center justify-between gap-8 text-large:gap-4 border-b border-line bg-page/95 px-6">
       {/* Zone 1: Single text wordmark */}
       <div className="flex items-center gap-3 shrink-0">
         <div

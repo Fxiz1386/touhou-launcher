@@ -62,7 +62,7 @@ export default function GameGridView({
 
               {/* Running indicator overlay */}
               {isRunning && (
-                <div className="absolute inset-0 z-20 flex flex-col items-center justify-center rounded-xl bg-black/70 backdrop-blur-sm">
+                <div className="absolute inset-0 z-20 flex flex-col items-center justify-center rounded-xl bg-black/80">
                   <div className="flex items-center gap-2 rounded-full bg-emerald-500/20 px-3 py-1 text-xs font-bold text-emerald-400 border border-emerald-500/40 animate-pulse">
                     <span className="h-2 w-2 rounded-full bg-emerald-400" />
                     <span>EN EJECUCIÓN</span>
@@ -72,7 +72,7 @@ export default function GameGridView({
 
               {/* Quick action button on hover */}
               {!isRunning && (
-                <div className="absolute inset-0 z-20 hidden items-center justify-center rounded-xl bg-black/60 opacity-0 group-hover:flex group-hover:opacity-100 transition-opacity backdrop-blur-[2px]">
+                <div className="absolute inset-0 z-20 hidden items-center justify-center rounded-xl bg-black/60 opacity-0 group-hover:flex group-hover:opacity-100 transition-opacity">
                   {game.installed ? (
                     <button
                       onClick={(e) => {
@@ -110,7 +110,7 @@ export default function GameGridView({
                 aria-pressed={game.isFavorite}
                 aria-label={game.isFavorite ? 'Quitar de favoritos' : 'Añadir a favoritos'}
                 title={game.isFavorite ? 'Quitar de favoritos' : 'Añadir a favoritos'}
-                className="absolute right-3 top-3 z-30 rounded-full bg-black/60 p-1.5 backdrop-blur-md shadow transition-all hover:bg-black/85 hover:scale-110 active:scale-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-rose-400"
+                className="absolute right-3 top-3 z-30 rounded-full bg-black/60 p-1.5 shadow transition-all hover:bg-black/85 hover:scale-110 active:scale-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-rose-400"
               >
                 <Heart
                   className={`h-3.5 w-3.5 transition-colors ${

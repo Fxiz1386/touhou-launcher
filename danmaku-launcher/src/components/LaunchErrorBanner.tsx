@@ -26,7 +26,7 @@ export default function LaunchErrorBanner({ failure, onDismiss, onOpenSystemDoct
   return (
     <div
       role="alert"
-      className="mx-6 mt-3 mb-2 rounded-xl border border-rose-500/30 bg-gradient-to-r from-rose-950/60 via-surface to-surface px-4 py-3 shadow-lg backdrop-blur-md"
+      className="mx-6 mt-3 mb-2 rounded-xl border border-rose-500/30 bg-gradient-to-r from-rose-950/60 via-surface to-surface px-4 py-3 shadow-lg"
     >
       <div className="flex items-start gap-3">
         <div className="mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-rose-500/15 text-rose-300">

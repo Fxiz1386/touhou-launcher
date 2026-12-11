@@ -23,6 +23,7 @@ import { useLibrary } from './hooks/useLibrary.ts';
 import { useLogs } from './hooks/useLogs.ts';
 import { useModals } from './hooks/useModals.ts';
 import { usePreferences } from './hooks/usePreferences.ts';
+import { useWindowFocus } from './hooks/useWindowFocus.ts';
 import type { TouhouGame, LaunchFailure } from './types/touhou.ts';
 import { resolveLaunchOptions } from './utils/launcherLogic.ts';
 import { importantWarningCount } from './utils/systemInfoView.ts';
@@ -68,6 +69,7 @@ export default function App() {
 
   // Con cualquier modal abierto, flechas/mando no mueven la biblioteca de detrás.
   const anyModalOpen = modals.openModal !== null || gameToUninstall !== null;
+  const windowFocused = useWindowFocus();
 
   const closeModals = () => {
     modals.close();
@@ -261,7 +263,14 @@ export default function App() {
 
   return (
     <div className={`relative min-h-screen w-full bg-page text-ink flex flex-col font-sans selection:bg-rose-600 selection:text-white theme-${effectiveTheme} lg:h-screen lg:overflow-hidden`}>
-      <DanmakuCanvas mode={danmakuMode} theme={effectiveTheme} paused={runningGameId !== null} />
+      {/* Congelado sin foco o con un modal encima: el fondo no se ve y su
+          animación (con los desenfoques encima) costaba ~40 % de un núcleo. */}
+      <DanmakuCanvas
+        mode={danmakuMode}
+        theme={effectiveTheme}
+        paused={runningGameId !== null}
+        frozen={anyModalOpen || !windowFocused}
+      />
 
       <Navbar
         onOpenLogConsole={() => modals.open('logs')}
@@ -292,7 +301,7 @@ export default function App() {
 
       {/* Aviso de bienvenida (sin juegos instalados) */}
       {library.installedCount === 0 && (
-        <div className="welcome-banner mx-6 mb-4 flex flex-col md:flex-row items-center justify-between gap-4 rounded-xl border border-rose-500/30 bg-gradient-to-r from-rose-950/60 via-surface to-surface p-4 shadow-lg backdrop-blur-md">
+        <div className="welcome-banner mx-6 mb-4 flex flex-col md:flex-row items-center justify-between gap-4 rounded-xl border border-rose-500/30 bg-gradient-to-r from-rose-950/60 via-surface to-surface p-4 shadow-lg">
           <div className="flex items-center gap-3.5">
             <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-rose-600/20 text-rose-400">
               <Download className="h-5 w-5" />
@@ -377,7 +386,7 @@ export default function App() {
         {selectedGame && (
           <aside
             aria-label="Panel de configuración y ejecución del juego"
-            className="w-full lg:w-[clamp(560px,40vw,820px)] shrink-0 border-t lg:border-t-0 border-line flex flex-col bg-page/90 backdrop-blur-md lg:min-h-0 lg:overflow-hidden"
+            className="w-full lg:w-[clamp(560px,40vw,820px)] shrink-0 border-t lg:border-t-0 border-line flex flex-col bg-page/95 lg:min-h-0 lg:overflow-hidden"
           >
             <GameDetailView
               game={selectedGame}
